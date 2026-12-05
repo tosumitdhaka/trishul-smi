@@ -5,13 +5,43 @@ through the CLI.
 
 ---
 
-## Core Types
+## Top-Level Imports
+
+All core types, readers, and exceptions are exported directly from `trishul_smi`:
+
+```python
+from trishul_smi import (
+    CircularDependencyError,
+    CodeGenError,
+    CompilerConfig,
+    CompileResult,
+    FileReader,
+    HttpReader,
+    MibCacheError,
+    MibCompiler,
+    MibNotFoundError,
+    MibSizeLimitError,
+    NetworkError,
+    ParseError,
+    TrishulError,
+    WriterError,
+    ZipReader,
+    __version__,
+)
+```
+
+`HttpReader` is resolved lazily via module `__getattr__` so `import trishul_smi` does
+not pull `httpx` into memory unless HTTP fetching is used.
 
 - `CompilerConfig` configures output formats, caching, HTTP behavior, text suppression,
-  and optional JSON sidecars.
+  `dry_run`, `reproducible`, and optional JSON sidecars.
 - `MibCompiler` orchestrates reading, parsing, resolving, and formatting.
 - `FileReader`, `HttpReader`, and `ZipReader` provide MIB sources and can be combined on
   one compiler instance.
+- `TrishulError` is the base class for the flat error hierarchy (`MibNotFoundError`,
+  `MibSizeLimitError`, `ParseError`, `CircularDependencyError`, `NetworkError`,
+  `CodeGenError`, `WriterError`, `MibCacheError`). `WriterError` carries optional
+  structured `module: str | None` and `path: Path | None` attributes.
 
 ---
 
@@ -21,15 +51,15 @@ through the CLI.
 import asyncio
 from pathlib import Path
 
-from trishul_smi.compiler import MibCompiler
-from trishul_smi.config import CompilerConfig
-from trishul_smi.reader import FileReader, HttpReader
+from trishul_smi import CompilerConfig, FileReader, HttpReader, MibCompiler
 
 
 async def main() -> None:
     config = CompilerConfig(
         output_dir=Path("./out"),
         formats=["json"],
+        dry_run=False,
+        reproducible=True,
     )
 
     compiler = MibCompiler(config).add_reader(FileReader("/usr/share/snmp/mibs"))
@@ -39,7 +69,7 @@ async def main() -> None:
         results = await compiler.compile("IF-MIB", "IP-MIB")
 
     for result in results:
-        print(result.name, result.status, result.output_paths)
+        print(result.name, result.status, result.output_paths, result.source_path)
 
 
 asyncio.run(main())
@@ -57,8 +87,19 @@ dependencies.
 - `missing`: the module could not be found in any configured reader.
 - `failed`: parsing, resolution, network, or output emission failed.
 
-Each result also carries `output_paths`, `warnings`, `error`, `is_dependency`, and
-`missing_dependencies`.
+Each result also carries `output_paths`, `warnings`, `error`, `is_dependency`,
+`missing_dependencies`, and `source_path` (the local `Path` that supplied the module, or
+`None` for non-local sources).
+
+---
+
+## Dry Run and Reproducible Output
+
+- `CompilerConfig(dry_run=True)` runs the full fetch, parse, and dependency-resolution
+  pipeline without creating `output_dir` or writing any files (`output_paths` is always
+  empty). Useful for pre-flight validation and `missing_dependencies` checks.
+- `CompilerConfig(reproducible=True)` pins `generated_at` to a fixed epoch across module
+  JSON and sidecars so repeated runs over the same source produce byte-identical files.
 
 ---
 

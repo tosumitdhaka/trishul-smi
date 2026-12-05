@@ -112,7 +112,9 @@ class TestVersionCommand:
         ):
             result = _invoke(["version"])
         assert result.exit_code == 0
-        assert "development" in result.output
+        from trishul_smi.version import VERSION
+
+        assert VERSION in result.output
 
 
 # ---------------------------------------------------------------------------
@@ -193,7 +195,7 @@ class TestCompileArgs:
             return MagicMock()
 
         with (
-            patch("trishul_smi.cli.main.MibCompiler", side_effect=_capture_config),
+            patch("trishul_smi.compiler.MibCompiler", side_effect=_capture_config),
             _patch_run([_make_result("IF-MIB")]),
         ):
             result = _invoke(
@@ -211,12 +213,12 @@ class TestCompileArgs:
         assert "json (built-in)" in result.output
 
     def test_list_formats_with_plugin(self, monkeypatch):
-        from trishul_smi.cli import main as cli_main
+        from trishul_smi.output import registry as output_registry
 
         class _FakePlugin:
             pass
 
-        monkeypatch.setattr(cli_main, "discover_plugins", lambda: {"pysnmp": _FakePlugin})
+        monkeypatch.setattr(output_registry, "discover_plugins", lambda: {"pysnmp": _FakePlugin})
         result = _invoke(["compile", "--list-formats"])
         assert result.exit_code == 0
         assert "json (built-in)" in result.output
@@ -401,7 +403,7 @@ class TestCacheDirOption:
             return MagicMock()
 
         with (
-            patch("trishul_smi.cli.main.MibCompiler", side_effect=_capture_config),
+            patch("trishul_smi.compiler.MibCompiler", side_effect=_capture_config),
             _patch_run([_make_result()]),
         ):
             _invoke(["compile", "IF-MIB", "--online", "--cache-dir", ""])
@@ -417,7 +419,7 @@ class TestCacheDirOption:
             return MagicMock()
 
         with (
-            patch("trishul_smi.cli.main.MibCompiler", side_effect=_capture_config),
+            patch("trishul_smi.compiler.MibCompiler", side_effect=_capture_config),
             _patch_run([_make_result()]),
         ):
             _invoke(["compile", "IF-MIB", "--online", "--cache-dir", str(tmp_path)])
@@ -587,7 +589,9 @@ class TestWatchCompileCycle:
         compiler.add_reader.return_value = compiler
         compiler.compile = AsyncMock(
             side_effect=WriterError(
-                "Cannot write json output for TEST-MIB to /out/TEST-MIB.json: boom"
+                "Cannot write json output for TEST-MIB to /out/TEST-MIB.json: boom",
+                module="TEST-MIB",
+                path=Path("/out/TEST-MIB.json"),
             )
         )
 
@@ -856,7 +860,7 @@ def _make_lint_report(
 
 def _patch_lint(report: LintReport):
     """Patch the lint engine so no real resolution happens."""
-    return patch("trishul_smi.cli.main.run_lint", new=AsyncMock(return_value=report))
+    return patch("trishul_smi.lint.run_lint", new=AsyncMock(return_value=report))
 
 
 class TestLint:
@@ -930,7 +934,7 @@ class TestLint:
         assert "No MIB source" in result.output
 
     def test_invalid_name_exits_2(self):
-        with patch("trishul_smi.cli.main.run_lint") as lint_run:
+        with patch("trishul_smi.lint.run_lint") as lint_run:
             result = _invoke(["lint", "../../etc/passwd", "-d", "."])
         assert result.exit_code == 2
         assert "Invalid MIB name" in result.output
