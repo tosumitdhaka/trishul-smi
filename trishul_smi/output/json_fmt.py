@@ -279,7 +279,7 @@ class JsonFormatter:
         no_texts = self._no_texts
         nodetypes = derive_nodetypes(module)
         artifact_metadata = self._artifact_metadata
-        if self._modules_by_name is not None:
+        if self._modules_by_name is not None and self._modules_by_name.get(module.name) is module:
             import_maps = self._import_maps
             name_to_mod = import_maps.get(module.name)
             if name_to_mod is None:

@@ -116,9 +116,23 @@ class TestLarkCacheFallback:
         with patch.object(Path, "mkdir", side_effect=OSError("read-only")):
             assert _lark_cache_path("smiv2", "start: 'a'") is None
 
-    def test_corrupt_lark_cache_falls_back_to_uncached_lalr(self) -> None:
+    def test_lark_cache_path_returns_none_on_runtime_error_and_includes_py_version(self) -> None:
+        import sys
+
+        with patch.object(Path, "home", side_effect=RuntimeError("Could not determine home")):
+            assert _lark_cache_path("smiv2", "start: 'a'") is None
+
+        path = _lark_cache_path("smiv2", "start: 'a'")
+        assert path is not None
+        assert f"py{sys.version_info[0]}{sys.version_info[1]}" in Path(path).name
+
+    def test_corrupt_lark_cache_file_is_unlinked_and_falls_back_cleanly(
+        self, tmp_path: Path
+    ) -> None:
+        corrupt = tmp_path / "corrupt.lalr"
+        corrupt.write_bytes(b"corrupt lark cache")
+
         parser = SmiParser()
-        # Clear thread-local cache so _get_parser executes construction path.
         parser._get_thread_parser_cache().clear()
 
         from lark import Lark as RealLark
@@ -131,21 +145,25 @@ class TestLarkCacheFallback:
                 raise EOFError("corrupt cache file")
             return RealLark(*args, **kwargs)  # type: ignore[arg-type]
 
-        with patch("trishul_smi.parser.smi_parser.Lark", side_effect=_flaky_lark):
-            mib = (
-                "CACHE-FB-MIB DEFINITIONS ::= BEGIN\n"
-                "IMPORTS MODULE-IDENTITY FROM SNMPv2-SMI ;\n"
-                "fbMib MODULE-IDENTITY\n"
-                '    LAST-UPDATED "202001010000Z"\n'
-                '    ORGANIZATION "Org"\n'
-                '    CONTACT-INFO "c@example.com"\n'
-                '    DESCRIPTION "d"\n'
-                "    ::= { 1 3 }\n"
-                "END\n"
-            )
+        mib = (
+            "CACHE-FB-MIB DEFINITIONS ::= BEGIN\n"
+            "IMPORTS MODULE-IDENTITY FROM SNMPv2-SMI ;\n"
+            "fbMib MODULE-IDENTITY\n"
+            '    LAST-UPDATED "202001010000Z"\n'
+            '    ORGANIZATION "Org"\n'
+            '    CONTACT-INFO "c@example.com"\n'
+            '    DESCRIPTION "d"\n'
+            "    ::= { 1 3 }\n"
+            "END\n"
+        )
+        with (
+            patch("trishul_smi.parser.smi_parser._lark_cache_path", return_value=str(corrupt)),
+            patch("trishul_smi.parser.smi_parser.Lark", side_effect=_flaky_lark),
+        ):
             mod = parser.parse(mib)
         assert mod.name == "CACHE-FB-MIB"
-        assert len(calls) == 2 and calls[0] is not None and calls[1] is None
+        assert not corrupt.exists(), "corrupt .lalr cache file should be unlinked"
+        assert len(calls) == 2 and calls[0] == str(corrupt) and calls[1] is None
 
 
 class TestWaveBatchParsing:

@@ -18,11 +18,13 @@ Usage::
 from __future__ import annotations
 
 import atexit
+import contextlib
 import hashlib
 import importlib.resources
 import logging
 import os
 import re
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -47,6 +49,10 @@ _PARSE_EXECUTOR = ThreadPoolExecutor(
     thread_name_prefix="tsmi-parse",
 )
 atexit.register(_PARSE_EXECUTOR.shutdown, wait=False)
+
+# Serializes Lark LALR disk cache reads/writes across threads so concurrent
+# cold-start workers cannot truncate or race on the same .lalr cache file.
+_LARK_CACHE_LOCK = threading.Lock()
 
 _DIALECT = Literal["smiv2", "smiv1", "auto"]
 
@@ -328,19 +334,20 @@ def _load_grammar(name: str) -> str:
 
 
 def _lark_cache_path(dialect: str, grammar: str) -> str | None:
-    """Return a version- and grammar-hash-keyed Lark LALR cache file path.
+    """Return a Python-, Lark-version-, and grammar-hash-keyed LALR cache path.
 
-    Returns ``None`` when the user cache directory cannot be created (e.g.
-    read-only home directory in containerized environments), letting Lark
-    fall back cleanly to in-memory compilation.
+    Returns ``None`` when the user cache directory cannot be resolved or created
+    (e.g. unset ``$HOME`` raising ``RuntimeError`` or read-only home directory),
+    letting Lark fall back cleanly to in-memory compilation.
     """
     try:
         cache_dir = Path.home() / ".cache" / "trishul-smi" / "lark"
         cache_dir.mkdir(parents=True, exist_ok=True)
-    except OSError:
+    except (OSError, RuntimeError):
         return None
     digest = hashlib.sha256(grammar.encode("utf-8")).hexdigest()[:12]
-    return str(cache_dir / f"{dialect}_lark{lark.__version__}_{digest}.lalr")
+    py_tag = f"py{sys.version_info[0]}{sys.version_info[1]}"
+    return str(cache_dir / f"{dialect}_{py_tag}_lark{lark.__version__}_{digest}.lalr")
 
 
 def _detect_dialect(
@@ -417,20 +424,24 @@ class SmiParser:
                 transformer = MibTransformer(dialect=dialect)
                 cache_path = _lark_cache_path(dialect, grammar)
                 if cache_path is not None:
-                    try:
-                        parser_cache[key] = Lark(
-                            grammar,
-                            parser="lalr",
-                            propagate_positions=False,
-                            transformer=transformer,
-                            cache=cache_path,
-                        )
-                        return parser_cache[key]
-                    except Exception:  # noqa: BLE001
-                        logger.debug(
-                            "Lark LALR cache load failed for %s; rebuilding uncached",
-                            dialect,
-                        )
+                    with _LARK_CACHE_LOCK:
+                        try:
+                            parser_cache[key] = Lark(
+                                grammar,
+                                parser="lalr",
+                                propagate_positions=False,
+                                transformer=transformer,
+                                cache=cache_path,
+                            )
+                            return parser_cache[key]
+                        except Exception:  # noqa: BLE001
+                            with contextlib.suppress(OSError):
+                                Path(cache_path).unlink()
+                            logger.debug(
+                                "Lark LALR cache load failed for %s; "
+                                "removed corrupt cache and rebuilding uncached",
+                                dialect,
+                            )
                 parser_cache[key] = Lark(
                     grammar,
                     parser="lalr",
@@ -464,9 +475,11 @@ class SmiParser:
         try:
             lalr_parser = self._get_parser(dialect, earley=False)
             inline_transformer = getattr(getattr(lalr_parser, "options", None), "transformer", None)
-            if isinstance(inline_transformer, MibTransformer):
-                inline_transformer.reset()
-            parsed = lalr_parser.parse(stripped)
+            try:
+                parsed = lalr_parser.parse(stripped)
+            finally:
+                if isinstance(inline_transformer, MibTransformer):
+                    inline_transformer.reset()
             if isinstance(parsed, MibModule):
                 parsed.macro_body_symbols = macro_body_symbols
                 return parsed
