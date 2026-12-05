@@ -6,6 +6,39 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **Contextual parse failure diagnostics** (#47, #66): `ParseError` now reports source
+  line/column coordinates, a formatted source excerpt with caret indicator, and actionable
+  RFC 2578 hints (e.g. for uppercase-initial enum/BITS labels and malformed ASN.1 syntax).
+- **Opt-in permissive SMIv2 mode** (#65, #67): added `--permissive` on `tsmi compile` and
+  `tsmi lint` (and `CompilerConfig.permissive`) to accept non-strict SMIv2 constructs such as
+  uppercase-initial enumeration/BITS labels with non-fatal warnings instead of parse errors,
+  with strict/permissive cache-key isolation in `MibCache`.
+- **SMIv2 lint conformance checks, profiles & SARIF 2.1.0 output** (#46, #48, #68):
+  - Added `duplicate-enum-label` (`error`) to the default `core` profile.
+  - Added the opt-in `--profile strict` SMIv2 conformance profile with
+    `invalid-named-number-label`, `identifier-length`, `duplicate-enum-value`, and
+    `invalid-index-reference`.
+  - Added `--profile core|strict`, `--select`, and `--ignore` rule filtering on `tsmi lint`.
+  - Added optional `line` and `column` location metadata on `LintFinding`.
+  - Added `--format sarif` emitting SARIF 2.1.0 output for GitHub Code Scanning and CI tools.
+  - Added [`docs/smilint-conformance.md`](smilint-conformance.md) documenting the `smilint`
+    levels 1–9 conformance matrix and profile rationale, plus the approved issue #48 label
+    validation PDR (#63).
+
+### Changed
+
+- **Zero-framework `--version` / `-V` / `version` CLI fast path** (#69): routed `trishul-smi`,
+  `tsmi`, and `python -m trishul_smi` through `trishul_smi.cli.entrypoint:main` (with lazy
+  `trishul_smi.cli` exports), printing `trishul-smi <version>` directly from
+  `trishul_smi.version.VERSION` without importing `typer`, `click`, `rich`, `asyncio`, `ssl`,
+  or `importlib.metadata`.
+
+---
+
 ## [0.5.5] — 2026-12-05
 
 ### Added
