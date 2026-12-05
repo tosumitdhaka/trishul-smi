@@ -418,6 +418,14 @@ def compile(  # noqa: A001
             "same source produce byte-identical output files.",
         ),
     ] = False,
+    permissive: Annotated[
+        bool,
+        typer.Option(
+            "--permissive",
+            help="Accept non-strict SMIv2 constructs (such as uppercase-initial "
+            "enumeration/BITS labels) and emit warnings instead of parse errors.",
+        ),
+    ] = False,
     verbose: Annotated[
         bool,
         typer.Option("--verbose", "-v", help="Show per-module output paths."),
@@ -473,6 +481,7 @@ def compile(  # noqa: A001
             emit_manifest=emit_manifest,
             emit_oid_index=emit_oid_index,
             reproducible=reproducible,
+            permissive=permissive,
             **extra,
         )
         compiler = MibCompiler(config)
@@ -672,6 +681,14 @@ def lint(
         int,
         typer.Option("--retries", help="Number of HTTP retries on transient failure."),
     ] = 3,
+    permissive: Annotated[
+        bool,
+        typer.Option(
+            "--permissive",
+            help="Accept non-strict SMIv2 constructs (such as uppercase-initial "
+            "enumeration/BITS labels) and emit warnings instead of parse errors.",
+        ),
+    ] = False,
 ) -> None:
     """Validate one or more MIB definitions and their transitive dependencies.
 
@@ -722,6 +739,7 @@ def lint(
             max_mib_size=max_mib_size,
             http_timeout=http_timeout,
             http_retries=http_retries,
+            permissive=permissive,
             **extra,
         )
     except ValueError as exc:
@@ -745,6 +763,7 @@ def lint(
                 use_http=use_http,
                 fix=fix,
                 diff=diff,
+                permissive=permissive,
             )
         )
     except KeyboardInterrupt:

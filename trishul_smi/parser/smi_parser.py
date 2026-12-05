@@ -32,6 +32,7 @@ from typing import Any, ClassVar, Literal, cast
 
 import lark
 from lark import Lark, Tree, UnexpectedInput
+from lark.exceptions import VisitError
 
 from trishul_smi.errors import ParseError
 from trishul_smi.models.mib_module import MibModule
@@ -450,7 +451,7 @@ class SmiParser:
                 )
         return parser_cache[key]
 
-    def _try_parse(self, raw: str) -> MibModule:
+    def _try_parse(self, raw: str, *, permissive: bool = False) -> MibModule:
         masked: str | None = None
         if "MACRO" in raw:
             masked = _mask_quotes_and_comments(raw)
@@ -465,7 +466,7 @@ class SmiParser:
         )
 
         def _finish(tree: Tree[Any]) -> MibModule:
-            transformer = MibTransformer(dialect=dialect)
+            transformer = MibTransformer(dialect=dialect, permissive=permissive, source=stripped)
             module = transformer.transform(tree)
             # Attach the macro-body token harvest (issue #37) — the lint
             # engine counts import-map-restricted tokens as symbol uses.
@@ -475,6 +476,8 @@ class SmiParser:
         try:
             lalr_parser = self._get_parser(dialect, earley=False)
             inline_transformer = getattr(getattr(lalr_parser, "options", None), "transformer", None)
+            if isinstance(inline_transformer, MibTransformer):
+                inline_transformer.reset(permissive=permissive, source=stripped)
             try:
                 parsed = lalr_parser.parse(stripped)
             finally:
@@ -486,6 +489,12 @@ class SmiParser:
             return _finish(parsed)
         except UnexpectedInput:
             pass
+        except ParseError:
+            raise
+        except VisitError as exc:
+            if isinstance(exc.orig_exc, ParseError):
+                raise exc.orig_exc from None
+            raise ParseError(f"Unexpected error in LALR parse: {exc}") from exc
         except Exception as exc:
             raise ParseError(f"Unexpected error in LALR parse: {exc}") from exc
 
@@ -495,18 +504,24 @@ class SmiParser:
             return _finish(tree)
         except UnexpectedInput:
             raise
+        except ParseError:
+            raise
+        except VisitError as exc:
+            if isinstance(exc.orig_exc, ParseError):
+                raise exc.orig_exc from None
+            raise ParseError(f"Unexpected error in Earley parse: {exc}") from exc
         except Exception as exc:
             raise ParseError(f"Unexpected error in Earley parse: {exc}") from exc
 
-    def parse(self, text: str) -> MibModule:
+    def parse(self, text: str, *, permissive: bool = False) -> MibModule:
         """Parse raw ASN.1 text. Raises ParseError on invalid input."""
         try:
-            return self._try_parse(text)
+            return self._try_parse(text, permissive=permissive)
         except UnexpectedInput as first_exc:
             normalized = _normalize_wrapped_comments(text)
             if normalized != text:
                 try:
-                    return self._try_parse(normalized)
+                    return self._try_parse(normalized, permissive=permissive)
                 except UnexpectedInput as exc:
                     from trishul_smi.parser.diagnostics import build_parse_error
 

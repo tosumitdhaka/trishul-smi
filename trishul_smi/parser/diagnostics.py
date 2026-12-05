@@ -355,3 +355,40 @@ def build_parse_error(
         hint=hint,
         excerpt=excerpt,
     )
+
+
+def build_uppercase_label_error(
+    token: str,
+    *,
+    line: int | None,
+    column: int | None,
+    source: str,
+    dialect: str,
+) -> ParseError:
+    """Build an enriched :class:`ParseError` for an uppercase-initial enum/BITS label.
+
+    Used by :class:`MibTransformer` in strict mode (``permissive=False``) so
+    strict parses continue to emit the exact issue-#47 diagnostic payload
+    (line, column, offending token, RFC 2578 §7.1.4 hint, and source excerpt).
+    """
+    excerpt = _build_excerpt(source, line, column)
+    expected = ("lowercase identifier",)
+    hint = HINT_UPPERCASE_NAMED_NUMBER
+
+    loc = f"Line {line if line is not None else '?'}, col {column if column is not None else '?'}"
+    parts = [
+        f"Failed to parse MIB ({dialect}). {loc} (token {token!r}).",
+        f"Hint: {hint}",
+    ]
+    if excerpt is not None:
+        parts.append(excerpt)
+
+    return ParseError(
+        "\n".join(parts),
+        line=line,
+        column=column,
+        token=token,
+        expected=expected,
+        hint=hint,
+        excerpt=excerpt,
+    )

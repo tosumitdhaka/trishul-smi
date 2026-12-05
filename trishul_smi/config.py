@@ -102,6 +102,9 @@ class CompilerConfig:
     # Pin generated_at to a fixed epoch so repeated runs over the same source
     # (and version) emit byte-identical module JSON + sidecars.
     reproducible: bool = False
+    # Opt-in permissive SMIv2 mode (issue #65): accept uppercase-initial
+    # enumeration/BITS labels and record warnings instead of raising ParseError.
+    permissive: bool = False
 
     def __post_init__(self) -> None:
         if self.max_mib_size <= 0:
