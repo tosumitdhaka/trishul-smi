@@ -10,6 +10,7 @@ asserts the finding count, check id, severity, module, and symbol so the
 from __future__ import annotations
 
 import asyncio
+import sys
 from pathlib import Path
 
 import pytest
@@ -1178,7 +1179,7 @@ def _lint_fix(
     for name, text in texts.items():
         path = mib_dir / name
         if not path.exists():
-            path.write_text(text, encoding="utf-8")
+            path.write_bytes(text.encode("utf-8"))
     config = CompilerConfig(cache_dir=None)
     report = asyncio.run(run_lint(names, config, mib_dirs=[mib_dir], fix=True, diff=diff))
     return report, mib_dir
@@ -2158,7 +2159,7 @@ class TestFixLatin1CrlfSource:
         mib_dir = tmp_path / "mibs"
         mib_dir.mkdir()
         (mib_dir / "L-MIB").write_bytes(FIX_LATIN1_CRLF_TEXT.encode("latin-1"))
-        (mib_dir / "SNMPv2-TC").write_text(FIX_SNMPV2_TC_STUB, encoding="utf-8")
+        (mib_dir / "SNMPv2-TC").write_bytes(FIX_SNMPV2_TC_STUB.encode("utf-8"))
         config = CompilerConfig(cache_dir=None)
         report = asyncio.run(
             run_lint(
@@ -2291,11 +2292,15 @@ class TestApplyFixesErrorPaths:
             message="unused",
         )
 
+    @pytest.mark.skipif(
+        sys.platform == "win32",
+        reason="POSIX chmod does not block owner access on Windows",
+    )
     def test_unreadable_local_source_left(self, tmp_path: Path) -> None:
         mib_dir = tmp_path / "mibs"
         mib_dir.mkdir()
         path = mib_dir / "R-MIB"
-        path.write_text(_UNUSED_IMPORT_SOURCE, encoding="utf-8")
+        path.write_bytes(_UNUSED_IMPORT_SOURCE.encode("utf-8"))
         module = SmiParser().parse(_UNUSED_IMPORT_SOURCE)
         path.chmod(0)
         try:
@@ -2319,7 +2324,7 @@ class TestApplyFixesErrorPaths:
         mib_dir.mkdir()
         path = mib_dir / "N-MIB"
         # The file has no IMPORTS clause; the model claims an unused import.
-        path.write_text("N-MIB DEFINITIONS ::= BEGIN\nEND\n", encoding="utf-8")
+        path.write_bytes(b"N-MIB DEFINITIONS ::= BEGIN\nEND\n")
         module = MibModule(name="N-MIB", language="SMIv2", imports={"SNMPv2-SMI": ["Integer32"]})
         remaining, fixed, _ = asyncio.run(
             _apply_fixes(
@@ -2334,11 +2339,15 @@ class TestApplyFixesErrorPaths:
         assert fixed[0].status is FixStatus.LEFT
         assert "no text change was produced" in fixed[0].message
 
+    @pytest.mark.skipif(
+        sys.platform == "win32",
+        reason="POSIX chmod does not block owner access on Windows",
+    )
     def test_write_failure_left(self, tmp_path: Path) -> None:
         mib_dir = tmp_path / "mibs"
         mib_dir.mkdir()
         path = mib_dir / "R-MIB"
-        path.write_text(_UNUSED_IMPORT_SOURCE, encoding="utf-8")
+        path.write_bytes(_UNUSED_IMPORT_SOURCE.encode("utf-8"))
         module = SmiParser().parse(_UNUSED_IMPORT_SOURCE)
         mib_dir.chmod(0o555)
         try:
@@ -2373,7 +2382,7 @@ class TestSourceIdentityGuard:
         mib_dir = tmp_path / "mibs"
         mib_dir.mkdir()
         local_text = _UNUSED_IMPORT_SOURCE
-        (mib_dir / "R-MIB").write_text(local_text, encoding="utf-8")
+        (mib_dir / "R-MIB").write_bytes(local_text.encode("utf-8"))
         foreign_text = _UNUSED_IMPORT_SOURCE.replace(
             'LAST-UPDATED "200001010000Z"', 'LAST-UPDATED "200101010000Z"'
         )
@@ -2400,7 +2409,7 @@ class TestSourceIdentityGuard:
         mib_dir = tmp_path / "mibs"
         mib_dir.mkdir()
         path = mib_dir / "R-MIB"
-        path.write_text(_UNUSED_IMPORT_SOURCE, encoding="utf-8")
+        path.write_bytes(_UNUSED_IMPORT_SOURCE.encode("utf-8"))
         module = SmiParser().parse(_UNUSED_IMPORT_SOURCE)
 
         remaining, fixed, _ = asyncio.run(
@@ -2425,7 +2434,7 @@ class TestSourceIdentityGuard:
         mib_dir = tmp_path / "mibs"
         mib_dir.mkdir()
         path = mib_dir / "R-MIB"
-        path.write_text(_UNUSED_IMPORT_SOURCE, encoding="utf-8")
+        path.write_bytes(_UNUSED_IMPORT_SOURCE.encode("utf-8"))
         module = SmiParser().parse(_UNUSED_IMPORT_SOURCE)
 
         remaining, fixed, _ = asyncio.run(
