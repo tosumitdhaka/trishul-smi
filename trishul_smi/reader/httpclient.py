@@ -35,13 +35,36 @@ _UNSET: object = object()
 _NOT_FOUND_STATUSES = frozenset({404, 410})
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 _ALLOWED_SCHEMES = frozenset({"http", "https"})
+_NAT64_WELL_KNOWN_PREFIX = ipaddress.IPv6Network("64:ff9b::/96")
+
+
+def _is_public_ipv4(ip: ipaddress.IPv4Address) -> bool:
+    """Return True only if *ip* is a globally routable unicast IPv4 address."""
+    return bool(ip.is_global and not ip.is_multicast)
 
 
 def _is_public_ip(ip_str: str) -> bool:
-    """Return True only if *ip_str* is a globally routable unicast IP."""
+    """Return True only if *ip_str* is a globally routable unicast IP.
+
+    Unwraps IPv4-mapped (::ffff:0:0/96), 6to4 (2002::/16), Teredo (2001:0::/32),
+    and RFC 6052 Well-Known NAT64 (64:ff9b::/96) addresses and rejects if any
+    embedded IPv4 address is non-public.
+    """
     ip = ipaddress.ip_address(ip_str)
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
+    if isinstance(ip, ipaddress.IPv4Address):
+        return _is_public_ipv4(ip)
+    if ip.ipv4_mapped is not None:
+        return _is_public_ipv4(ip.ipv4_mapped)
+    if ip.sixtofour is not None and not _is_public_ipv4(ip.sixtofour):
+        return False
+    if ip.teredo is not None:
+        server, client = ip.teredo
+        if not (_is_public_ipv4(server) and _is_public_ipv4(client)):
+            return False
+    if ip in _NAT64_WELL_KNOWN_PREFIX:
+        embedded = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+        if not _is_public_ipv4(embedded):
+            return False
     return bool(ip.is_global and not ip.is_multicast)
 
 
@@ -147,7 +170,10 @@ class HttpReader(AbstractReader):
     async def _check_host_dns(self, host: str, port: int) -> None:
         """Resolve *host* and reject any non-public IP address."""
         loop = asyncio.get_running_loop()
-        infos = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        try:
+            infos = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except OSError as exc:
+            raise httpx.ConnectError(f"DNS resolution failed for {host!r}: {exc}") from exc
         for info in infos:
             addr = str(info[4][0])
             if not _is_public_ip(addr):

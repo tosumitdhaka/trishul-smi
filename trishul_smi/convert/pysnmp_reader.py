@@ -313,7 +313,7 @@ class PySNMPReader:
 
     def read_text(self, source: str, module_name: str = "UNKNOWN") -> MibModule:
         """Parse *source* string and return a MibModule. Useful for testing."""
-        if len(source.encode("utf-8")) > self._max_size:
+        if len(source) > self._max_size or len(source.encode("utf-8")) > self._max_size:
             raise MibSizeLimitError(f"source exceeds size limit of {self._max_size} bytes")
         try:
             tree = ast.parse(source, filename="<string>")

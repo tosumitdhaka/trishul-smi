@@ -21,7 +21,7 @@ VALID_FORMATS: frozenset[str] = frozenset({"json"})
 # and hyphens are allowed; a leading dot is not (it permits hidden / relative
 # names like ".."). No leading dot, no path separators, no URL-special chars.
 MIB_NAME_PATTERN: str = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
-MAX_MIB_NAME_LENGTH: int = 255
+MAX_MIB_NAME_LENGTH: int = 250
 _MIB_NAME_RE: re.Pattern[str] = re.compile(MIB_NAME_PATTERN)
 _ALLOWED_SOURCE_SCHEMES: frozenset[str] = frozenset({"http", "https"})
 
@@ -32,7 +32,7 @@ def validate_mib_name(name: str) -> None:
     Raises
     ------
     ValueError
-        If *name* exceeds ``MAX_MIB_NAME_LENGTH`` (255) characters, starts with
+        If *name* exceeds ``MAX_MIB_NAME_LENGTH`` (250) characters, starts with
         a non-alphanumeric character, or contains anything outside
         ``[A-Za-z0-9._-]`` (e.g. path separators or URL-special characters).
     """
@@ -51,7 +51,7 @@ def validate_mib_name(name: str) -> None:
 def _validate_source_url(url: str) -> None:
     """Validate an HTTP(S) MIB source URL template."""
     parsed = urlparse(url)
-    if parsed.scheme not in _ALLOWED_SOURCE_SCHEMES or not parsed.netloc:
+    if parsed.scheme not in _ALLOWED_SOURCE_SCHEMES or not parsed.hostname:
         raise ValueError(
             f"Invalid source URL {url!r}: must use http:// or https:// scheme with a host"
         )

@@ -192,6 +192,9 @@ class ZipReader(AbstractReader):
                     )
                     return data.decode("latin-1")
 
+        if _depth >= 4:
+            return None
+
         for entry in names:
             if entry.endswith("/") or zf.getinfo(entry).is_dir():
                 continue
@@ -220,8 +223,6 @@ class ZipReader(AbstractReader):
                     mib_name,
                 )
                 raise
-            if _depth + 1 > 4:
-                continue
             try:
                 with zipfile.ZipFile(io.BytesIO(data)) as nested_zf:
                     result = self._search_zipfile(

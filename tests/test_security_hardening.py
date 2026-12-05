@@ -232,6 +232,9 @@ class TestHttpReaderSecurity:
             "http://169.254.169.254/latest/meta-data/@mib@",
             "http://[::1]/@mib@",
             "http://[::ffff:127.0.0.1]/@mib@",
+            "http://[64:ff9b::169.254.169.254]/@mib@",
+            "http://[2002:7f00:0001::1]/@mib@",
+            "http://[2001:0000:4136:e378:8000:63bf:f5ff:fffe]/@mib@",
             "http://localhost/@mib@",
             "http://sub.localhost/@mib@",
             "file:///etc/@mib@",
@@ -333,6 +336,67 @@ class TestHttpReaderSecurity:
         assert _is_public_ip("93.184.216.34") is True
         assert _is_public_ip("127.0.0.1") is False
         assert _is_public_ip("::ffff:10.0.0.1") is False
+        assert _is_public_ip("64:ff9b::169.254.169.254") is False
+        assert _is_public_ip("2002:7f00:0001::1") is False
+        # Teredo with loopback client (127.0.0.1 ^ 0xFFFFFFFF = 0x80fffffe)
+        assert _is_public_ip("2001:0000:4136:e378:8000:63bf:80ff:fffe") is False
+
+    @pytest.mark.asyncio
+    async def test_dns_gaierror_is_retried_by_tenacity(self) -> None:
+        """Transient socket.gaierror in _check_host_dns converts to ConnectError and retries."""
+        reader = HttpReader("https://mibs.example.com/@mib@", retries=2)
+        loop = asyncio.get_running_loop()
+        calls = {"n": 0}
+
+        async def _flaky_dns(*_args: object, **_kwargs: object) -> list[object]:
+            calls["n"] += 1
+            raise socket.gaierror("temporary DNS failure")
+
+        async with reader:
+            with (
+                patch(
+                    "trishul_smi.reader.httpclient._is_real_network_transport", return_value=True
+                ),
+                patch.object(loop, "getaddrinfo", side_effect=_flaky_dns),
+                patch("asyncio.sleep", return_value=None),
+            ):
+                with pytest.raises(NetworkError, match="DNS resolution failed"):
+                    await reader.fetch("IF-MIB")
+        assert calls["n"] == 3  # 1 initial + 2 retries
+
+    @pytest.mark.asyncio
+    async def test_valid_https_and_relative_redirects_followed(self, httpx_mock: HTTPXMock) -> None:
+        httpx_mock.add_response(
+            url="https://mibs.example.com/IF-MIB",
+            method="GET",
+            status_code=302,
+            headers={"Location": "https://cdn.example.com/v1/IF-MIB"},
+        )
+        httpx_mock.add_response(
+            url="https://cdn.example.com/v1/IF-MIB",
+            method="GET",
+            status_code=301,
+            headers={"Location": "../v2/IF-MIB"},
+        )
+        httpx_mock.add_response(
+            url="https://cdn.example.com/v2/IF-MIB",
+            method="GET",
+            text=_MINIMAL_MIB,
+        )
+        async with HttpReader("https://mibs.example.com/@mib@", retries=0) as reader:
+            assert await reader.fetch("IF-MIB") == _MINIMAL_MIB
+
+    @pytest.mark.asyncio
+    async def test_redirect_to_file_scheme_blocked(self, httpx_mock: HTTPXMock) -> None:
+        httpx_mock.add_response(
+            url="https://mibs.example.com/IF-MIB",
+            method="GET",
+            status_code=302,
+            headers={"Location": "file:///etc/passwd"},
+        )
+        async with HttpReader("https://mibs.example.com/@mib@", retries=0) as reader:
+            with pytest.raises(NetworkError, match="Disallowed URL scheme"):
+                await reader.fetch("IF-MIB")
 
     @pytest.mark.asyncio
     async def test_retries_semantics_zero_and_two(self, httpx_mock: HTTPXMock) -> None:

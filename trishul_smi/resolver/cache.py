@@ -236,7 +236,7 @@ class MibCache:
             if not isinstance(data, dict):
                 raise TypeError(f"Expected JSON object in cache, got {type(data).__name__}")
             module = _module_from_dict(data)
-        except (OSError, orjson.JSONDecodeError, KeyError, TypeError, AttributeError):
+        except (OSError, orjson.JSONDecodeError, KeyError, TypeError, AttributeError, ValueError):
             # Unreadable or corrupted cache file — delete and signal miss.
             # OSError covers TOCTOU (the file vanished between is_file() and
             # read_bytes()) and permission errors: a cache is an optimization,
