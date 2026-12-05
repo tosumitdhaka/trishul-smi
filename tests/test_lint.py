@@ -539,6 +539,7 @@ class TestMissingStatus:
                     name="MyTc",
                     base_type="OCTET STRING",
                     description="has a description but no status",
+                    is_textual_convention=True,
                 )
             },
         )
@@ -1888,7 +1889,14 @@ class TestMissingDescriptionTcShaped:
         module = MibModule(
             name="H-MIB",
             language="SMIv2",
-            types={"HintTc": MibType(name="HintTc", base_type="Integer32", display_hint="d")},
+            types={
+                "HintTc": MibType(
+                    name="HintTc",
+                    base_type="Integer32",
+                    display_hint="d",
+                    is_textual_convention=True,
+                )
+            },
         )
         findings: list[LintFinding] = []
         _check_missing_description(module, findings)
