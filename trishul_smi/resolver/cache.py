@@ -50,6 +50,30 @@ from trishul_smi.models.mib_type import MibType
 # invalidates previously-cached entries.
 CACHE_SCHEMA_VERSION = 2
 
+# Retry parameters for Windows WinError 5 (Access is denied) on concurrent replace().
+_REPLACE_MAX_ATTEMPTS = 5
+_REPLACE_BASE_DELAY_S = 0.005
+
+
+def _replace_with_retry(src: Path, dst: Path) -> None:
+    """Atomically replace *dst* with *src*, retrying transient Windows PermissionError.
+
+    On Windows, concurrent ``Path.replace()`` calls targeting the same file
+    can raise ``PermissionError`` (WinError 5: Access is denied) while another
+    thread briefly holds a handle on the destination. Retrying with short
+    exponential backoff resolves the transient contention without masking real
+    permission failures.
+    """
+    for attempt in range(_REPLACE_MAX_ATTEMPTS):
+        try:
+            src.replace(dst)
+            return
+        except PermissionError:
+            if attempt == _REPLACE_MAX_ATTEMPTS - 1:
+                raise
+            time.sleep(_REPLACE_BASE_DELAY_S * (2**attempt))
+
+
 # ---------------------------------------------------------------------------
 # Serialization helpers
 # ---------------------------------------------------------------------------
@@ -289,7 +313,7 @@ class MibCache:
             with os.fdopen(fd, "wb") as fh:
                 fd = None  # fd is now owned by the buffered writer
                 fh.write(_module_to_bytes(module, source_fingerprint))
-            Path(tmp_name).replace(path)  # atomic on POSIX
+            _replace_with_retry(Path(tmp_name), path)  # atomic on POSIX; retry on Windows
         except OSError as exc:
             if fd is not None:
                 os.close(fd)

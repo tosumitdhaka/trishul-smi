@@ -48,7 +48,7 @@ from trishul_smi.parser._constants import BASE_MIBS
 from trishul_smi.parser.smi_parser import SmiParser
 from trishul_smi.reader.base import FetchProtocol
 from trishul_smi.reader.chain import ReaderChain
-from trishul_smi.resolver.cache import MibCache
+from trishul_smi.resolver.cache import MibCache, _replace_with_retry
 from trishul_smi.resolver.oid_resolver import resolve_oids
 from trishul_smi.resolver.resolver import MibResolver
 
@@ -81,7 +81,7 @@ def _atomic_write(path: Path, content: bytes | str) -> None:
         with os.fdopen(fd, "wb") as fh:
             fd = None  # fd is now owned by the buffered writer
             fh.write(data)
-        os.replace(tmp_name, path)
+        _replace_with_retry(Path(tmp_name), path)
     except BaseException:
         if fd is not None:
             os.close(fd)

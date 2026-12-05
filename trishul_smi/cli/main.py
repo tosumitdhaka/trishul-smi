@@ -74,6 +74,30 @@ app = typer.Typer(
     pretty_exceptions_enable=False,
 )
 
+
+def _ensure_utf8_streams() -> None:
+    """Reconfigure non-UTF-8 standard streams to UTF-8 with replacement.
+
+    Rich emits Unicode symbols (e.g. ``→``, ``✅``, ``❌``) that raise
+    ``UnicodeEncodeError`` on Windows ``cp1252`` consoles when ``PYTHONUTF8``
+    is not set. Reconfiguring ``sys.stdout`` and ``sys.stderr`` when they are
+    not already UTF-8 avoids crashes while leaving test harness streams
+    (such as Click/Typer ``CliRunner``) untouched.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        encoding = getattr(stream, "encoding", None)
+        if not encoding or encoding.lower().replace("_", "").replace("-", "") == "utf8":
+            continue
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (AttributeError, OSError, ValueError):
+                pass
+
+
+_ensure_utf8_streams()
+
 console = Console()
 err = Console(stderr=True)
 
@@ -113,6 +137,7 @@ def _main_callback(
     ] = False,
 ) -> None:
     """Compile SNMP MIB definitions to portable JSON."""
+    _ensure_utf8_streams()
 
 
 def _resolve_cache_dir(raw: str | None) -> Path | None:

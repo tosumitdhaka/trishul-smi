@@ -115,7 +115,7 @@ class TestFileReaderSecurity:
         mib_dir = tmp_path / "mibs"
         mib_dir.mkdir()
         outside = tmp_path / "secret.mib"
-        outside.write_text(_MINIMAL_MIB, encoding="utf-8")
+        outside.write_bytes(_MINIMAL_MIB.encode("utf-8"))
         escape_link = mib_dir / "ESCAPE-MIB.mib"
         escape_link.symlink_to(outside)
 
@@ -131,7 +131,7 @@ class TestFileReaderSecurity:
         mib_dir = tmp_path / "mibs"
         mib_dir.mkdir()
         real_file = mib_dir / "REAL-MIB.mib"
-        real_file.write_text(_MINIMAL_MIB, encoding="utf-8")
+        real_file.write_bytes(_MINIMAL_MIB.encode("utf-8"))
         internal_link = mib_dir / "ALIAS-MIB.mib"
         internal_link.symlink_to(real_file)
 
