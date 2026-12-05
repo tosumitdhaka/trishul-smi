@@ -9,10 +9,10 @@ import pytest
 
 
 class TestCliStartupLaziness:
-    """CLI startup avoids eagerly importing rich on lightweight invocations."""
+    """CLI startup avoids eagerly importing rich/asyncio/ssl on lightweight invocations."""
 
     @pytest.mark.parametrize("args", [["--version"], ["--help"]])
-    def test_lightweight_invocations_do_not_import_rich(self, args: list[str]) -> None:
+    def test_lightweight_invocations_do_not_import_heavy_modules(self, args: list[str]) -> None:
         code = (
             "import sys; "
             f"sys.argv = ['trishul-smi', *{args!r}]; "
@@ -21,17 +21,59 @@ class TestCliStartupLaziness:
             "    app()\n"
             "except SystemExit as exc:\n"
             "    assert exc.code == 0, exc.code\n"
-            "loaded = [m for m in sys.modules if m == 'rich' or m.startswith('rich.')]\n"
-            "assert not loaded, f'rich was imported eagerly: {loaded}'\n"
+            "forbidden = ('rich', 'asyncio', 'ssl')\n"
+            "loaded = [\n"
+            "    m for m in sys.modules\n"
+            "    if any(m == pkg or m.startswith(f'{pkg}.') for pkg in forbidden)\n"
+            "]\n"
+            "assert not loaded, f'heavy modules imported eagerly: {loaded}'\n"
             "print('ok')\n"
         )
         proc = subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
         )
         assert proc.returncode == 0, proc.stdout + proc.stderr
         assert proc.stdout.strip().splitlines()[-1] == "ok"
+
+    def test_package_lazy_exports_resolve_and_stay_lazy(self) -> None:
+        code = (
+            "import sys\n"
+            "import trishul_smi\n"
+            "for pkg in ('asyncio', 'ssl', 'httpx'):\n"
+            "    assert pkg not in sys.modules, f'{pkg} imported eagerly on import trishul_smi'\n"
+            "from trishul_smi import CompilerConfig, CompileResult, FileReader, ZipReader\n"
+            "from trishul_smi.config import CompilerConfig as _Cfg\n"
+            "from trishul_smi.models import CompileResult as _Res\n"
+            "from trishul_smi.reader.localfile import FileReader as _FR\n"
+            "from trishul_smi.reader.zipreader import ZipReader as _ZR\n"
+            "assert CompilerConfig is _Cfg\n"
+            "assert CompileResult is _Res\n"
+            "assert FileReader is _FR\n"
+            "assert ZipReader is _ZR\n"
+            "print('ok')\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert proc.stdout.strip().splitlines()[-1] == "ok"
+
+    def test_package_getattr_unknown_raises(self) -> None:
+        import trishul_smi
+
+        missing = "DoesNotExistExport"
+        with pytest.raises(AttributeError):
+            getattr(trishul_smi, missing)
 
     def test_lazy_console_plain_and_rich_delegation(
         self, capsys: pytest.CaptureFixture[str]
