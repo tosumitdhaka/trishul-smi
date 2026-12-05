@@ -2,7 +2,6 @@
 
 from typing import TYPE_CHECKING, Any
 
-from trishul_smi.config import CompilerConfig
 from trishul_smi.errors import (
     CircularDependencyError,
     CodeGenError,
@@ -14,14 +13,15 @@ from trishul_smi.errors import (
     TrishulError,
     WriterError,
 )
-from trishul_smi.models import CompileResult
-from trishul_smi.reader.localfile import FileReader
-from trishul_smi.reader.zipreader import ZipReader
 from trishul_smi.version import VERSION
 
 if TYPE_CHECKING:
     from trishul_smi.compiler import MibCompiler
+    from trishul_smi.config import CompilerConfig
+    from trishul_smi.models import CompileResult
     from trishul_smi.reader.httpclient import HttpReader
+    from trishul_smi.reader.localfile import FileReader
+    from trishul_smi.reader.zipreader import ZipReader
 
 __version__ = VERSION
 
@@ -44,25 +44,33 @@ __all__ = [
     "MibCacheError",
 ]
 
+_LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    "MibCompiler": ("trishul_smi.compiler", "MibCompiler"),
+    "CompilerConfig": ("trishul_smi.config", "CompilerConfig"),
+    "CompileResult": ("trishul_smi.models", "CompileResult"),
+    "FileReader": ("trishul_smi.reader.localfile", "FileReader"),
+    "HttpReader": ("trishul_smi.reader.httpclient", "HttpReader"),
+    "ZipReader": ("trishul_smi.reader.zipreader", "ZipReader"),
+}
+
 
 def __getattr__(name: str) -> Any:
     """PEP 562 lazy attribute access.
 
-    ``HttpReader`` (pulls in httpx) and ``MibCompiler`` (pulls in Lark and the
-    formatter stack) are resolved lazily and cached in module globals so
-    ``import trishul_smi`` and lightweight CLI invocations (``--help``,
-    ``version``) stay fast and free of heavy dependencies (issue #23).
+    Heavy subpackages (``MibCompiler``/Lark, ``HttpReader``/httpx, readers that
+    pull in ``asyncio``/``ssl``, and config/models) are resolved lazily and
+    cached in module globals so ``import trishul_smi`` and lightweight CLI
+    invocations (``--help``, ``--version``, ``version``) stay fast and lean
+    (issue #23).
     """
-    if name == "HttpReader":
-        from trishul_smi.reader.httpclient import HttpReader
+    target = _LAZY_EXPORTS.get(name)
+    if target is not None:
+        module_name, attr_name = target
+        from importlib import import_module
 
-        globals()["HttpReader"] = HttpReader
-        return HttpReader
-    if name == "MibCompiler":
-        from trishul_smi.compiler import MibCompiler
-
-        globals()["MibCompiler"] = MibCompiler
-        return MibCompiler
+        value = getattr(import_module(module_name), attr_name)
+        globals()[name] = value
+        return value
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
