@@ -2,7 +2,7 @@
 ``trishul-smi`` console script entry point.
 """
 
-from trishul_smi.cli.main import app
+from trishul_smi.cli.entrypoint import main
 
 if __name__ == "__main__":
-    app()
+    main()

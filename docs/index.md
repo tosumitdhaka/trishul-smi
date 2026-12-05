@@ -12,6 +12,7 @@
 | [Python API](python-api.md) | Library usage, compiler orchestration, readers, and result semantics |
 | [Configuration](configuration.md) | `CompilerConfig` fields, defaults, and usage patterns |
 | [JSON Bundle Contract](json-bundles.md) | Atomic module JSON, optional sidecars, and runtime guarantees |
+| [smilint Conformance](smilint-conformance.md) | Lint profiles (`core`/`strict`), `smilint` levels 1–9 matrix, and SARIF usage |
 | [Architecture](architecture.md) | Package structure, module contracts, data flow, and design principles |
 | [Benchmarks](benchmarks.md) | Apples-to-apples PySMI comparison, stage profiling baseline, and optimization notes |
 | [Roadmap](roadmap.md) | Planned features, known limitations, and shipped status |
