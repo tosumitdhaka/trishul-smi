@@ -53,7 +53,7 @@ docs/
 └── CHANGELOG.md           ← version history
 
 trishul_smi/
-├── __init__.py            ← public API exports, __version__, lazy HttpReader
+├── __init__.py            ← public API exports, __version__, PEP 562 lazy subpackage exports
 ├── __main__.py            ← python -m trishul_smi entry
 ├── compiler.py            ← MibCompiler: pipeline orchestrator
 ├── config.py              ← CompilerConfig dataclass
@@ -85,7 +85,7 @@ trishul_smi/
 │
 ├── resolver/
 │   ├── resolver.py        ← MibResolver (BFS + asyncio.gather) + ResolveResult
-│   ├── dependency.py      ← build_dependency_graph, topological_sort (Kahn's)
+│   ├── dependency.py      ← build_dependency_graph, cycle-tolerant topological_sort (Tarjan SCC + Kahn's)
 │   ├── oid_resolver.py    ← resolve_oids: module-scoped symbolic-parent lookup (own → imported provider → well-known → unique closure), rewrites oid/oid_path to absolute paths
 │   └── cache.py           ← MibCache (orjson disk cache, mtime TTL)
 │
@@ -250,8 +250,11 @@ itself) fall back to SMIv2-only construct keywords. The selected dialect is carr
 `MibModule.language` (#41), so an import-free SMIv2 root module is emitted as `SMIv2`.
 The macro-body preprocessor harvests identifier tokens from the (masked) spans it strips
 into `MibModule.macro_body_symbols` for lint use counting (#37); they are not emitted.
-Grammar text is cached process-wide and
-compiled `Lark` parsers are cached per thread. Tagged ASN.1 type assignments such as
+Pre-parse comment/string masking runs in a single regex pass. Grammar text is cached
+process-wide, compiled LALR(1) tables are persisted to a version- and Python-version-keyed
+LALR disk cache (with atomic locked writes and corruption self-healing), and per-thread
+`Lark` parsers run an **inline LALR transformer** (`SmiTransformer` reset per parse in a
+`finally` block), avoiding intermediate `Tree` allocation. Tagged ASN.1 type assignments such as
 `[APPLICATION 0] IMPLICIT OCTET STRING` are preserved as the underlying base type plus
 constraint metadata. The parser also performs narrow pre-parse normalization for wrapped
 inline comment continuations seen in real IETF MIBs and accepts `SNMPv2-PDU`-style
@@ -271,11 +274,12 @@ Warnings flow through the full pipeline: transformer → `MibModule.warnings` �
 (serialised so cached and fresh compiles are consistent) → `CompileResult.warnings` → CLI
 (per-module warning count in the result table, full details below it).
 
-**Async boundary:** `SmiParser.parse()` is CPU-bound sync code. The resolver offloads it to
-the default thread pool via `asyncio.to_thread`, so parsing never runs on the event-loop
-thread; `SmiParser` caches compiled Lark parsers per thread so concurrent worker threads do
-not share mutable parser state. Fetches stay async and parse happens deterministically after
-each fetch wave.
+**Async boundary:** `SmiParser.parse()` is CPU-bound sync code. The resolver dispatches
+cache-missing MIBs per wave in **batched off-loop chunks** to the bounded `_PARSE_EXECUTOR`
+thread pool so parsing never blocks the event loop while amortizing executor scheduling
+overhead; `SmiParser` caches compiled inline-LALR `Lark` parsers per thread so concurrent
+worker threads never share mutable parser state. Fetches stay async and parse results are
+collected deterministically after each fetch wave.
 
 ---
 
@@ -303,9 +307,9 @@ class MibResolver:
 
 **Algorithm:**
 1. BFS over the import graph — each wave fetched concurrently via `asyncio.gather(return_exceptions=True)`
-2. Check the cache against the fetched text's sha256 fingerprint; parse cache-missing texts concurrently in the bounded `_PARSE_EXECUTOR` thread pool after the fetch wave completes
-3. Topological sort via Kahn's algorithm (`resolver/dependency.py`) — import edges are mapped through the alias map first (#39); `sorted()` for deterministic output
-4. `CircularDependencyError` includes the cycle members and propagates immediately
+2. Check the cache against the fetched text's sha256 fingerprint; parse cache-missing texts in batched chunks on the bounded `_PARSE_EXECUTOR` thread pool after each fetch wave completes
+3. Cycle-tolerant topological sort (`resolver/dependency.py`) — import edges are mapped through the alias map first (#39), strongly connected components are condensed via Tarjan's algorithm so circular MIB imports compile gracefully with non-fatal cycle warnings, and Kahn's algorithm with `sorted()` produces deterministic output
+4. `CircularDependencyError` remains available for strict cycle checks (and carries the cycle members)
 5. `MibSizeLimitError` propagates immediately; per-module fetch/parse failures are collected in `ResolveResult.errors`
 
 **`MibCache`:**
@@ -329,7 +333,7 @@ class FormatterProtocol(Protocol):
 
 | Class | Output | Method |
 |---|---|---|
-| `JsonFormatter` | `.json` | `orjson` serialization; shared artifact metadata; descriptions normalized; `oid_path` compact |
+| `JsonFormatter` | `.json` | `orjson` serialization; shared artifact metadata; cached import maps + TC-derived column `enums`; descriptions normalized; compact `oid_path` |
 
 `json_ir.py` creates one shared metadata block per compile run, `json_contract.py`
 centralizes runtime-visible JSON `class` and `nodetype` semantics, and `json_bundle.py`
@@ -353,8 +357,8 @@ class MibCompiler:
 **Compile flow:**
 ```
 1. MibResolver.resolve(mib_names)
-   → BFS + asyncio.gather(fetch) + off-loop _PARSE_EXECUTOR parallel wave parsing
-   → topological_sort → ResolveResult
+   → BFS + asyncio.gather(fetch) + off-loop _PARSE_EXECUTOR batched wave parsing
+   → cycle-tolerant topological_sort (Tarjan SCC + Kahn's) → ResolveResult
 2. if JSON output is enabled:
      create one shared JSON artifact metadata block for the compile run
 3. for each module in ResolveResult.modules:
@@ -429,6 +433,8 @@ trishul-smi version
 **lint:** runs the same resolve pipeline as compile (fetch → parse → cache → OID resolution) and reports the 7-check set; no output files are written unless `--fix` is given. `--fail-level {error,all}` sets the exit-1 threshold. `--fix` applies the two mechanical fixes (type-role missing imports, unused imports) to local `--mib-dir` source files only; `--fix --diff` is the dry-run that prints the planned diffs and writes nothing. Exit codes: 0 clean — 1 findings or unresolved modules remain — 2 usage/config errors.
 
 **convert:** reads a compiled PySNMP `.py` file via `PySNMPReader` → emits JSON via `JsonFormatter`. No network or grammar required.
+
+Startup path (`cli/main.py`): uses `rich_markup_mode=None`, a lazy `_LazyConsole` proxy, and deferred `asyncio`/`signal`/`importlib.metadata` imports so `--version`, `--help`, and `lint --format json` avoid loading `rich` or `asyncio`.
 
 Exit codes: `0` all compiled — `1` any failure — `2` bad option.
 
@@ -528,7 +534,7 @@ cli/main.py
         │     ├─ wave 1: fetch+parse IF-MIB          → discovers [SNMPv2-SMI, SNMPv2-CONF, ...]
         │     ├─ wave 2: asyncio.gather(fetch deps)  → parallel
         │     ├─ wave N: closure complete
-        │     └─ Kahn's sort → [SNMPv2-SMI, SNMPv2-CONF, ..., IF-MIB]
+        │     └─ Tarjan SCC + Kahn's sort → [SNMPv2-SMI, SNMPv2-CONF, ..., IF-MIB]
         │
         ├─ resolve_oids(modules)  → rewrite all oid/oid_path to absolute numeric paths
         │
