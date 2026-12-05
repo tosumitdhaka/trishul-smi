@@ -31,7 +31,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **Zero-framework `--version` / `-V` / `version` CLI fast path**: routed `trishul-smi`,
+- **Zero-framework `--version` / `-V` / `version` CLI fast path** (#69): routed `trishul-smi`,
   `tsmi`, and `python -m trishul_smi` through `trishul_smi.cli.entrypoint:main` (with lazy
   `trishul_smi.cli` exports), printing `trishul-smi <version>` directly from
   `trishul_smi.version.VERSION` without importing `typer`, `click`, `rich`, `asyncio`, `ssl`,
