@@ -1574,6 +1574,7 @@ async def _apply_fixes(
     diff_only: bool,
     source_fingerprints: dict[str, str] | None = None,
     source_paths: dict[str, Path] | None = None,
+    permissive: bool = False,
 ) -> tuple[list[LintFinding], list[FixedFinding], dict[str, str]]:
     """Run the ``--fix`` pass over the fixable findings.
 
@@ -1695,7 +1696,10 @@ async def _apply_fixes(
         # Safety rule: a fix that would leave the file unparseable is
         # detected (re-parse after edit) and rolled back with an error.
         try:
-            await asyncio.to_thread(parser.parse, new_text)
+            if permissive:
+                await asyncio.to_thread(parser.parse, new_text, permissive=True)
+            else:
+                await asyncio.to_thread(parser.parse, new_text)
         except Exception as exc:  # noqa: BLE001
             remaining.extend(editable)
             fixed.extend(
@@ -1739,6 +1743,7 @@ async def run_lint(
     use_http: bool = False,
     fix: bool = False,
     diff: bool = False,
+    permissive: bool = False,
 ) -> LintReport:
     """Lint *names* and their transitive import closure.
 
@@ -1796,9 +1801,25 @@ async def run_lint(
             max_size=config.max_mib_size,
         ) as http:
             chain_readers.append(http)
-            return await _lint_async(names, config, chain_readers, local_dirs, fix=fix, diff=diff)
+            return await _lint_async(
+                names,
+                config,
+                chain_readers,
+                local_dirs,
+                fix=fix,
+                diff=diff,
+                permissive=permissive or config.permissive,
+            )
 
-    return await _lint_async(names, config, chain_readers, local_dirs, fix=fix, diff=diff)
+    return await _lint_async(
+        names,
+        config,
+        chain_readers,
+        local_dirs,
+        fix=fix,
+        diff=diff,
+        permissive=permissive or config.permissive,
+    )
 
 
 async def _lint_async(
@@ -1809,13 +1830,14 @@ async def _lint_async(
     *,
     fix: bool = False,
     diff: bool = False,
+    permissive: bool = False,
 ) -> LintReport:
     """Resolve, inspect, and build the report for an assembled reader chain."""
     chain = ReaderChain(*chain_readers)
     cache = (
         MibCache(config.cache_dir, config.cache_ttl_days) if config.cache_dir is not None else None
     )
-    resolver = MibResolver(chain, SmiParser(), cache)
+    resolver = MibResolver(chain, SmiParser(), cache, permissive=permissive)
     resolve_result = await resolver.resolve(list(names))
 
     modules = resolve_result.modules
@@ -1842,6 +1864,7 @@ async def _lint_async(
             diff_only=diff,
             source_fingerprints=resolve_result.source_fingerprints,
             source_paths=resolve_result.source_paths,
+            permissive=permissive,
         )
         findings = _order_findings(findings)
 
