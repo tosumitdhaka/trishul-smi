@@ -23,6 +23,7 @@ from trishul_smi.lint import (
     LintSummary,
     ParseDiagnostic,
     Severity,
+    _to_sarif_uri,
     format_lint_report_sarif,
     format_lint_report_text,
     lint_modules,
@@ -299,9 +300,9 @@ END
 INDEX_CHECK_MIB = """
 INDEX-TEST-MIB DEFINITIONS ::= BEGIN
 IMPORTS
-    MODULE-IDENTITY, OBJECT-TYPE, Integer32, enterprises
+    MODULE-IDENTITY, OBJECT-TYPE, NOTIFICATION-TYPE, Integer32, enterprises
         FROM SNMPv2-SMI
-    missingRemoteCol
+    validRemoteCol, missingRemoteCol
         FROM INDEX-PROVIDER-MIB;
 
 indexTestMIB MODULE-IDENTITY
@@ -312,6 +313,11 @@ indexTestMIB MODULE-IDENTITY
     ::= { enterprises 99991 }
 
 notAColumn OBJECT IDENTIFIER ::= { indexTestMIB 99 }
+
+someTrap NOTIFICATION-TYPE
+    STATUS current
+    DESCRIPTION "Notification is not a valid INDEX column."
+    ::= { indexTestMIB 98 }
 
 goodIndex OBJECT-TYPE
     SYNTAX Integer32
@@ -324,8 +330,8 @@ goodEntry OBJECT-TYPE
     SYNTAX Integer32
     MAX-ACCESS not-accessible
     STATUS current
-    DESCRIPTION "Valid local and base-type index."
-    INDEX { goodIndex }
+    DESCRIPTION "Valid local, imported, and IMPLIED index."
+    INDEX { goodIndex, IMPLIED validRemoteCol }
     ::= { indexTestMIB 2 }
 
 badEntry OBJECT-TYPE
@@ -333,7 +339,7 @@ badEntry OBJECT-TYPE
     MAX-ACCESS not-accessible
     STATUS current
     DESCRIPTION "Invalid index references."
-    INDEX { undefinedCol, notAColumn, missingRemoteCol }
+    INDEX { undefinedCol, notAColumn, someTrap, missingRemoteCol }
     ::= { indexTestMIB 3 }
 
 END
@@ -342,15 +348,22 @@ END
 INDEX_PROVIDER_MIB = """
 INDEX-PROVIDER-MIB DEFINITIONS ::= BEGIN
 IMPORTS
-    MODULE-IDENTITY, enterprises
+    MODULE-IDENTITY, OBJECT-TYPE, Integer32, enterprises
         FROM SNMPv2-SMI;
 
 indexProviderMIB MODULE-IDENTITY
     LAST-UPDATED "202612050000Z"
     ORGANIZATION "Test Org"
     CONTACT-INFO "test@example.com"
-    DESCRIPTION "Provider that does not define missingRemoteCol."
+    DESCRIPTION "Provider defining validRemoteCol but not missingRemoteCol."
     ::= { enterprises 99990 }
+
+validRemoteCol OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS not-accessible
+    STATUS current
+    DESCRIPTION "Valid remote column."
+    ::= { indexProviderMIB 1 }
 
 END
 """
@@ -553,14 +566,36 @@ class TestStrictConformanceChecks:
             )
         )
         idx_findings = [f for f in report.findings if f.check is CheckId.INVALID_INDEX_REFERENCE]
-        assert len(idx_findings) == 3
+        assert len(idx_findings) == 4
         assert all(f.severity is Severity.ERROR for f in idx_findings)
-        assert {f.symbol for f in idx_findings} == {
+        by_sym = {f.symbol: f for f in idx_findings}
+        assert set(by_sym) == {
             "undefinedCol",
             "notAColumn",
+            "someTrap",
             "missingRemoteCol",
         }
+        assert "NOTIFICATION-TYPE" in by_sym["someTrap"].message
         assert all(f.line is not None and f.column is not None for f in idx_findings)
+
+        # Bare SMI base types (INTEGER, OCTET STRING) in legacy SMIv1 tables are skipped
+        from trishul_smi.models.mib_module import MibModule
+        from trishul_smi.models.mib_object import MibObject
+
+        legacy_mod = MibModule(
+            name="LEGACY-IDX-MIB",
+            language="SMIv1",
+            objects={
+                "legacyEntry": MibObject(
+                    name="legacyEntry",
+                    oid="1.3.6.1.4.1.99980.1",
+                    oid_path=[1, 3, 6, 1, 4, 1, 99980, 1],
+                    object_type="OBJECT-TYPE",
+                    index=["INTEGER", "OCTET STRING"],
+                )
+            },
+        )
+        assert lint_modules([legacy_mod], select={CheckId.INVALID_INDEX_REFERENCE}) == []
 
     def test_clean_smiv2_module_passes_strict(self, tmp_path: Path) -> None:
         _write_mib(tmp_path, "CLEAN-MIB", CLEAN_SMIV2_MIB)
@@ -717,6 +752,13 @@ class TestProfilesFilteringAndFix:
         assert "DisplayString" not in rewritten
         assert "link-up(1)" in rewritten
         assert "link-down(2)" in rewritten
+        # Post---fix line numbers must reflect the rewritten file (after import removal)
+        rewritten_lines = rewritten.splitlines()
+        by_sym = {f.symbol: f for f in report.findings}
+        up_line = by_sym["mixedStatus.link-up"].line
+        down_line = by_sym["mixedStatus.link-down"].line
+        assert up_line is not None and "link-up(1)" in rewritten_lines[up_line - 1]
+        assert down_line is not None and "link-down(2)" in rewritten_lines[down_line - 1]
 
 
 # ---------------------------------------------------------------------------
@@ -796,6 +838,49 @@ END
         assert report.findings[0].line == 16
         assert report.findings[0].column == 9
 
+    def test_inline_closed_asn1_comment_preserves_trailing_tokens(self) -> None:
+        from trishul_smi.models.mib_module import MibModule
+        from trishul_smi.models.mib_object import MibObject
+
+        mib_text = """INLINE-COMMENT-MIB DEFINITIONS ::= BEGIN
+IMPORTS
+    MODULE-IDENTITY, OBJECT-TYPE, enterprises
+        FROM SNMPv2-SMI;
+
+inlineObj OBJECT-TYPE -- inline - note -- SYNTAX INTEGER { link-up(1) }
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Enum follows inline closed comment on same line."
+    ::= { enterprises 99987 }
+
+END
+"""
+        mod = MibModule(
+            name="INLINE-COMMENT-MIB",
+            language="SMIv2",
+            objects={
+                "inlineObj": MibObject(
+                    name="inlineObj",
+                    oid="1.3.6.1.4.1.99987",
+                    oid_path=[1, 3, 6, 1, 4, 1, 99987],
+                    object_type="OBJECT-TYPE",
+                    syntax="INTEGER",
+                    status="current",
+                    description="Enum follows inline closed comment on same line.",
+                    constraints={"kind": "enum", "data": [["link-up", 1]]},
+                )
+            },
+        )
+        findings = lint_modules(
+            [mod],
+            select={CheckId.INVALID_NAMED_NUMBER_LABEL},
+            sources={"INLINE-COMMENT-MIB": mib_text},
+        )
+        assert len(findings) == 1
+        assert findings[0].line == 6
+        expected_col = mib_text.splitlines()[5].index("link-up") + 1
+        assert findings[0].column == expected_col
+
 
 # ---------------------------------------------------------------------------
 # SARIF 2.1.0 output
@@ -835,7 +920,7 @@ class TestSarifOutput:
         assert len(label_res) == 4
         assert all(r["level"] == "warning" for r in label_res)
         first_loc = label_res[0]["locations"][0]["physicalLocation"]
-        assert first_loc["artifactLocation"]["uri"] == str(mib_path)
+        assert first_loc["artifactLocation"]["uri"] == mib_path.as_uri()
         assert first_loc["region"]["startLine"] >= 1
         assert first_loc["region"]["startColumn"] >= 1
 
@@ -867,7 +952,7 @@ class TestSarifOutput:
         assert results[0]["ruleId"] == "parse-error"
         assert results[0]["level"] == "error"
         phys = results[0]["locations"][0]["physicalLocation"]
-        assert phys["artifactLocation"]["uri"] == "/mibs/BROKEN-MIB.mib"
+        assert phys["artifactLocation"]["uri"] == "file:///mibs/BROKEN-MIB.mib"
         assert phys["region"] == {"startLine": 10, "startColumn": 5}
 
         clean_report = LintReport(
@@ -901,6 +986,13 @@ class TestSarifOutput:
         sarif = json.loads(res.stdout)
         assert sarif["version"] == "2.1.0"
         assert len(sarif["runs"][0]["results"]) == 4
+
+    def test_to_sarif_uri_windows_posix_and_relative_paths(self) -> None:
+        assert _to_sarif_uri(r"C:\mibs\MY MIB.mib") == "file:///C:/mibs/MY%20MIB.mib"
+        assert _to_sarif_uri(r"\\server\share\MY MIB.mib") == "file://server/share/MY%20MIB.mib"
+        assert _to_sarif_uri("/tmp/my mibs/TEST MIB.mib") == "file:///tmp/my%20mibs/TEST%20MIB.mib"
+        assert _to_sarif_uri(r"mibs\MY MIB.mib") == "mibs/MY%20MIB.mib"
+        assert _to_sarif_uri("IF-MIB") == "IF-MIB"
 
 
 # ---------------------------------------------------------------------------
