@@ -52,14 +52,22 @@ class ReaderChain:
         """
         self._readers.append(reader)
 
-    async def fetch(self, mib_name: str) -> str:
-        """Try each reader in order; raise the last MibNotFoundError if all fail."""
-        # last_exc is MibNotFoundError | None rather than narrowing to
-        # MibNotFoundError upfront, which would require a dummy construction.
+    async def fetch_with_source(self, mib_name: str) -> tuple[str, Path | None]:
+        """Try each reader in order and return ``(text, local_path)`` from the winner.
+
+        Calling ``local_path()`` only on the reader that actually served
+        *mib_name* prevents misattribution when a non-local reader (e.g.
+        ``ZipReader`` or a mock reader) shadows a later ``FileReader``.
+        """
         last_exc: MibNotFoundError | None = None
         for reader in self._readers:
             try:
-                return await reader.fetch(mib_name)
+                fetch_with_src = getattr(reader, "fetch_with_source", None)
+                if callable(fetch_with_src):
+                    text, path = await fetch_with_src(mib_name)
+                    return text, path
+                text = await reader.fetch(mib_name)
+                return text, reader.local_path(mib_name)
             except MibNotFoundError as exc:
                 last_exc = exc
                 # continue to next reader
@@ -71,6 +79,11 @@ class ReaderChain:
         if last_exc is None:  # pragma: no cover - unreachable by construction
             raise MibNotFoundError(f"MIB '{mib_name}' not found")
         raise last_exc
+
+    async def fetch(self, mib_name: str) -> str:
+        """Try each reader in order; raise the last MibNotFoundError if all fail."""
+        text, _ = await self.fetch_with_source(mib_name)
+        return text
 
     def local_path(self, mib_name: str) -> Path | None:
         """Return the local file path the first reader that can serve

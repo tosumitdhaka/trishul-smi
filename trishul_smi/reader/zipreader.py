@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
 import zipfile
+from dataclasses import dataclass
 from pathlib import Path
 
 from trishul_smi.errors import MibNotFoundError, MibSizeLimitError
@@ -76,6 +78,15 @@ class _NestedScanBudget:
             )
 
 
+@dataclass(frozen=True, slots=True)
+class _ZipIndex:
+    """Cached central-directory summary for a top-level ZIP archive."""
+
+    entry_count: int
+    mib_entries: dict[str, str]
+    nested_zips: tuple[str, ...]
+
+
 class ZipReader(AbstractReader):
     """Reads MIB files from one or more ZIP archives.
 
@@ -115,12 +126,14 @@ class ZipReader(AbstractReader):
         self._max_size = max_size
         self._max_entries = max_entries
         self._max_nested_archives = max_nested_archives
+        # Top-level central directory cache: zip_path -> ((mtime_ns, size), _ZipIndex)
+        self._index_cache: dict[Path, tuple[tuple[int, int], _ZipIndex]] = {}
 
     async def fetch(self, mib_name: str) -> str:
         budget = _NestedScanBudget(self._max_size, self._max_nested_archives)
         for zip_path in self._zip_paths:
             try:
-                result = self._search_zip(zip_path, mib_name, budget)
+                result = await asyncio.to_thread(self._search_zip, zip_path, mib_name, budget)
             except _NestedScanBudgetError:
                 # Aggregate nested-archive cap tripped mid-search: stop
                 # scanning for this fetch and treat it as a recoverable
@@ -137,71 +150,53 @@ class ZipReader(AbstractReader):
             + ", ".join(str(p) for p in self._zip_paths)
         )
 
-    def _search_zip(
-        self,
-        zip_path: Path,
-        mib_name: str,
-        budget: _NestedScanBudget,
-        _depth: int = 0,
-    ) -> str | None:
-        if _depth > 4:
-            return None
-        if not zip_path.is_file():
-            return None
+    def _build_index(self, zf: zipfile.ZipFile) -> _ZipIndex:
+        infos = zf.infolist()
+        mib_entries: dict[str, str] = {}
+        nested_zips: list[str] = []
+        for info in infos:
+            entry = info.filename
+            if entry.endswith("/") or info.is_dir():
+                continue
+            p = Path(entry)
+            if p.suffix.lower() in _MIB_SUFFIXES and p.stem not in mib_entries:
+                mib_entries[p.stem] = entry
+            if entry.lower().endswith(".zip"):
+                nested_zips.append(entry)
+        return _ZipIndex(
+            entry_count=len(infos),
+            mib_entries=mib_entries,
+            nested_zips=tuple(nested_zips),
+        )
 
+    def _read_mib_entry(self, zf: zipfile.ZipFile, entry: str, source_label: str) -> str:
+        with zf.open(entry) as fh:
+            data = fh.read(self._max_size + 1)
+        if len(data) > self._max_size:
+            raise MibSizeLimitError(f"{entry} in {source_label} exceeds limit {self._max_size}")
         try:
-            with zipfile.ZipFile(zip_path) as zf:
-                return self._search_zipfile(zf, str(zip_path), mib_name, budget, _depth)
-        except zipfile.BadZipFile:
-            return None
+            return data.decode("utf-8")
+        except UnicodeDecodeError:
+            _logger.warning(
+                "%s in %s is not valid UTF-8; falling back to latin-1 decode",
+                entry,
+                source_label,
+            )
+            return data.decode("latin-1")
 
-    def _search_zipfile(
+    def _search_nested_entries(
         self,
         zf: zipfile.ZipFile,
+        nested_zips: tuple[str, ...] | list[str],
         source_label: str,
         mib_name: str,
         budget: _NestedScanBudget,
         _depth: int,
     ) -> str | None:
-        names = zf.namelist()
-        if len(names) > self._max_entries:
-            raise MibSizeLimitError(
-                f"{source_label} has {len(names)} entries, exceeding limit of {self._max_entries}"
-            )
-
-        for entry in names:
-            if entry.endswith("/") or zf.getinfo(entry).is_dir():
-                continue
-            p = Path(entry)
-            # suffix check uses _MIB_SUFFIXES set — no redundant condition
-            if p.stem == mib_name and p.suffix.lower() in _MIB_SUFFIXES:
-                data: bytes = b""  # initialised before read — no NameError
-                with zf.open(entry) as fh:
-                    data = fh.read(self._max_size + 1)
-                if len(data) > self._max_size:
-                    raise MibSizeLimitError(
-                        f"{entry} in {source_label} exceeds limit {self._max_size}"
-                    )
-                try:
-                    return data.decode("utf-8")
-                except UnicodeDecodeError:
-                    _logger.warning(
-                        "%s in %s is not valid UTF-8; falling back to latin-1 decode",
-                        entry,
-                        source_label,
-                    )
-                    return data.decode("latin-1")
-
         if _depth >= 4:
             return None
-
-        for entry in names:
-            if entry.endswith("/") or zf.getinfo(entry).is_dir():
-                continue
-            if not entry.lower().endswith(".zip"):
-                continue
+        for entry in nested_zips:
             budget.record_nested_open(entry, source_label)
-            data = b""  # reset before each nested read
             with zf.open(entry) as fh:
                 data = fh.read(self._max_size + 1)
             if len(data) > self._max_size:
@@ -236,5 +231,86 @@ class ZipReader(AbstractReader):
                         return result
             except zipfile.BadZipFile:
                 continue
-
         return None
+
+    def _search_zip(
+        self,
+        zip_path: Path,
+        mib_name: str,
+        budget: _NestedScanBudget,
+        _depth: int = 0,
+    ) -> str | None:
+        if _depth > 4:
+            return None
+        try:
+            if not zip_path.is_file():
+                return None
+            st = zip_path.stat()
+        except OSError:
+            return None
+
+        sig = (st.st_mtime_ns, st.st_size)
+        cached = self._index_cache.get(zip_path)
+        source_label = str(zip_path)
+
+        try:
+            if cached is not None and cached[0] == sig:
+                index = cached[1]
+                if index.entry_count > self._max_entries:
+                    raise MibSizeLimitError(
+                        f"{source_label} has {index.entry_count} entries, "
+                        f"exceeding limit of {self._max_entries}"
+                    )
+                entry = index.mib_entries.get(mib_name)
+                if entry is None and not index.nested_zips:
+                    return None
+                with zipfile.ZipFile(zip_path) as zf:
+                    if entry is not None:
+                        return self._read_mib_entry(zf, entry, source_label)
+                    return self._search_nested_entries(
+                        zf, index.nested_zips, source_label, mib_name, budget, _depth
+                    )
+
+            with zipfile.ZipFile(zip_path) as zf:
+                index = self._build_index(zf)
+                self._index_cache[zip_path] = (sig, index)
+                if index.entry_count > self._max_entries:
+                    raise MibSizeLimitError(
+                        f"{source_label} has {index.entry_count} entries, "
+                        f"exceeding limit of {self._max_entries}"
+                    )
+                entry = index.mib_entries.get(mib_name)
+                if entry is not None:
+                    return self._read_mib_entry(zf, entry, source_label)
+                if not index.nested_zips:
+                    return None
+                return self._search_nested_entries(
+                    zf, index.nested_zips, source_label, mib_name, budget, _depth
+                )
+        except zipfile.BadZipFile:
+            return None
+
+    def _search_zipfile(
+        self,
+        zf: zipfile.ZipFile,
+        source_label: str,
+        mib_name: str,
+        budget: _NestedScanBudget,
+        _depth: int,
+    ) -> str | None:
+        index = self._build_index(zf)
+        if index.entry_count > self._max_entries:
+            raise MibSizeLimitError(
+                f"{source_label} has {index.entry_count} entries, "
+                f"exceeding limit of {self._max_entries}"
+            )
+
+        entry = index.mib_entries.get(mib_name)
+        if entry is not None:
+            return self._read_mib_entry(zf, entry, source_label)
+
+        if not index.nested_zips:
+            return None
+        return self._search_nested_entries(
+            zf, index.nested_zips, source_label, mib_name, budget, _depth
+        )
