@@ -497,10 +497,17 @@ class TestAliasedProviderDependencyOrder:
     @pytest.mark.asyncio
     async def test_cycle_through_alias_detected(self):
         """A cycle that only exists through a requested-name alias must be
-        detected — otherwise the alias-mapped edge is dropped and the sort
-        silently succeeds with the provider in the wrong position."""
+        detected — reported via cycle_members + warnings in MibResolver.resolve()
+        (issue #45) and still raising CircularDependencyError in topological_sort()."""
         reader = CountingReader(
             {"ALIAS": CYCLE_ALIAS_PROVIDER_TEXT, "A-MIB": CYCLE_ALIAS_IMPORTER_TEXT}
         )
+        result = await MibResolver(reader, SmiParser()).resolve(["A-MIB"])
+        assert result.ok
+        assert result.cycle_members == ["A-MIB", "Z-MIB"]
+        by_name = {m.name: m for m in result.modules}
+        assert set(by_name) == {"A-MIB", "Z-MIB"}
+        for mod in by_name.values():
+            assert any("Circular import dependency" in w for w in mod.warnings)
         with pytest.raises(CircularDependencyError):
-            await MibResolver(reader, SmiParser()).resolve(["A-MIB"])
+            topological_sort(by_name, result.aliases)

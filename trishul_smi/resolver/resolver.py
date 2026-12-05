@@ -26,8 +26,10 @@ Error handling
 - Fetch/parse failures are collected per-module and reported together
   as .errors on ResolveResult rather than aborting mid-run.
 - MibSizeLimitError propagates immediately (it is a configuration error).
-- CircularDependencyError propagates immediately (uncaught from
-  topological_sort — no try/except wrapper needed).
+- Circular import dependencies do not abort resolution (issue #45):
+  acyclic modules sort first, cyclic modules are appended in deterministic
+  sorted order with a per-module warning, and ``ResolveResult.cycle_members``
+  records the cycle participants.
 - Failed modules' transitive dependencies are not explored: if module A
   fails to fetch or parse, A's imports are never queued. Callers should
   not assume all reachable dependencies will appear in ResolveResult.errors.
@@ -60,19 +62,24 @@ from trishul_smi.parser._constants import BASE_MIBS
 from trishul_smi.parser.smi_parser import _PARSE_EXECUTOR, SmiParser
 from trishul_smi.reader.base import FetchProtocol
 from trishul_smi.resolver.cache import MibCache
-from trishul_smi.resolver.dependency import topological_sort
+from trishul_smi.resolver.dependency import topological_sort_with_cycles
 
 _DEFAULT_MAX_FETCH_CONCURRENCY = 16
 
 
-def _source_fingerprint(text: str) -> str:
-    """sha256 hex digest of the raw source text (issue #12).
+def source_fingerprint(text: str) -> str:
+    """sha256 hex digest of the raw source text (issue #12 / #42).
 
     The digest is the cache's second key factor: entries are name-keyed but
     additionally record the fingerprint of the text they were parsed from, so
-    an updated MIB file can never be served stale content.
+    an updated MIB file can never be served stale content. Also shared with
+    ``trishul_smi.lint`` as the ``--fix`` source-identity guard (issue #36).
     """
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+# Backwards-compatible alias for callers that imported the pre-v0.5.5 private name.
+_source_fingerprint = source_fingerprint
 
 
 @dataclass
@@ -121,6 +128,10 @@ class ResolveResult:
     HTTP/ZIP-sourced modules and modules served by the offline cache
     fallback have no entry. A module that FAILED to parse is recorded under
     its requested name so the watch engine can keep polling the broken file.
+    """
+    cycle_members: list[str] = field(default_factory=list)
+    """Sorted declared names of modules participating in circular imports
+    (issue #45). Empty when the resolved import graph is acyclic.
     """
 
     @property
@@ -288,7 +299,7 @@ class MibResolver:
                 for name, result in zip(names_ordered, fetch_results, strict=True):
                     if isinstance(result, tuple):
                         text, _ = result
-                        fp = _source_fingerprint(text)
+                        fp = source_fingerprint(text)
                         fingerprints[name] = fp
                         if self._cache is not None:
                             cached_mod = self._cache.get(name, fp)
@@ -460,7 +471,13 @@ class MibResolver:
                     ):
                         pending.add(dep)
 
-        order = topological_sort(fetched, aliases)
+        order, cycle_members = topological_sort_with_cycles(fetched, aliases)
+        if cycle_members:
+            cycle_warning = f"Circular import dependency involving: {', '.join(cycle_members)}"
+            for name in cycle_members:
+                mod = fetched[name]
+                if cycle_warning not in mod.warnings:
+                    mod.warnings.append(cycle_warning)
 
         return ResolveResult(
             modules=[fetched[name] for name in order],
@@ -469,4 +486,5 @@ class MibResolver:
             cached=cached,
             source_fingerprints=source_fps,
             source_paths=source_paths,
+            cycle_members=cycle_members,
         )
