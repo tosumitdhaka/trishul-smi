@@ -151,6 +151,7 @@ from pathlib import Path
 from typing import Any
 
 from trishul_smi.config import CompilerConfig
+from trishul_smi.errors import ParseError
 from trishul_smi.models.mib_module import MibModule
 from trishul_smi.parser._constants import BASE_MIBS
 from trishul_smi.parser.smi_parser import SmiParser
@@ -251,6 +252,18 @@ class LintSummary:
 
 
 @dataclass(frozen=True)
+class ParseDiagnostic:
+    """Structured diagnostic metadata for a MIB that failed to parse."""
+
+    line: int | None
+    col: int | None
+    token: str | None
+    hint: str | None
+    excerpt: str | None
+    expected: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class LintReport:
     """Result of a lint run.
 
@@ -277,6 +290,7 @@ class LintReport:
     resolve_errors: dict[str, str]
     fixed: list[FixedFinding] = field(default_factory=list)
     diffs: dict[str, str] = field(default_factory=dict)
+    parse_diagnostics: dict[str, ParseDiagnostic] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -1836,12 +1850,26 @@ async def _lint_async(
         errors=sum(1 for f in findings if f.severity is Severity.ERROR),
         warnings=sum(1 for f in findings if f.severity is Severity.WARNING),
     )
+    parse_diagnostics: dict[str, ParseDiagnostic] = {}
+    for name, exc in resolve_result.errors.items():
+        if isinstance(exc, ParseError) and (
+            exc.line is not None or exc.hint is not None or exc.excerpt is not None
+        ):
+            parse_diagnostics[name] = ParseDiagnostic(
+                line=exc.line,
+                col=exc.column,
+                token=exc.token,
+                hint=exc.hint,
+                excerpt=exc.excerpt,
+                expected=exc.expected,
+            )
     return LintReport(
         findings=findings,
         summary=summary,
         resolve_errors={name: str(exc) for name, exc in resolve_result.errors.items()},
         fixed=fixed,
         diffs=diffs,
+        parse_diagnostics=parse_diagnostics,
     )
 
 
@@ -1881,7 +1909,7 @@ def lint_report_to_dict(report: LintReport) -> dict[str, Any]:
     local file the fixer would change to its unified diff (only populated in
     ``--diff`` dry-run mode).
     """
-    return {
+    doc: dict[str, Any] = {
         "findings": [
             {
                 "check": finding.check.value,
@@ -1912,6 +1940,19 @@ def lint_report_to_dict(report: LintReport) -> dict[str, Any]:
         ],
         "diffs": dict(report.diffs),
     }
+    if report.parse_diagnostics:
+        doc["parse_diagnostics"] = {
+            name: {
+                "line": diag.line,
+                "col": diag.col,
+                "token": diag.token,
+                "hint": diag.hint,
+                "excerpt": diag.excerpt,
+                "expected": list(diag.expected),
+            }
+            for name, diag in report.parse_diagnostics.items()
+        }
+    return doc
 
 
 def _format_finding_line(finding: LintFinding) -> str:
@@ -1958,7 +1999,12 @@ def format_lint_report_text(report: LintReport) -> str:
     if report.resolve_errors:
         lines.append("Unresolved modules:")
         for name, message in sorted(report.resolve_errors.items()):
-            lines.append(f"  [{name}]: {message}")
+            msg_lines = message.splitlines()
+            if len(msg_lines) <= 1:
+                lines.append(f"  [{name}]: {message}")
+            else:
+                lines.append(f"  [{name}]: {msg_lines[0]}")
+                lines.extend(f"    {cont}" for cont in msg_lines[1:])
 
     modules = report.summary.modules_checked
     summary_parts = [
