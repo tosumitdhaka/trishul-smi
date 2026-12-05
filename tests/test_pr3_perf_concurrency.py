@@ -377,7 +377,7 @@ END
 
     def test_atomic_write_cleans_temp_file_on_replace_failure(self, tmp_path: Path):
         target = tmp_path / "out.json"
-        with patch("os.replace", side_effect=OSError("boom")):
+        with patch.object(Path, "replace", side_effect=OSError("boom")):
             with pytest.raises(OSError, match="boom"):
                 _atomic_write(target, b"{}")
         assert list(tmp_path.glob("*.tmp")) == []

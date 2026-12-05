@@ -648,6 +648,8 @@ class TestMainModule:
             [sys.executable, "-m", "trishul_smi", "--help"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         assert result.returncode == 0
         assert "compile" in result.stdout.lower() or "usage" in result.stdout.lower()
