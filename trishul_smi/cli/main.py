@@ -434,6 +434,7 @@ def compile(  # noqa: A001
             f"[bold]Watching[/bold] {', '.join(resolved_names)} → "
             f"{output_dir} [dim]({', '.join(config.formats)}, Ctrl-C to stop)[/dim]"
         )
+        watch_status: dict[str, str] = {}
         try:
             summary = asyncio.run(
                 _watch_async(
@@ -443,10 +444,23 @@ def compile(  # noqa: A001
                     resolved_names,
                     use_http=use_http,
                     verbose=verbose,
+                    latest_status=watch_status,
                 )
             )
         except KeyboardInterrupt:
             err.print("\n[yellow]Interrupted.[/yellow]")
+            # Preserve the watch exit contract (issue #40 / #42 m2) if a
+            # KeyboardInterrupt escapes the stop_event handler (e.g. during
+            # signal-handler install/remove): only exit 0 when no tracked
+            # modules are failed, missing, or stale. Ctrl-C during the initial
+            # compile before any cycle completes leaves watch_status empty and
+            # exits 0.
+            if any(s in {"failed", "missing", "stale"} for s in watch_status.values()):
+                err.print(
+                    "[bold red]Watch stopped with outstanding failures: one or more "
+                    "modules are still failed, missing, or stale.[/bold red]"
+                )
+                raise typer.Exit(1) from None
             raise typer.Exit(0) from None
         except Exception as exc:  # noqa: BLE001
             err.print(f"[bold red]Fatal error:[/bold red] {exc}")
@@ -761,6 +775,7 @@ async def _watch_async(
     *,
     use_http: bool,
     verbose: bool,
+    latest_status: dict[str, str] | None = None,
 ) -> WatchSummary:
     """Run the watch loop. Readers are assembled once — MibCompiler rejects
     add_reader() after the first compile() — and every recompile cycle reuses
@@ -784,6 +799,9 @@ async def _watch_async(
         )
 
     def on_cycle(cycle_no: int, results: list[CompileResult]) -> None:
+        if latest_status is not None:
+            for r in results:
+                latest_status[r.name] = r.status
         if cycle_no > 1:
             console.print(f"\n[dim]Cycle {cycle_no}:[/dim]")
         _print_results(results, verbose=verbose)
@@ -795,6 +813,8 @@ async def _watch_async(
 
     def on_stale(paths: list[Path]) -> None:
         for p in paths:
+            if latest_status is not None:
+                latest_status[p.stem] = "stale"
             err.print(
                 f"[bold yellow]Stale output:[/bold yellow] {p} — source file "
                 "removed and not re-supplied by any reader"
