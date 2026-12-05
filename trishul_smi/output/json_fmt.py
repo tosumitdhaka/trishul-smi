@@ -37,8 +37,7 @@ from trishul_smi.output.json_ir import JsonArtifactMetadata, make_json_artifact_
 # If orjson's string-escaping ever changed to emit raw newlines inside
 # strings, this rewrite would corrupt description text — that invariant is
 # pinned by tests/test_json_fmt.py::TestCompactIntArrays.
-_INT_ARRAY_RE = re.compile(rb"\[\n(?:\s+-?\d+,?\n)+\s*\]")
-_INT_TOKEN_RE = re.compile(rb"-?\d+")
+_INT_ARRAY_RE = re.compile(rb"\[\n(?:[ \t]+-?\d+,\n)*[ \t]+-?\d+\n[ \t]*\]")
 
 # SMIv2 revision dates: "200003060000Z" or "9912160000Z" → ISO 8601.
 # Format: YYYYMMDDHHmmZ (12 chars, century present) or YYMMDDHHmmZ (11 chars).
@@ -70,15 +69,14 @@ def _smi_date_to_iso(smi_date: str | None) -> str | None:
     return f"{year}-{month}-{day}"
 
 
+def _collapse_int_array(match: re.Match[bytes]) -> bytes:
+    return b"[" + b" ".join(match.group(0)[2:-1].split()) + b"]"
+
+
 def _compact_int_arrays(data: bytes) -> bytes:
     if b"[\n" not in data:
         return data
-
-    def _collapse(m: re.Match[bytes]) -> bytes:
-        nums = _INT_TOKEN_RE.findall(m.group())
-        return b"[" + b", ".join(nums) + b"]"
-
-    return _INT_ARRAY_RE.sub(_collapse, data)
+    return _INT_ARRAY_RE.sub(_collapse_int_array, data)
 
 
 def _resolve_member(name: str, this_module: str, name_to_mod: dict[str, str]) -> dict[str, str]:
@@ -274,14 +272,22 @@ class JsonFormatter:
         self._artifact_metadata = artifact_metadata or make_json_artifact_metadata()
         self._modules_by_name = modules_by_name
         self._aliases = aliases
+        self._import_maps: dict[str, dict[str, str]] = {}
 
     def format(self, module: MibModule) -> bytes:
         """Return UTF-8 JSON bytes for *module*."""
         no_texts = self._no_texts
         nodetypes = derive_nodetypes(module)
-        name_to_mod = module.import_reverse_map()
         artifact_metadata = self._artifact_metadata
-        import_maps: dict[str, dict[str, str]] = {module.name: name_to_mod}
+        if self._modules_by_name is not None and self._modules_by_name.get(module.name) is module:
+            import_maps = self._import_maps
+            name_to_mod = import_maps.get(module.name)
+            if name_to_mod is None:
+                name_to_mod = module.import_reverse_map()
+                import_maps[module.name] = name_to_mod
+        else:
+            name_to_mod = module.import_reverse_map()
+            import_maps = {module.name: name_to_mod}
 
         payload: dict[str, Any] = {
             "module": module.name,

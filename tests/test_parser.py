@@ -171,7 +171,7 @@ IMPORTS
     MODULE-IDENTITY FROM SNMPv2-SMI ;
 
 snmpv2PduCompat MODULE-IDENTITY
-    LAST-UPDATED "200001010000Z"
+    LAST-UPDATED "202001010000Z"
     ORGANIZATION "Test Org"
     CONTACT-INFO "test@example.com"
     DESCRIPTION  "SNMPv2-PDU compatibility regression fixture."
@@ -564,11 +564,12 @@ class TestParserErrorPaths:
 
         from trishul_smi.errors import ParseError
 
+        class _CrashingLALR:
+            def parse(self, text: str) -> None:
+                raise RuntimeError("unexpected transformer crash")
+
         parser = SmiParser()
-        with patch(
-            "trishul_smi.parser.transformer.MibTransformer.transform",
-            side_effect=RuntimeError("unexpected transformer crash"),
-        ):
+        with patch.object(parser, "_get_parser", return_value=_CrashingLALR()):
             with pytest.raises(ParseError, match="Unexpected error in LALR parse"):
                 parser.parse(MINIMAL_V2)
 
@@ -580,21 +581,20 @@ class TestParserErrorPaths:
 
         from trishul_smi.errors import ParseError
 
+        class _FailingLALR:
+            def parse(self, text: str) -> None:
+                raise UnexpectedInput()
+
+        class _CrashingEarley:
+            def parse(self, text: str) -> None:
+                raise RuntimeError("earley parser crash")
+
         parser = SmiParser()
 
-        call_count = 0
+        def _fake_get_parser(dialect: str, earley: bool = False):
+            return _CrashingEarley() if earley else _FailingLALR()
 
-        def _fail_second(*args, **kwargs):
-            nonlocal call_count
-            call_count += 1
-            if call_count == 1:
-                raise UnexpectedInput()
-            raise RuntimeError("earley transformer crash")
-
-        with patch(
-            "trishul_smi.parser.transformer.MibTransformer.transform",
-            side_effect=_fail_second,
-        ):
+        with patch.object(parser, "_get_parser", side_effect=_fake_get_parser):
             with pytest.raises(ParseError, match="Unexpected error in Earley parse"):
                 parser.parse(MINIMAL_V2)
 

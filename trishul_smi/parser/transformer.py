@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
-from lark import Token, Transformer, Tree, v_args
+from lark import Token, Transformer, Tree
 
 from trishul_smi.models.mib_module import MibModule
 from trishul_smi.models.mib_object import MibObject
@@ -156,6 +156,14 @@ def _unquote(token: Token | str) -> str:
     return s
 
 
+def _token_line(children: list[Any]) -> int | str:
+    """Return the source line number of the first Token child, or '?'."""
+    for child in children:
+        if isinstance(child, Token) and child.line is not None:
+            return child.line
+    return "?"
+
+
 def _resolve_oid(
     components: list[Any], warnings: list[str] | None = None
 ) -> tuple[str, list[int], str | None]:
@@ -227,6 +235,12 @@ class MibTransformer(Transformer[Token, MibModule]):
         self.warnings: list[str] = []
         self._referenced_symbols: list[str] = []
         self._referenced_symbols_seen: set[str] = set()
+
+    def reset(self) -> None:
+        """Clear per-module mutable state before reusing this transformer inline."""
+        self.warnings.clear()
+        self._referenced_symbols.clear()
+        self._referenced_symbols_seen.clear()
 
     def _record_ref(self, symbol: str) -> None:
         if symbol and symbol not in self._referenced_symbols_seen:
@@ -768,13 +782,12 @@ class MibTransformer(Transformer[Token, MibModule]):
         c = next((x for x in children if isinstance(x, _ConstraintInfo)), None)
         return _SyntaxInfo("INTEGER", constraint=c)
 
-    @v_args(meta=True)
-    def octet_string_type(self, meta: Any, children: list[Any]) -> _SyntaxInfo:
+    def octet_string_type(self, children: list[Any]) -> _SyntaxInfo:
         c = next((x for x in children if isinstance(x, _ConstraintInfo)), None)
         # Lenient: a bare range like "OCTET STRING (0..30)" (non-standard but
         # common in vendor MIBs) is treated as a size constraint.
         if _is_bare_range(c):
-            line = getattr(meta, "line", "?")
+            line = _token_line(children)
             self.warnings.append(
                 f"line {line}: OCTET STRING range written without SIZE keyword "
                 f"— treated as size constraint (non-standard)"
@@ -810,13 +823,12 @@ class MibTransformer(Transformer[Token, MibModule]):
         c = next((x for x in children if isinstance(x, _ConstraintInfo)), None)
         return _SyntaxInfo("TimeTicks", constraint=c)
 
-    @v_args(meta=True)
-    def opaque_type(self, meta: Any, children: list[Any]) -> _SyntaxInfo:
+    def opaque_type(self, children: list[Any]) -> _SyntaxInfo:
         c = next((x for x in children if isinstance(x, _ConstraintInfo)), None)
         # Lenient: a bare range like "Opaque (0..30)" is treated as a size
         # constraint, matching OCTET STRING handling.
         if _is_bare_range(c):
-            line = getattr(meta, "line", "?")
+            line = _token_line(children)
             self.warnings.append(
                 f"line {line}: Opaque range written without SIZE keyword "
                 f"— treated as size constraint (non-standard)"
@@ -842,11 +854,10 @@ class MibTransformer(Transformer[Token, MibModule]):
         c = next((x for x in children if isinstance(x, _ConstraintInfo)), None)
         return _SyntaxInfo("BITS", constraint=c)
 
-    @v_args(meta=True)
-    def bit_string_type(self, meta: Any, children: list[Any]) -> _SyntaxInfo:
+    def bit_string_type(self, children: list[Any]) -> _SyntaxInfo:
         # Non-standard ASN.1 spelling "BIT STRING { ... }" used in place of the
         # SMIv2 "BITS { ... }". Accepted leniently as an alias.
-        line = getattr(meta, "line", "?")
+        line = _token_line(children)
         self.warnings.append(
             f"line {line}: 'BIT STRING {{ ... }}' used instead of "
             f"'BITS {{ ... }}' — accepted as alias (non-standard)"
