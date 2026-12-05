@@ -197,7 +197,7 @@ class TestHttpReaderErrorMap:
             url=_IF_MIB_URL,
             method="GET",
         )
-        async with HttpReader(_TEMPLATE, retries=1) as reader:
+        async with HttpReader(_TEMPLATE, retries=0) as reader:
             with pytest.raises(NetworkError, match="HTTP fetch failed"):
                 await reader.fetch("IF-MIB")
 

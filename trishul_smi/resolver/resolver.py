@@ -52,6 +52,7 @@ import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from trishul_smi.config import validate_mib_name
 from trishul_smi.errors import MibNotFoundError, MibSizeLimitError
 from trishul_smi.models.mib_module import MibModule
 from trishul_smi.parser._constants import BASE_MIBS
@@ -223,6 +224,9 @@ class MibResolver:
             for anything that failed, and .cached for names served from the
             disk cache.
         """
+        for mib_name in mib_names:
+            validate_mib_name(mib_name)
+
         fetched: dict[str, MibModule] = {}
         errors: dict[str, Exception] = {}
         cached: set[str] = set()

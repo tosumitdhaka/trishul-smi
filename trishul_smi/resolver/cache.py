@@ -31,6 +31,7 @@ Fingerprint invalidation (issue #12):
 
 from __future__ import annotations
 
+import contextlib
 import os
 import tempfile
 import time
@@ -39,6 +40,7 @@ from typing import Any
 
 import orjson
 
+from trishul_smi.config import validate_mib_name
 from trishul_smi.errors import MibCacheError
 from trishul_smi.models.mib_module import MibModule
 from trishul_smi.models.mib_object import MibObject
@@ -194,9 +196,16 @@ class MibCache:
             self._dir.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             raise MibCacheError(f"Cannot create cache directory {self._dir}: {exc}") from exc
+        self._resolved_dir = Path(os.path.realpath(self._dir))
 
     def _path(self, mib_name: str) -> Path:
-        return self._dir / f"{mib_name}.json"
+        validate_mib_name(mib_name)
+        candidate = Path(os.path.realpath(self._dir / f"{mib_name}.json"))
+        if not candidate.is_relative_to(self._resolved_dir):
+            raise ValueError(
+                f"Cache path for {mib_name!r} escapes cache directory {self._resolved_dir}"
+            )
+        return candidate
 
     def _is_stale(self, path: Path) -> bool:
         if self._ttl_seconds == 0:
@@ -219,23 +228,28 @@ class MibCache:
         if not path.is_file():
             return None
         if self._is_stale(path):
-            path.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):
+                path.unlink(missing_ok=True)
             return None
         try:
             data = orjson.loads(path.read_bytes())
+            if not isinstance(data, dict):
+                raise TypeError(f"Expected JSON object in cache, got {type(data).__name__}")
             module = _module_from_dict(data)
-        except (OSError, orjson.JSONDecodeError, KeyError):
+        except (OSError, orjson.JSONDecodeError, KeyError, TypeError, AttributeError):
             # Unreadable or corrupted cache file — delete and signal miss.
             # OSError covers TOCTOU (the file vanished between is_file() and
             # read_bytes()) and permission errors: a cache is an optimization,
             # so one unreadable entry must never kill a compile.
-            path.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):
+                path.unlink(missing_ok=True)
             return None
         if fingerprint is not None and data.get("source_fingerprint") != fingerprint:
             # The raw source this entry was parsed from has changed since it
             # was cached — treat as miss (issue #12). Entries written before
             # fingerprinting (no recorded fingerprint) also miss.
-            path.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):
+                path.unlink(missing_ok=True)
             return None
         return module
 

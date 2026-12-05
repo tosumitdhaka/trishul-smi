@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from trishul_smi.config import validate_mib_name
 from trishul_smi.errors import MibNotFoundError, MibSizeLimitError
 from trishul_smi.reader.base import AbstractReader
 
@@ -19,15 +20,26 @@ class FileReader(AbstractReader):
         self._max_size = max_size
 
     async def fetch(self, mib_name: str) -> str:
+        validate_mib_name(mib_name)
         for directory in self._dirs:
+            resolved_dir = directory.resolve()
             for ext in _EXTENSIONS:
                 candidate = directory / f"{mib_name}{ext}"
                 if not candidate.is_file():
                     continue
+                resolved_candidate = candidate.resolve()
+                if not resolved_candidate.is_relative_to(resolved_dir):
+                    _logger.warning(
+                        "Refusing to read %s: resolved path %s escapes directory %s",
+                        candidate,
+                        resolved_candidate,
+                        resolved_dir,
+                    )
+                    continue
                 # Open first, check size after read to avoid TOCTOU race
                 # between stat() and open(). Read max_size+1 bytes so we can
                 # detect an overrun without reading the entire file.
-                with open(candidate, "rb") as fh:
+                with open(resolved_candidate, "rb") as fh:
                     data = fh.read(self._max_size + 1)
                 if len(data) > self._max_size:
                     raise MibSizeLimitError(
@@ -57,9 +69,15 @@ class FileReader(AbstractReader):
         resolved module (issue C2) — a misnamed file (stem != declared module
         name) is looked up by its requested name, i.e. by its real path.
         """
+        validate_mib_name(mib_name)
         for directory in self._dirs:
+            resolved_dir = directory.resolve()
             for ext in _EXTENSIONS:
                 candidate = directory / f"{mib_name}{ext}"
-                if candidate.is_file():
-                    return candidate
+                if not candidate.is_file():
+                    continue
+                resolved_candidate = candidate.resolve()
+                if not resolved_candidate.is_relative_to(resolved_dir):
+                    continue
+                return candidate
         return None

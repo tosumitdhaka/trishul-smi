@@ -19,10 +19,10 @@ Limitations
 from __future__ import annotations
 
 import ast
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from trishul_smi.errors import ParseError
+from trishul_smi.errors import MibSizeLimitError, ParseError
 from trishul_smi.models.mib_module import MibModule
 from trishul_smi.models.mib_object import MibObject
 
@@ -40,13 +40,28 @@ _CLASS_TO_OBJECT_TYPE: dict[str, str] = {
 }
 
 
+def _iter_top_level_stmts(stmts: list[ast.stmt]) -> Iterator[ast.stmt]:
+    """Yield statements in source order, recursing into top-level If blocks once."""
+    for stmt in stmts:
+        if isinstance(stmt, ast.If):
+            yield from _iter_top_level_stmts(stmt.body)
+            yield from _iter_top_level_stmts(stmt.orelse)
+        else:
+            yield stmt
+
+
 def _extract_oid_tuple(node: ast.expr) -> list[int] | None:
-    """Extract a list of ints from an ast.Tuple of integer constants."""
+    """Extract a list of non-negative ints from an ast.Tuple of integer constants."""
     if not isinstance(node, ast.Tuple):
         return None
     result: list[int] = []
     for elt in node.elts:
-        if isinstance(elt, ast.Constant) and isinstance(elt.value, int):
+        if (
+            isinstance(elt, ast.Constant)
+            and isinstance(elt.value, int)
+            and not isinstance(elt.value, bool)
+            and elt.value >= 0
+        ):
             result.append(elt.value)
         else:
             return None
@@ -55,7 +70,7 @@ def _extract_oid_tuple(node: ast.expr) -> list[int] | None:
 
 def _module_name_from_export(tree: ast.Module) -> str | None:
     """Find 'MOD-NAME' from mibBuilder.exportSymbols('MOD-NAME', ...)."""
-    for node in ast.walk(tree):
+    for node in _iter_top_level_stmts(tree.body):
         if not isinstance(node, ast.Expr):
             continue
         call = node.value
@@ -82,7 +97,7 @@ def _build_type_name_map(tree: ast.Module) -> dict[str, str]:
       2. _Foo_Type.__name__ = "BaseClass"  → _Foo_Type → 'BaseClass'
     """
     name_map: dict[str, str] = {}
-    for node in ast.walk(tree):
+    for node in _iter_top_level_stmts(tree.body):
         # Pattern 1: class definition
         if (
             isinstance(node, ast.ClassDef)
@@ -126,25 +141,52 @@ def _extract_string_arg(call: ast.Call) -> str | None:
     return None
 
 
+def _extract_set_attr(call: ast.Call, attr: str) -> str | None:
+    """Extract the normalized string value for a recognized setXxx call."""
+    if attr in ("setStatus", "setMaxAccess"):
+        val = _extract_string_arg(call)
+        return val if val else None
+    if attr == "setDescription":
+        arg0 = call.args[0] if call.args else None
+        if isinstance(arg0, ast.Constant) and isinstance(arg0.value, str):
+            return " ".join(arg0.value.split())
+    return None
+
+
+def _extract_chained_set_calls(expr: ast.expr) -> tuple[ast.expr, dict[str, str]]:
+    """Unwrap chained attribute calls, returning (base_expr, set_attrs).
+
+    Preserves call order (innermost call applied first, outermost call wins on
+    duplicate attribute setters).
+    """
+    chain: list[tuple[str, str]] = []
+    inner: ast.expr = expr
+    while isinstance(inner, ast.Call) and isinstance(inner.func, ast.Attribute):
+        attr = inner.func.attr
+        val = _extract_set_attr(inner, attr)
+        if val is not None:
+            chain.append((attr, val))
+        inner = inner.func.value
+
+    attrs: dict[str, str] = {}
+    for attr, val in reversed(chain):
+        attrs[attr] = val
+    return inner, attrs
+
+
 def _collect_set_calls(tree: ast.Module) -> dict[str, dict[str, str]]:
     """Collect setStatus/setMaxAccess/setDescription calls per object name.
 
-    Handles two forms:
-      obj.setMaxAccess('read-only')            (chained on assignment RHS)
-      if mibBuilder.loadTexts: obj.setStatus(...)
+    Handles both top-level expressions and statements inside ``if mibBuilder.loadTexts:``
+    blocks in source order, including chained setter calls.
     """
     attrs: dict[str, dict[str, str]] = {}
 
     def _record(obj_name: str, attr: str, value: str) -> None:
         attrs.setdefault(obj_name, {})[attr] = value
 
-    for node in ast.walk(tree):
-        # Top-level expression: obj.setXxx(...) or if ...: obj.setXxx(...)
-        if isinstance(node, ast.If):
-            for stmt in node.body:
-                if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call):
-                    _process_call_stmt(stmt.value, _record)
-        elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
+    for node in _iter_top_level_stmts(tree.body):
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
             _process_call_stmt(node.value, _record)
 
     return attrs
@@ -154,22 +196,12 @@ def _process_call_stmt(
     call: ast.Call,
     record: Callable[[str, str, str], None],
 ) -> None:
-    func = call.func
-    if not isinstance(func, ast.Attribute):
+    base, chained_attrs = _extract_chained_set_calls(call)
+    if not isinstance(base, ast.Name):
         return
-    obj_node = func.value
-    if not isinstance(obj_node, ast.Name):
-        return
-    obj_name = obj_node.id
-    attr = func.attr
-    if attr in ("setStatus", "setMaxAccess"):
-        val = _extract_string_arg(call)
-        if val:
-            record(obj_name, attr, val)
-    elif attr == "setDescription":
-        arg0 = call.args[0] if call.args else None
-        if isinstance(arg0, ast.Constant) and isinstance(arg0.value, str):
-            record(obj_name, attr, " ".join(arg0.value.split()))
+    obj_name = base.id
+    for attr, val in chained_attrs.items():
+        record(obj_name, attr, val)
 
 
 def _objects_from_assignments(
@@ -180,7 +212,7 @@ def _objects_from_assignments(
     """Extract MibObject entries from top-level Name = Constructor(...) assignments."""
     objects: dict[str, MibObject] = {}
 
-    for node in ast.walk(tree):
+    for node in _iter_top_level_stmts(tree.body):
         if not isinstance(node, ast.Assign):
             continue
         if len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
@@ -188,15 +220,9 @@ def _objects_from_assignments(
         name = node.targets[0].id
         value = node.value
 
-        # Collect .setMaxAccess from chained calls on the assignment RHS
-        max_access_inline: str | None = None
-        inner: ast.expr = value
-        while isinstance(inner, ast.Call) and isinstance(inner.func, ast.Attribute):
-            if inner.func.attr == "setMaxAccess":
-                val = _extract_string_arg(inner)
-                if val:
-                    max_access_inline = val
-            inner = inner.func.value
+        # Collect .setStatus/.setDescription/.setMaxAccess from chained calls
+        # on the assignment RHS uniformly.
+        inner, inline_attrs = _extract_chained_set_calls(value)
 
         # inner should now be the Constructor(...) call
         call: ast.Call | None = inner if isinstance(inner, ast.Call) else None
@@ -230,11 +256,11 @@ def _objects_from_assignments(
                     # Resolve _Name_Type wrappers to their real base name
                     syntax = type_name_map.get(raw, raw)
 
-        # Merge set-calls from loadTexts blocks
+        # Merge chained inline setters with later loadTexts / standalone calls
         extra = set_calls.get(name, {})
-        status = extra.get("setStatus")
-        max_access = max_access_inline or extra.get("setMaxAccess")
-        description = extra.get("setDescription")
+        status = extra.get("setStatus") or inline_attrs.get("setStatus")
+        max_access = extra.get("setMaxAccess") or inline_attrs.get("setMaxAccess")
+        description = extra.get("setDescription") or inline_attrs.get("setDescription")
 
         objects[name] = MibObject(
             name=name,
@@ -253,23 +279,54 @@ def _objects_from_assignments(
 class PySNMPReader:
     """Convert a compiled PySNMP .py MIB file to a MibModule."""
 
+    def __init__(self, max_size: int = 10 * 1024 * 1024) -> None:
+        if max_size <= 0:
+            raise ValueError(f"max_size must be > 0, got {max_size}")
+        self._max_size = max_size
+
     def read(self, path: Path) -> MibModule:
         """Parse *path* and return a MibModule.
 
         Raises:
-            ParseError: if the file cannot be parsed as a Python module or
-                if the module name cannot be extracted from exportSymbols.
+            MibSizeLimitError: if the file exceeds ``self._max_size`` bytes.
+            ParseError: if the file cannot be parsed as a Python module.
         """
+        with open(path, "rb") as fh:
+            raw = fh.read(self._max_size + 1)
+        if len(raw) > self._max_size:
+            raise MibSizeLimitError(f"{path} exceeds size limit of {self._max_size} bytes")
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            source = raw.decode("latin-1")
+
+        try:
             tree = ast.parse(source, filename=str(path))
-        except SyntaxError as exc:
+        except (SyntaxError, RecursionError, ValueError) as exc:
             raise ParseError(f"Cannot parse {path}: {exc}") from exc
 
         module_name = _module_name_from_export(tree)
         if module_name is None:
             module_name = path.stem.replace("_", "-")
 
+        return self._build_module(tree, module_name)
+
+    def read_text(self, source: str, module_name: str = "UNKNOWN") -> MibModule:
+        """Parse *source* string and return a MibModule. Useful for testing."""
+        if len(source.encode("utf-8")) > self._max_size:
+            raise MibSizeLimitError(f"source exceeds size limit of {self._max_size} bytes")
+        try:
+            tree = ast.parse(source, filename="<string>")
+        except (SyntaxError, RecursionError, ValueError) as exc:
+            raise ParseError(f"Cannot parse source: {exc}") from exc
+
+        detected_name = _module_name_from_export(tree)
+        name = detected_name or module_name
+
+        return self._build_module(tree, name)
+
+    @staticmethod
+    def _build_module(tree: ast.Module, module_name: str) -> MibModule:
         type_name_map = _build_type_name_map(tree)
         set_calls = _collect_set_calls(tree)
         all_objects = _objects_from_assignments(tree, type_name_map, set_calls)
@@ -284,35 +341,6 @@ class PySNMPReader:
 
         return MibModule(
             name=module_name,
-            language="SMIv2",
-            imports={},
-            objects=objects,
-            notifications=notifications,
-        )
-
-    def read_text(self, source: str, module_name: str = "UNKNOWN") -> MibModule:
-        """Parse *source* string and return a MibModule. Useful for testing."""
-        try:
-            tree = ast.parse(source, filename="<string>")
-        except SyntaxError as exc:
-            raise ParseError(f"Cannot parse source: {exc}") from exc
-
-        detected_name = _module_name_from_export(tree)
-        name = detected_name or module_name
-
-        type_name_map = _build_type_name_map(tree)
-        set_calls = _collect_set_calls(tree)
-        all_objects = _objects_from_assignments(tree, type_name_map, set_calls)
-        objects: dict[str, MibObject] = {}
-        notifications: dict[str, MibObject] = {}
-        for obj_name, obj in all_objects.items():
-            if obj.object_type == "NOTIFICATION-TYPE":
-                notifications[obj_name] = obj
-            else:
-                objects[obj_name] = obj
-
-        return MibModule(
-            name=name,
             language="SMIv2",
             imports={},
             objects=objects,
