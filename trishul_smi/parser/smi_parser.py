@@ -503,18 +503,20 @@ class SmiParser:
         try:
             return self._try_parse(text)
         except UnexpectedInput as first_exc:
-            from trishul_smi.parser.diagnostics import build_parse_error
-
             normalized = _normalize_wrapped_comments(text)
             if normalized != text:
                 try:
                     return self._try_parse(normalized)
                 except UnexpectedInput as exc:
+                    from trishul_smi.parser.diagnostics import build_parse_error
+
                     stripped_norm, _ = _strip_macro_bodies(normalized)
                     d: Literal["smiv2", "smiv1"] = (
                         _detect_dialect(stripped_norm) if self._dialect == "auto" else self._dialect
                     )
                     raise build_parse_error(exc, stripped_norm, d) from exc
+            from trishul_smi.parser.diagnostics import build_parse_error
+
             stripped, _ = _strip_macro_bodies(text)
             d = _detect_dialect(stripped) if self._dialect == "auto" else self._dialect
             raise build_parse_error(first_exc, stripped, d) from first_exc

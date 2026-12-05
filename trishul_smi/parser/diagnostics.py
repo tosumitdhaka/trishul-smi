@@ -83,6 +83,17 @@ def _mask_quotes_and_comments(text: str) -> str:
     return _MASK_QUOTES_COMMENTS_RE.sub(_replace, text)
 
 
+def _is_eof_error(exc: UnexpectedInput) -> bool:
+    """Return True when *exc* represents an unexpected end-of-file."""
+    if isinstance(exc, UnexpectedEOF):
+        return True
+    if isinstance(exc, UnexpectedToken):
+        tok = getattr(exc, "token", None)
+        if tok is not None and getattr(tok, "type", None) == "$END":
+            return True
+    return False
+
+
 def _raw_expected(exc: UnexpectedInput) -> set[str]:
     """Return the raw set of expected/allowed Lark terminal names."""
     raw: Iterable[str] | None = getattr(exc, "expected", None)
@@ -121,7 +132,7 @@ def _resolve_position(
     column = col_raw if isinstance(col_raw, int) and col_raw >= 1 else None
     pos = pos_raw if isinstance(pos_raw, int) and pos_raw >= 0 else None
 
-    if isinstance(exc, UnexpectedEOF) or (line is None and source):
+    if _is_eof_error(exc) or (line is None and source):
         lines = source.split("\n")
         if lines and lines[-1] == "" and len(lines) > 1:
             line = len(lines) - 1
@@ -142,7 +153,7 @@ def _extract_offending_token(
     pos: int | None,
 ) -> str | None:
     """Extract the offending token at the failure position."""
-    if isinstance(exc, UnexpectedEOF):
+    if _is_eof_error(exc):
         return "<EOF>"
 
     if isinstance(exc, UnexpectedToken):
@@ -151,8 +162,6 @@ def _extract_offending_token(
             val = str(tok)
             if val:
                 return val
-            if getattr(tok, "type", None) == "$END":
-                return "<EOF>"
 
     if isinstance(exc, UnexpectedCharacters):
         if pos is not None and 0 <= pos < len(source):
@@ -244,6 +253,11 @@ def _is_named_number_context(masked: str, pos: int) -> bool:
     return len(tokens) >= 2 and tokens[-2] == "BIT" and last_tok == "STRING"
 
 
+def _followed_by_open_paren(masked: str, pos: int, token: str) -> bool:
+    """Return True if *token* at *pos* is immediately followed by ``(`` (named-number shape)."""
+    return masked[pos + len(token) :].lstrip().startswith("(")
+
+
 def _is_ident_char(ch: str) -> bool:
     return ch.isalnum() or ch == "-"
 
@@ -261,8 +275,10 @@ def _is_missing_end(masked: str, raw_expected: set[str]) -> bool:
     """Return True when a module opened with ``DEFINITIONS ::= BEGIN`` lacks ``END``."""
     if not _MODULE_BEGIN_RE.search(masked):
         return False
-    if "END" in raw_expected:
-        return True
+    if raw_expected:
+        return "END" in raw_expected
+    if masked.count("{") != masked.count("}"):
+        return False
     begins = len(_WORD_BEGIN_RE.findall(masked))
     ends = len(_WORD_END_RE.findall(masked))
     return begins > ends
@@ -279,7 +295,7 @@ def _classify_hint(
     masked = _mask_quotes_and_comments(source)
 
     # 1. Missing closing END on EOF.
-    if isinstance(exc, UnexpectedEOF) and _is_missing_end(masked, raw_expected):
+    if _is_eof_error(exc) and _is_missing_end(masked, raw_expected):
         return HINT_MISSING_END
 
     # 2. Underscore adjacent to an identifier or label.
@@ -298,6 +314,7 @@ def _classify_hint(
         and "A" <= token[0] <= "Z"
         and (not raw_expected or "LOWER_ID" in raw_expected)
         and _is_named_number_context(masked, pos)
+        and _followed_by_open_paren(masked, pos, token)
     ):
         return HINT_UPPERCASE_NAMED_NUMBER
 

@@ -388,6 +388,41 @@ END
         assert err.hint is None
         assert err.line == 6
 
+    def test_unclosed_enum_followed_by_clause_keyword_not_misclassified(self) -> None:
+        mib = """UNCLOSED-ENUM-MIB DEFINITIONS ::= BEGIN
+IMPORTS OBJECT-TYPE FROM SNMPv2-SMI;
+myObj OBJECT-TYPE
+    SYNTAX INTEGER {
+        up(1),
+        down(2),
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Missing closing brace"
+    ::= { iso 1 }
+END
+"""
+        with pytest.raises(ParseError) as exc_info:
+            SmiParser().parse(mib)
+
+        err = exc_info.value
+        assert err.hint is None
+        assert err.line == 7
+        assert err.token == "MAX-ACCESS"
+
+    def test_truncated_mid_enum_eof_does_not_emit_missing_end_hint(self) -> None:
+        mib = """TRUNCATED-ENUM-MIB DEFINITIONS ::= BEGIN
+IMPORTS OBJECT-TYPE FROM SNMPv2-SMI;
+myObj OBJECT-TYPE
+    SYNTAX INTEGER {
+        up(1),
+"""
+        with pytest.raises(ParseError) as exc_info:
+            SmiParser().parse(mib)
+
+        err = exc_info.value
+        assert err.token == "<EOF>"
+        assert err.hint is None
+
 
 # ---------------------------------------------------------------------------
 # Generic fallback & expected-token cleanup
@@ -514,6 +549,15 @@ class TestDiagnosticsHelperEdgeCases:
         assert err.hint is None
         assert err.excerpt is None
 
+    def test_unexpected_token_dollar_end_treated_as_eof(self) -> None:
+        source = "EOF-TOK-MIB DEFINITIONS ::= BEGIN\nmyObj OBJECT IDENTIFIER ::= { iso 1 }\n"
+        exc = UnexpectedToken(Token("$END", ""), expected={"END"})
+        err = build_parse_error(exc, source, "smiv2")
+        assert err.token == "<EOF>"
+        assert err.line == 2
+        assert err.hint == HINT_MISSING_END
+        assert err.excerpt is not None
+
 
 # ---------------------------------------------------------------------------
 # CLI integration: tsmi compile & tsmi lint (text + JSON)
@@ -612,3 +656,38 @@ END
         assert diag["excerpt"] is not None
         assert "Critical(2)" in diag["excerpt"]
         assert isinstance(diag["expected"], list)
+
+    def test_cli_compile_escapes_brackets_in_error_excerpt(self, tmp_path: Path) -> None:
+        mib_dir = tmp_path / "mibs"
+        mib_dir.mkdir()
+        (mib_dir / "BRACKET-ERR-MIB.mib").write_text(
+            """BRACKET-ERR-MIB DEFINITIONS ::= BEGIN
+IMPORTS OBJECT-TYPE FROM SNMPv2-SMI;
+myObj OBJECT-TYPE
+    SYNTAX [APPLICATION 0] INTEGER { BadLabel(1) }
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Tagged enum with brackets"
+    ::= { iso 1 }
+END
+""",
+            encoding="utf-8",
+        )
+        out_dir = tmp_path / "out"
+        result = runner.invoke(
+            app,
+            [
+                "compile",
+                "BRACKET-ERR-MIB",
+                "--mib-dir",
+                str(mib_dir),
+                "--output-dir",
+                str(out_dir),
+                "--cache-dir",
+                "",
+            ],
+        )
+        assert result.exit_code == 1
+        normalized = " ".join(result.output.split())
+        assert "[APPLICATION 0]" in normalized
+        assert HINT_UPPERCASE_NAMED_NUMBER in normalized
