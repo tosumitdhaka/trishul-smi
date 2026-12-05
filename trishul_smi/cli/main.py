@@ -596,13 +596,35 @@ def lint(
         ),
     ] = None,
     output_format: Annotated[
-        Literal["text", "json"],
+        Literal["text", "json", "sarif"],
         typer.Option(
             "--format",
             "-f",
-            help="Output format: text (default) or json (machine-readable, for CI).",
+            help="Output format: text (default), json (machine-readable, for CI), "
+            "or sarif (SARIF 2.1.0 for code scanning).",
         ),
     ] = "text",
+    profile: Annotated[
+        Literal["core", "strict"],
+        typer.Option(
+            "--profile",
+            help="Lint check profile: 'core' (default) or 'strict' (full SMIv2 conformance).",
+        ),
+    ] = "core",
+    select: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--select",
+            help="Run only the specified check ID(s) (comma-separated or repeatable).",
+        ),
+    ] = None,
+    ignore: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--ignore",
+            help="Suppress the specified check ID(s) (comma-separated or repeatable).",
+        ),
+    ] = None,
     fail_level: Annotated[
         Literal["error", "all"],
         typer.Option(
@@ -721,11 +743,43 @@ def lint(
 
     from trishul_smi.config import CompilerConfig
     from trishul_smi.lint import (
+        VALID_CHECK_IDS,
+        CheckId,
         Severity,
+        format_lint_report_sarif,
         format_lint_report_text,
         lint_report_to_dict,
         run_lint,
     )
+
+    def _parse_check_ids(raw: list[str] | None, *, flag: str) -> set[CheckId] | None:
+        if not raw:
+            return None
+        parsed: set[CheckId] = set()
+        unknown: list[str] = []
+        for entry in raw:
+            for item in entry.split(","):
+                token = item.strip()
+                if not token:
+                    continue
+                if token not in VALID_CHECK_IDS:
+                    unknown.append(token)
+                else:
+                    parsed.add(CheckId(token))
+        if unknown:
+            valid_list = ", ".join(sorted(VALID_CHECK_IDS))
+            err.print(
+                f"[bold red]Error:[/bold red] Unknown check ID(s) for {flag}: "
+                f"{', '.join(unknown)}. Valid check IDs: {valid_list}"
+            )
+            raise typer.Exit(2)
+        if not parsed:
+            err.print(f"[bold red]Error:[/bold red] {flag} requires at least one check ID.")
+            raise typer.Exit(2)
+        return parsed
+
+    selected_checks = _parse_check_ids(select, flag="--select")
+    ignored_checks = _parse_check_ids(ignore, flag="--ignore")
 
     try:
         # dict[str, Any]: values are either list[str] or left absent entirely.
@@ -764,6 +818,9 @@ def lint(
                 fix=fix,
                 diff=diff,
                 permissive=permissive,
+                profile=profile,
+                select=selected_checks,
+                ignore=ignored_checks,
             )
         )
     except KeyboardInterrupt:
@@ -786,6 +843,10 @@ def lint(
                 option=orjson.OPT_INDENT_2 | orjson.OPT_APPEND_NEWLINE,
             )
         )
+        sys.stdout.buffer.flush()
+    elif output_format == "sarif":
+        # Bypass rich.Console completely so SARIF 2.1.0 output stays pure JSON.
+        sys.stdout.buffer.write(format_lint_report_sarif(report).encode("utf-8"))
         sys.stdout.buffer.flush()
     else:
         # markup=False: finding messages may contain rich markup characters

@@ -140,15 +140,19 @@ Scoping notes
 from __future__ import annotations
 
 import asyncio
+import bisect
 import difflib
 import os
 import re
 import tempfile
-from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+from urllib.parse import quote
+
+import orjson
 
 from trishul_smi.config import CompilerConfig
 from trishul_smi.errors import ParseError
@@ -161,6 +165,7 @@ from trishul_smi.reader.localfile import _EXTENSIONS
 from trishul_smi.resolver.cache import MibCache
 from trishul_smi.resolver.oid_resolver import WELL_KNOWN_OIDS, resolve_oids
 from trishul_smi.resolver.resolver import MibResolver, source_fingerprint
+from trishul_smi.version import get_producer_version
 
 # ---------------------------------------------------------------------------
 # Public types
@@ -175,7 +180,7 @@ class Severity(str, Enum):
 
 
 class CheckId(str, Enum):
-    """Stable identifiers for the v1 lint check set (plus v0.5.1 additions)."""
+    """Stable identifiers for the lint check set."""
 
     MISSING_IMPORT = "missing-import"
     UNDEFINED_TYPE = "undefined-type"
@@ -184,6 +189,58 @@ class CheckId(str, Enum):
     DUPLICATE_OID_ARC = "duplicate-oid-arc"
     MISSING_STATUS = "missing-status"
     MISSING_DESCRIPTION = "missing-description"
+    DUPLICATE_ENUM_LABEL = "duplicate-enum-label"
+    INVALID_NAMED_NUMBER_LABEL = "invalid-named-number-label"
+    IDENTIFIER_LENGTH = "identifier-length"
+    DUPLICATE_ENUM_VALUE = "duplicate-enum-value"
+    INVALID_INDEX_REFERENCE = "invalid-index-reference"
+
+
+LintProfile = Literal["core", "strict"]
+
+CORE_CHECKS: frozenset[CheckId] = frozenset(
+    {
+        CheckId.MISSING_IMPORT,
+        CheckId.UNDEFINED_TYPE,
+        CheckId.UNRESOLVABLE_OID,
+        CheckId.UNUSED_IMPORT,
+        CheckId.DUPLICATE_OID_ARC,
+        CheckId.MISSING_STATUS,
+        CheckId.MISSING_DESCRIPTION,
+        CheckId.DUPLICATE_ENUM_LABEL,
+    }
+)
+
+STRICT_ONLY_CHECKS: frozenset[CheckId] = frozenset(
+    {
+        CheckId.INVALID_NAMED_NUMBER_LABEL,
+        CheckId.IDENTIFIER_LENGTH,
+        CheckId.DUPLICATE_ENUM_VALUE,
+        CheckId.INVALID_INDEX_REFERENCE,
+    }
+)
+
+STRICT_CHECKS: frozenset[CheckId] = CORE_CHECKS | STRICT_ONLY_CHECKS
+
+PROFILE_CHECKS: dict[LintProfile, frozenset[CheckId]] = {
+    "core": CORE_CHECKS,
+    "strict": STRICT_CHECKS,
+}
+
+VALID_CHECK_IDS: frozenset[str] = frozenset(c.value for c in CheckId)
+
+
+def resolve_active_checks(
+    profile: LintProfile = "core",
+    select: set[CheckId] | None = None,
+    ignore: set[CheckId] | None = None,
+) -> frozenset[CheckId]:
+    """Compute the active set of checks from *profile*, *select*, and *ignore*."""
+    if profile not in PROFILE_CHECKS:
+        valid = ", ".join(sorted(PROFILE_CHECKS))
+        raise ValueError(f"Unknown lint profile {profile!r}; expected one of: {valid}")
+    base = frozenset(select) if select is not None else PROFILE_CHECKS[profile]
+    return base - frozenset(ignore or ())
 
 
 @dataclass(frozen=True)
@@ -197,6 +254,8 @@ class LintFinding:
         symbol: The symbol/object most directly involved (imported symbol,
             type reference, object name), or None when not applicable.
         message: Human-readable description.
+        line: 1-based line number in the module source when available.
+        column: 1-based column number in the module source when available.
     """
 
     check: CheckId
@@ -204,6 +263,8 @@ class LintFinding:
     module: str
     symbol: str | None
     message: str
+    line: int | None = None
+    column: int | None = None
 
 
 class FixStatus(str, Enum):
@@ -291,6 +352,7 @@ class LintReport:
     fixed: list[FixedFinding] = field(default_factory=list)
     diffs: dict[str, str] = field(default_factory=dict)
     parse_diagnostics: dict[str, ParseDiagnostic] = field(default_factory=dict)
+    source_paths: dict[str, str] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -853,14 +915,556 @@ def _run_clause_checks(modules: list[MibModule]) -> list[LintFinding]:
     return findings
 
 
+_MAX_IDENTIFIER_LENGTH = 64
+
+
+def _iter_enum_constraints(
+    constraints: dict[str, Any] | None,
+) -> Iterator[tuple[str, list[tuple[str, int]]]]:
+    """Yield ``(kind, [(label, value), ...])`` for enum/bits constraints."""
+    if not constraints:
+        return
+    kind = constraints.get("kind")
+    if kind in ("enum", "bits"):
+        pairs: list[tuple[str, int]] = []
+        for item in constraints.get("data") or []:
+            if (
+                isinstance(item, (list, tuple))
+                and len(item) == 2
+                and isinstance(item[0], str)
+                and isinstance(item[1], int)
+            ):
+                pairs.append((item[0], item[1]))
+        if pairs:
+            yield kind, pairs
+    elif kind == "union":
+        for sub in constraints.get("data") or []:
+            if isinstance(sub, dict):
+                yield from _iter_enum_constraints(sub)
+
+
+def _iter_module_enum_containers(
+    module: MibModule,
+) -> Iterator[tuple[str, str, str, list[tuple[str, int]]]]:
+    """Yield ``(owner_kind, owner_name, enum_kind, pairs)`` across objects and types."""
+    for obj in (*module.objects.values(), *module.notifications.values()):
+        owner_kind = obj.object_type or "OBJECT-TYPE"
+        for enum_kind, pairs in _iter_enum_constraints(obj.constraints):
+            yield owner_kind, obj.name, enum_kind, pairs
+    for typ in module.types.values():
+        owner_kind = "TEXTUAL-CONVENTION" if typ.is_textual_convention else "type"
+        for enum_kind, pairs in _iter_enum_constraints(typ.constraints):
+            yield owner_kind, typ.name, enum_kind, pairs
+
+
+def _check_duplicate_enum_labels(module: MibModule, findings: list[LintFinding]) -> None:
+    """Flag duplicate labels within an INTEGER enum or BITS definition (SMIv1 & SMIv2)."""
+    for owner_kind, owner_name, enum_kind, pairs in _iter_module_enum_containers(module):
+        kind_label = "BITS" if enum_kind == "bits" else "INTEGER enum"
+        seen: dict[str, int] = {}
+        for label, val in pairs:
+            if label in seen:
+                findings.append(
+                    LintFinding(
+                        check=CheckId.DUPLICATE_ENUM_LABEL,
+                        severity=Severity.ERROR,
+                        module=module.name,
+                        symbol=f"{owner_name}.{label}",
+                        message=(
+                            f"duplicate {kind_label} label {label!r} in {owner_kind} "
+                            f"{owner_name!r} (values {seen[label]} and {val}); duplicate "
+                            f"labels are invalid in SMIv1/SMIv2 and overwrite JSON enums"
+                        ),
+                    )
+                )
+            else:
+                seen[label] = val
+
+
+def _check_duplicate_enum_values(module: MibModule, findings: list[LintFinding]) -> None:
+    """Flag duplicate numeric values within an INTEGER enum or BITS definition."""
+    for owner_kind, owner_name, enum_kind, pairs in _iter_module_enum_containers(module):
+        kind_label = "BITS" if enum_kind == "bits" else "INTEGER enum"
+        seen_vals: dict[int, str] = {}
+        for label, val in pairs:
+            if val in seen_vals:
+                findings.append(
+                    LintFinding(
+                        check=CheckId.DUPLICATE_ENUM_VALUE,
+                        severity=Severity.WARNING,
+                        module=module.name,
+                        symbol=f"{owner_name}.{label}",
+                        message=(
+                            f"duplicate {kind_label} value {val} for label {label!r} in "
+                            f"{owner_kind} {owner_name!r} (already assigned to "
+                            f"{seen_vals[val]!r})"
+                        ),
+                    )
+                )
+            else:
+                seen_vals[val] = label
+
+
+def _check_invalid_named_number_labels(module: MibModule, findings: list[LintFinding]) -> None:
+    """Flag SMIv2 named-number / BITS labels violating RFC 2578 §7.1.1 / §7.1.4."""
+    if module.language == "SMIv1":
+        return
+    for owner_kind, owner_name, enum_kind, pairs in _iter_module_enum_containers(module):
+        is_bits = enum_kind == "bits"
+        kind_label = "BITS" if is_bits else "INTEGER enum"
+        rfc = "RFC 2578 §7.1.4" if is_bits else "RFC 2578 §7.1.1"
+        for label, _val in pairs:
+            starts_upper = bool(label) and label[0].isupper()
+            has_hyphen = "-" in label
+            if not starts_upper and not has_hyphen:
+                continue
+            if starts_upper and has_hyphen:
+                detail = (
+                    f"starts with an uppercase letter and contains a hyphen (forbidden by {rfc})"
+                )
+            elif starts_upper:
+                detail = (
+                    f"starts with an uppercase letter ({rfc} requires a lowercase initial letter)"
+                )
+            elif is_bits:
+                detail = f"contains a hyphen (forbidden by {rfc})"
+            else:
+                detail = (
+                    f"contains a hyphen (forbidden by {rfc} except in modules "
+                    f"converted from SMIv1; suppress with --ignore "
+                    f"invalid-named-number-label if converted)"
+                )
+            findings.append(
+                LintFinding(
+                    check=CheckId.INVALID_NAMED_NUMBER_LABEL,
+                    severity=Severity.WARNING,
+                    module=module.name,
+                    symbol=f"{owner_name}.{label}",
+                    message=f"{kind_label} label {label!r} in {owner_kind} {owner_name!r} {detail}",
+                )
+            )
+
+
+def _check_identifier_length(module: MibModule, findings: list[LintFinding]) -> None:
+    """Flag object descriptors, type names, and enum/BITS labels exceeding 64 chars."""
+    for obj in (*module.objects.values(), *module.notifications.values()):
+        if len(obj.name) > _MAX_IDENTIFIER_LENGTH:
+            findings.append(
+                LintFinding(
+                    check=CheckId.IDENTIFIER_LENGTH,
+                    severity=Severity.WARNING,
+                    module=module.name,
+                    symbol=obj.name,
+                    message=(
+                        f"object descriptor {obj.name!r} is {len(obj.name)} characters long "
+                        f"(exceeds {_MAX_IDENTIFIER_LENGTH}-character limit in RFC 2578 §3.1)"
+                    ),
+                )
+            )
+    for typ in module.types.values():
+        if len(typ.name) > _MAX_IDENTIFIER_LENGTH:
+            findings.append(
+                LintFinding(
+                    check=CheckId.IDENTIFIER_LENGTH,
+                    severity=Severity.WARNING,
+                    module=module.name,
+                    symbol=typ.name,
+                    message=(
+                        f"type name {typ.name!r} is {len(typ.name)} characters long "
+                        f"(exceeds {_MAX_IDENTIFIER_LENGTH}-character limit in RFC 2578 §3.1)"
+                    ),
+                )
+            )
+    for owner_kind, owner_name, enum_kind, pairs in _iter_module_enum_containers(module):
+        kind_label = "BITS" if enum_kind == "bits" else "INTEGER enum"
+        rfc = "RFC 2578 §7.1.4" if enum_kind == "bits" else "RFC 2578 §7.1.1"
+        for label, _val in pairs:
+            if len(label) > _MAX_IDENTIFIER_LENGTH:
+                findings.append(
+                    LintFinding(
+                        check=CheckId.IDENTIFIER_LENGTH,
+                        severity=Severity.WARNING,
+                        module=module.name,
+                        symbol=f"{owner_name}.{label}",
+                        message=(
+                            f"{kind_label} label {label!r} in {owner_kind} {owner_name!r} "
+                            f"is {len(label)} characters long (exceeds "
+                            f"{_MAX_IDENTIFIER_LENGTH}-character limit in {rfc})"
+                        ),
+                    )
+                )
+
+
+def _check_invalid_index_references(
+    module: MibModule,
+    modules_by_name: dict[str, MibModule],
+    findings: list[LintFinding],
+    aliases: dict[str, str] | None = None,
+) -> None:
+    """Flag INDEX entries referencing an undefined or non-column object."""
+    import_map = module.import_reverse_map()
+    effective_aliases: dict[str, str] = dict(module.aliases)
+    if aliases:
+        effective_aliases.update(aliases)
+
+    for obj in module.objects.values():
+        if not obj.index:
+            continue
+        for idx_name in obj.index:
+            if idx_name in _BASE_TYPES:
+                continue
+            local_target = module.objects.get(idx_name) or module.notifications.get(idx_name)
+            if local_target is not None:
+                if local_target.object_type and local_target.object_type != "OBJECT-TYPE":
+                    findings.append(
+                        LintFinding(
+                            check=CheckId.INVALID_INDEX_REFERENCE,
+                            severity=Severity.ERROR,
+                            module=module.name,
+                            symbol=idx_name,
+                            message=(
+                                f"OBJECT-TYPE {obj.name!r} INDEX references {idx_name!r}, "
+                                f"which is a {local_target.object_type} rather than a "
+                                f"columnar OBJECT-TYPE"
+                            ),
+                        )
+                    )
+                continue
+            if idx_name in import_map:
+                provider = import_map[idx_name]
+                provider = effective_aliases.get(provider, provider)
+                if provider in BASE_MIBS:
+                    continue
+                source_mod = modules_by_name.get(provider)
+                if source_mod is None:
+                    continue
+                remote_target = source_mod.objects.get(idx_name) or source_mod.notifications.get(
+                    idx_name
+                )
+                if remote_target is None and idx_name not in source_mod.types:
+                    findings.append(
+                        LintFinding(
+                            check=CheckId.INVALID_INDEX_REFERENCE,
+                            severity=Severity.ERROR,
+                            module=module.name,
+                            symbol=idx_name,
+                            message=(
+                                f"OBJECT-TYPE {obj.name!r} INDEX references {idx_name!r} "
+                                f"(imported from {provider!r}), which is not defined in "
+                                f"{provider!r}"
+                            ),
+                        )
+                    )
+                elif (
+                    remote_target is not None
+                    and remote_target.object_type
+                    and remote_target.object_type != "OBJECT-TYPE"
+                ):
+                    findings.append(
+                        LintFinding(
+                            check=CheckId.INVALID_INDEX_REFERENCE,
+                            severity=Severity.ERROR,
+                            module=module.name,
+                            symbol=idx_name,
+                            message=(
+                                f"OBJECT-TYPE {obj.name!r} INDEX references {idx_name!r} "
+                                f"(from {provider!r}), which is a {remote_target.object_type} "
+                                f"rather than a columnar OBJECT-TYPE"
+                            ),
+                        )
+                    )
+                continue
+            findings.append(
+                LintFinding(
+                    check=CheckId.INVALID_INDEX_REFERENCE,
+                    severity=Severity.ERROR,
+                    module=module.name,
+                    symbol=idx_name,
+                    message=(
+                        f"OBJECT-TYPE {obj.name!r} INDEX references undefined object "
+                        f"{idx_name!r} (neither defined in {module.name!r} nor imported)"
+                    ),
+                )
+            )
+
+
+def _run_conformance_checks(
+    modules: list[MibModule],
+    modules_by_name: dict[str, MibModule],
+    active_checks: frozenset[CheckId],
+    aliases: dict[str, str] | None = None,
+) -> list[LintFinding]:
+    """Run SMIv2 conformance checks gated by *active_checks*."""
+    findings: list[LintFinding] = []
+    for module in modules:
+        if CheckId.DUPLICATE_ENUM_LABEL in active_checks:
+            _check_duplicate_enum_labels(module, findings)
+        if CheckId.DUPLICATE_ENUM_VALUE in active_checks:
+            _check_duplicate_enum_values(module, findings)
+        if CheckId.INVALID_NAMED_NUMBER_LABEL in active_checks:
+            _check_invalid_named_number_labels(module, findings)
+        if CheckId.IDENTIFIER_LENGTH in active_checks:
+            _check_identifier_length(module, findings)
+        if CheckId.INVALID_INDEX_REFERENCE in active_checks:
+            _check_invalid_index_references(module, modules_by_name, findings, aliases)
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# On-demand lint-path source location resolver (zero compile-path overhead)
+# ---------------------------------------------------------------------------
+
+_LOC_TOKEN_RE = re.compile(
+    r'--(?:[^-\n]|-(?!-))*(?:--)?|"(?:[^"]|"")*"|::=|[A-Za-z](?:[A-Za-z0-9]|-(?!-))*|[{}(),;]'
+)
+
+_DECL_FOLLOWERS: frozenset[str] = frozenset(
+    {
+        "OBJECT-TYPE",
+        "OBJECT-IDENTITY",
+        "NOTIFICATION-TYPE",
+        "OBJECT-GROUP",
+        "NOTIFICATION-GROUP",
+        "MODULE-COMPLIANCE",
+        "AGENT-CAPABILITIES",
+        "MODULE-IDENTITY",
+        "TRAP-TYPE",
+        "OBJECT",
+        "::=",
+    }
+)
+
+_INDEX_OWNER_RE = re.compile(r"OBJECT-TYPE '([^']+)' INDEX")
+
+
+def _scan_source_tokens(text: str) -> list[tuple[str, int, int]]:
+    """Return ``(token, line, col)`` (1-based) skipping comments and quoted strings."""
+    nl_offsets = [i for i, ch in enumerate(text) if ch == "\n"]
+    tokens: list[tuple[str, int, int]] = []
+    for match in _LOC_TOKEN_RE.finditer(text):
+        value = match.group(0)
+        if value.startswith("--") or value.startswith('"'):
+            continue
+        start = match.start()
+        line_idx = bisect.bisect_right(nl_offsets, start)
+        line = line_idx + 1
+        line_start = nl_offsets[line_idx - 1] + 1 if line_idx > 0 else 0
+        col = start - line_start + 1
+        tokens.append((value, line, col))
+    return tokens
+
+
+def _imports_token_range(tokens: list[tuple[str, int, int]]) -> tuple[int, int]:
+    """Return ``(start_idx, end_idx)`` of the IMPORTS clause in *tokens*, or ``(0, 0)``."""
+    begin_idx = next((i for i, (val, _, _) in enumerate(tokens) if val == "BEGIN"), None)
+    if begin_idx is None:
+        return 0, 0
+    idx = begin_idx + 1
+    if idx < len(tokens) and tokens[idx][0] == "EXPORTS":
+        while idx < len(tokens) and tokens[idx][0] != ";":
+            idx += 1
+        idx += 1
+    if idx >= len(tokens) or tokens[idx][0] != "IMPORTS":
+        return 0, idx
+    start = idx
+    idx += 1
+    while idx < len(tokens) and tokens[idx][0] != ";":
+        idx += 1
+    return start, min(idx + 1, len(tokens))
+
+
+def _find_decl_index(tokens: list[tuple[str, int, int]], name: str, start: int = 0) -> int | None:
+    """Find the token index where *name* is declared as an object or type."""
+    limit = len(tokens) - 1
+    for i in range(start, limit):
+        if tokens[i][0] == name and tokens[i + 1][0] in _DECL_FOLLOWERS:
+            return i
+    return None
+
+
+def _find_finding_location(
+    tokens: list[tuple[str, int, int]],
+    imports_range: tuple[int, int],
+    finding: LintFinding,
+    occurrence_index: int = 0,
+) -> tuple[int | None, int | None]:
+    """Locate ``(line, column)`` for *finding* in *tokens*."""
+    if not tokens:
+        return None, None
+    imp_start, imp_end = imports_range
+    sym = finding.symbol
+
+    if finding.check is CheckId.UNUSED_IMPORT and sym:
+        for i in range(imp_start, imp_end):
+            if tokens[i][0] == sym:
+                return tokens[i][1], tokens[i][2]
+        return None, None
+
+    if (
+        sym
+        and "." in sym
+        and finding.check
+        in {
+            CheckId.DUPLICATE_ENUM_LABEL,
+            CheckId.DUPLICATE_ENUM_VALUE,
+            CheckId.INVALID_NAMED_NUMBER_LABEL,
+            CheckId.IDENTIFIER_LENGTH,
+        }
+    ):
+        owner, label = sym.split(".", 1)
+        owner_idx = _find_decl_index(tokens, owner, imp_end)
+        scan_start = owner_idx if owner_idx is not None else imp_end
+        matches: list[tuple[int, int]] = []
+        for i in range(scan_start, len(tokens) - 1):
+            if tokens[i][0] == label and tokens[i + 1][0] == "(":
+                matches.append((tokens[i][1], tokens[i][2]))
+        if not matches:
+            return (
+                (tokens[owner_idx][1], tokens[owner_idx][2])
+                if owner_idx is not None
+                else (None, None)
+            )
+        target_idx = (
+            (1 + occurrence_index)
+            if finding.check is CheckId.DUPLICATE_ENUM_LABEL
+            else occurrence_index
+        )
+        if target_idx < len(matches):
+            return matches[target_idx]
+        return matches[-1]
+
+    if finding.check is CheckId.INVALID_INDEX_REFERENCE and sym:
+        scan_start = imp_end
+        owner_match = _INDEX_OWNER_RE.search(finding.message)
+        if owner_match:
+            owner_idx = _find_decl_index(tokens, owner_match.group(1), imp_end)
+            if owner_idx is not None:
+                scan_start = owner_idx
+        i = scan_start
+        while i < len(tokens):
+            if tokens[i][0] == "INDEX":
+                j = i + 1
+                while j < len(tokens) and tokens[j][0] != "{":
+                    j += 1
+                j += 1
+                while j < len(tokens) and tokens[j][0] != "}":
+                    if tokens[j][0] == sym:
+                        return tokens[j][1], tokens[j][2]
+                    j += 1
+            i += 1
+        return None, None
+
+    if finding.check in {
+        CheckId.UNRESOLVABLE_OID,
+        CheckId.DUPLICATE_OID_ARC,
+        CheckId.MISSING_STATUS,
+        CheckId.MISSING_DESCRIPTION,
+        CheckId.IDENTIFIER_LENGTH,
+    }:
+        if sym is None:
+            for val, line, col in tokens:
+                if val == "DEFINITIONS":
+                    return line, col
+            return tokens[0][1], tokens[0][2]
+        decl_idx = _find_decl_index(tokens, sym, imp_end)
+        if decl_idx is not None:
+            return tokens[decl_idx][1], tokens[decl_idx][2]
+        for i in range(imp_end, len(tokens)):
+            if tokens[i][0] == sym:
+                return tokens[i][1], tokens[i][2]
+        return None, None
+
+    if finding.check in {CheckId.MISSING_IMPORT, CheckId.UNDEFINED_TYPE} and sym:
+        for i in range(imp_end, len(tokens)):
+            if tokens[i][0] == sym:
+                return tokens[i][1], tokens[i][2]
+        return None, None
+
+    return None, None
+
+
+def _attach_locations(
+    findings: list[LintFinding],
+    sources: Mapping[str, str],
+) -> list[LintFinding]:
+    """Populate ``line`` and ``column`` on findings whose module source is available."""
+    if not findings or not sources:
+        return findings
+    scanned: dict[str, tuple[list[tuple[str, int, int]], tuple[int, int]]] = {}
+    counts: dict[tuple[str, CheckId, str | None], int] = {}
+    located: list[LintFinding] = []
+    for finding in findings:
+        if finding.line is not None:
+            located.append(finding)
+            continue
+        source = sources.get(finding.module)
+        if source is None:
+            located.append(finding)
+            continue
+        cached = scanned.get(finding.module)
+        if cached is None:
+            tokens = _scan_source_tokens(source)
+            cached = (tokens, _imports_token_range(tokens))
+            scanned[finding.module] = cached
+        key = (finding.module, finding.check, finding.symbol)
+        occ = counts.get(key, 0)
+        counts[key] = occ + 1
+        line, col = _find_finding_location(cached[0], cached[1], finding, occ)
+        if line is not None:
+            located.append(replace(finding, line=line, column=col))
+        else:
+            located.append(finding)
+    return located
+
+
+def lint_modules(
+    modules: list[MibModule],
+    *,
+    aliases: dict[str, str] | None = None,
+    profile: LintProfile = "core",
+    select: set[CheckId] | None = None,
+    ignore: set[CheckId] | None = None,
+    sources: Mapping[str, str] | None = None,
+) -> list[LintFinding]:
+    """Run the active lint checks over already-parsed *modules*.
+
+    Calls ``resolve_oids(modules)`` in place (matching ``run_lint``). When
+    *sources* (``{module_name: raw_source_text}``) is provided, populates
+    ``line`` and ``column`` on findings on demand.
+    """
+    active = resolve_active_checks(profile=profile, select=select, ignore=ignore)
+    modules_by_name = {module.name: module for module in modules}
+
+    findings: list[LintFinding] = []
+    if active & {CheckId.MISSING_IMPORT, CheckId.UNUSED_IMPORT, CheckId.UNDEFINED_TYPE}:
+        ref_findings = _run_reference_checks(modules, modules_by_name, aliases=aliases)
+        findings.extend(f for f in ref_findings if f.check in active)
+    if active & {CheckId.MISSING_STATUS, CheckId.MISSING_DESCRIPTION}:
+        clause_findings = _run_clause_checks(modules)
+        findings.extend(f for f in clause_findings if f.check in active)
+    findings.extend(_run_conformance_checks(modules, modules_by_name, active, aliases=aliases))
+
+    resolve_oids(modules)
+    if active & {CheckId.UNRESOLVABLE_OID, CheckId.DUPLICATE_OID_ARC}:
+        oid_findings = _run_oid_checks(modules)
+        findings.extend(f for f in oid_findings if f.check in active)
+
+    if sources:
+        findings = _attach_locations(findings, sources)
+    return _order_findings(findings)
+
+
 def _order_findings(findings: list[LintFinding]) -> list[LintFinding]:
-    """Order findings deterministically: errors first, then module/check/symbol."""
+    """Order findings deterministically: errors first, then module/check/symbol/line."""
     findings.sort(
         key=lambda f: (
             0 if f.severity is Severity.ERROR else 1,
             f.module,
             f.check.value,
             f.symbol or "",
+            f.line or 0,
+            f.column or 0,
+            f.message,
         )
     )
     return findings
@@ -1744,6 +2348,9 @@ async def run_lint(
     fix: bool = False,
     diff: bool = False,
     permissive: bool = False,
+    profile: LintProfile = "core",
+    select: set[CheckId] | None = None,
+    ignore: set[CheckId] | None = None,
 ) -> LintReport:
     """Lint *names* and their transitive import closure.
 
@@ -1809,6 +2416,9 @@ async def run_lint(
                 fix=fix,
                 diff=diff,
                 permissive=permissive or config.permissive,
+                profile=profile,
+                select=select,
+                ignore=ignore,
             )
 
     return await _lint_async(
@@ -1819,6 +2429,9 @@ async def run_lint(
         fix=fix,
         diff=diff,
         permissive=permissive or config.permissive,
+        profile=profile,
+        select=select,
+        ignore=ignore,
     )
 
 
@@ -1831,8 +2444,14 @@ async def _lint_async(
     fix: bool = False,
     diff: bool = False,
     permissive: bool = False,
+    profile: LintProfile = "core",
+    select: set[CheckId] | None = None,
+    ignore: set[CheckId] | None = None,
 ) -> LintReport:
     """Resolve, inspect, and build the report for an assembled reader chain."""
+    # Validate profile before doing I/O.
+    resolve_active_checks(profile=profile, select=select, ignore=ignore)
+
     chain = ReaderChain(*chain_readers)
     cache = (
         MibCache(config.cache_dir, config.cache_ttl_days) if config.cache_dir is not None else None
@@ -1844,14 +2463,30 @@ async def _lint_async(
     modules_by_name = {module.name: module for module in modules}
     parser = SmiParser()
 
-    # Reference-based checks first: resolve_oids clears oid_parent on every
-    # resolved object, which would erase OID-parent references the
-    # missing-import / unused-import checks need to see.
-    findings = _run_reference_checks(modules, modules_by_name, aliases=resolve_result.aliases)
-    findings.extend(_run_clause_checks(modules))
-    resolve_oids(modules)
-    findings.extend(_run_oid_checks(modules))
-    findings = _order_findings(findings)
+    findings = lint_modules(
+        modules,
+        aliases=resolve_result.aliases,
+        profile=profile,
+        select=select,
+        ignore=ignore,
+    )
+
+    if findings:
+        module_sources: dict[str, str] = {}
+        for mod_name in {f.module for f in findings}:
+            src_path = resolve_result.source_paths.get(mod_name)
+            if src_path is None and local_dirs:
+                src_path = _locate_local_source_path(
+                    mod_name, local_dirs, resolve_result.source_paths
+                )
+            if src_path is not None and src_path.is_file():
+                try:
+                    module_sources[mod_name], _ = _read_local_source(src_path)
+                except OSError:
+                    pass
+        if module_sources:
+            findings = _attach_locations(findings, module_sources)
+            findings = _order_findings(findings)
 
     fixed: list[FixedFinding] = []
     diffs: dict[str, str] = {}
@@ -1866,6 +2501,27 @@ async def _lint_async(
             source_paths=resolve_result.source_paths,
             permissive=permissive,
         )
+        if fix and not diff and findings:
+            modified_modules = {e.module for e in fixed if e.status is FixStatus.FIXED}
+            if modified_modules:
+                updated_sources: dict[str, str] = {}
+                for mod_name in modified_modules:
+                    src_path = resolve_result.source_paths.get(mod_name)
+                    if src_path is None and local_dirs:
+                        src_path = _locate_local_source_path(
+                            mod_name, local_dirs, resolve_result.source_paths
+                        )
+                    if src_path is not None and src_path.is_file():
+                        try:
+                            updated_sources[mod_name], _ = _read_local_source(src_path)
+                        except OSError:
+                            pass
+                if updated_sources:
+                    findings = [
+                        replace(f, line=None, column=None) if f.module in updated_sources else f
+                        for f in findings
+                    ]
+                    findings = _attach_locations(findings, updated_sources)
         findings = _order_findings(findings)
 
     summary = LintSummary(
@@ -1893,6 +2549,7 @@ async def _lint_async(
         fixed=fixed,
         diffs=diffs,
         parse_diagnostics=parse_diagnostics,
+        source_paths={name: str(p) for name, p in resolve_result.source_paths.items()},
     )
 
 
@@ -1932,17 +2589,23 @@ def lint_report_to_dict(report: LintReport) -> dict[str, Any]:
     local file the fixer would change to its unified diff (only populated in
     ``--diff`` dry-run mode).
     """
+
+    def _finding_dict(finding: LintFinding) -> dict[str, Any]:
+        entry: dict[str, Any] = {
+            "check": finding.check.value,
+            "severity": finding.severity.value,
+            "module": finding.module,
+            "symbol": finding.symbol,
+            "message": finding.message,
+        }
+        if finding.line is not None:
+            entry["line"] = finding.line
+        if finding.column is not None:
+            entry["column"] = finding.column
+        return entry
+
     doc: dict[str, Any] = {
-        "findings": [
-            {
-                "check": finding.check.value,
-                "severity": finding.severity.value,
-                "module": finding.module,
-                "symbol": finding.symbol,
-                "message": finding.message,
-            }
-            for finding in report.findings
-        ],
+        "findings": [_finding_dict(finding) for finding in report.findings],
         "summary": {
             "modules_checked": report.summary.modules_checked,
             "errors": report.summary.errors,
@@ -1979,9 +2642,16 @@ def lint_report_to_dict(report: LintReport) -> dict[str, Any]:
 
 
 def _format_finding_line(finding: LintFinding) -> str:
-    """One text-mode line for a finding: ``[module] symbol (check): message``."""
+    """One text-mode line for a finding: ``[module(:line(:col))] symbol (check): message``."""
     symbol = finding.symbol if finding.symbol is not None else "-"
-    return f"[{finding.module}] {symbol} ({finding.check.value}): {finding.message}"
+    loc = ""
+    if finding.line is not None:
+        loc = (
+            f":{finding.line}:{finding.column}"
+            if finding.column is not None
+            else f":{finding.line}"
+        )
+    return f"[{finding.module}{loc}] {symbol} ({finding.check.value}): {finding.message}"
 
 
 def _format_fix_line(entry: FixedFinding) -> str:
@@ -2041,3 +2711,178 @@ def format_lint_report_text(report: LintReport) -> str:
     lines.append("Summary: " + ", ".join(summary_parts))
 
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# SARIF 2.1.0 output
+# ---------------------------------------------------------------------------
+
+_SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
+
+_WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:[\\/]")
+
+
+def _to_sarif_uri(raw: str) -> str:
+    """Convert a filesystem path or module name to an RFC 3986 URI for SARIF."""
+    if raw.startswith("\\\\"):
+        posix = raw.lstrip("\\").replace("\\", "/")
+        return "file://" + quote(posix, safe="/")
+    if _WINDOWS_DRIVE_RE.match(raw):
+        posix = raw.replace("\\", "/")
+        return f"file:///{posix[:2]}{quote(posix[2:], safe='/')}"
+    if raw.startswith("/"):
+        return "file://" + quote(raw, safe="/")
+    return quote(raw.replace("\\", "/"), safe="/")
+
+
+_SARIF_RULE_METADATA: dict[str, tuple[str, str]] = {
+    CheckId.MISSING_IMPORT.value: (
+        "Symbol referenced without import or local definition",
+        "error",
+    ),
+    CheckId.UNDEFINED_TYPE.value: (
+        "Type reference does not resolve to a TEXTUAL-CONVENTION or base type",
+        "error",
+    ),
+    CheckId.UNRESOLVABLE_OID.value: (
+        "OID parent chain does not resolve to a known OID",
+        "error",
+    ),
+    CheckId.UNUSED_IMPORT.value: (
+        "Imported symbol is never referenced by the module",
+        "warning",
+    ),
+    CheckId.DUPLICATE_OID_ARC.value: (
+        "Multiple objects claim the same absolute OID",
+        "warning",
+    ),
+    CheckId.MISSING_STATUS.value: (
+        "SMI macro construct is missing a required STATUS clause",
+        "warning",
+    ),
+    CheckId.MISSING_DESCRIPTION.value: (
+        "SMI macro construct or module is missing a DESCRIPTION clause",
+        "warning",
+    ),
+    CheckId.DUPLICATE_ENUM_LABEL.value: (
+        "Duplicate label in INTEGER enumeration or BITS definition",
+        "error",
+    ),
+    CheckId.INVALID_NAMED_NUMBER_LABEL.value: (
+        "SMIv2 named-number or BITS label violates RFC 2578 naming rules",
+        "warning",
+    ),
+    CheckId.IDENTIFIER_LENGTH.value: (
+        "Identifier or label exceeds the 64-character RFC 2578 limit",
+        "warning",
+    ),
+    CheckId.DUPLICATE_ENUM_VALUE.value: (
+        "Duplicate numeric value in INTEGER enumeration or BITS definition",
+        "warning",
+    ),
+    CheckId.INVALID_INDEX_REFERENCE.value: (
+        "INDEX clause references an undefined or non-column object",
+        "error",
+    ),
+    "parse-error": ("MIB source failed to parse", "error"),
+    "resolve-error": ("MIB module could not be fetched or resolved", "error"),
+}
+
+
+def lint_report_to_sarif_dict(report: LintReport) -> dict[str, Any]:
+    """Serialize a :class:`LintReport` to a SARIF 2.1.0 document dict."""
+    results: list[dict[str, Any]] = []
+    extra_rule_ids: set[str] = set()
+
+    for finding in report.findings:
+        level = "error" if finding.severity is Severity.ERROR else "warning"
+        res: dict[str, Any] = {
+            "ruleId": finding.check.value,
+            "level": level,
+            "message": {"text": finding.message},
+        }
+        uri = report.source_paths.get(finding.module)
+        if uri is not None or finding.line is not None:
+            phys: dict[str, Any] = {
+                "artifactLocation": {
+                    "uri": _to_sarif_uri(uri if uri is not None else finding.module)
+                }
+            }
+            if finding.line is not None:
+                region: dict[str, Any] = {"startLine": finding.line}
+                if finding.column is not None:
+                    region["startColumn"] = finding.column
+                phys["region"] = region
+            res["locations"] = [{"physicalLocation": phys}]
+        results.append(res)
+
+    for name, err_msg in sorted(report.resolve_errors.items()):
+        diag = report.parse_diagnostics.get(name)
+        uri = report.source_paths.get(name)
+        if diag is not None:
+            rule_id = "parse-error"
+            extra_rule_ids.add(rule_id)
+            res = {
+                "ruleId": rule_id,
+                "level": "error",
+                "message": {"text": err_msg},
+            }
+            if uri is not None or diag.line is not None:
+                phys = {
+                    "artifactLocation": {"uri": _to_sarif_uri(uri if uri is not None else name)}
+                }
+                if diag.line is not None:
+                    region = {"startLine": diag.line}
+                    if diag.col is not None:
+                        region["startColumn"] = diag.col
+                    phys["region"] = region
+                res["locations"] = [{"physicalLocation": phys}]
+            results.append(res)
+        else:
+            rule_id = "resolve-error"
+            extra_rule_ids.add(rule_id)
+            res = {
+                "ruleId": rule_id,
+                "level": "error",
+                "message": {"text": err_msg},
+            }
+            if uri is not None:
+                res["locations"] = [
+                    {"physicalLocation": {"artifactLocation": {"uri": _to_sarif_uri(uri)}}}
+                ]
+            results.append(res)
+
+    rule_ids = [c.value for c in CheckId] + sorted(extra_rule_ids)
+    rules = [
+        {
+            "id": rule_id,
+            "shortDescription": {"text": _SARIF_RULE_METADATA[rule_id][0]},
+            "defaultConfiguration": {"level": _SARIF_RULE_METADATA[rule_id][1]},
+        }
+        for rule_id in rule_ids
+    ]
+
+    return {
+        "$schema": _SARIF_SCHEMA,
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "trishul-smi",
+                        "version": get_producer_version(),
+                        "rules": rules,
+                    }
+                },
+                "results": results,
+            }
+        ],
+    }
+
+
+def format_lint_report_sarif(report: LintReport) -> str:
+    """Render a :class:`LintReport` as a SARIF 2.1.0 JSON string."""
+    return orjson.dumps(
+        lint_report_to_sarif_dict(report),
+        option=orjson.OPT_INDENT_2 | orjson.OPT_APPEND_NEWLINE,
+    ).decode("utf-8")
