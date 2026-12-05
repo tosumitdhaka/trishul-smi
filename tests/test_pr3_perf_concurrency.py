@@ -224,7 +224,9 @@ class TestOidResolverAndDependency:
 
         assert mod.objects[f"node{n - 1}"].oid_parent is None
         assert len(mod.objects[f"node{n - 1}"].oid_path) == n + 1
-        assert elapsed < 1.0
+        # Generous ceiling for coverage-instrumented Python 3.10 CI runners;
+        # an O(N^2) fixpoint loop on 2,000 reverse-ordered nodes takes >20s.
+        assert elapsed < 5.0
 
     def test_dependency_deduplicates_aliased_imports_and_sorts_lexicographically(self):
         dep_mod = MibModule(name="DEP-MIB", language="SMIv2")
