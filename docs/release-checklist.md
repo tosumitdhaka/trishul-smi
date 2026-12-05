@@ -53,7 +53,7 @@ Follow this checklist for every release. Steps must be completed in order.
 - [ ] Re-run the release gate after the version bump to confirm the new version flows through
   correctly (wheel name, `trishul-smi version` output):
   ```bash
-  .venv/bin/pip install -e ".[dev]"
+  uv pip install -e ".[dev]"   # or: .venv/bin/pip install -e ".[dev]"
   .venv/bin/python scripts/run_release_gate.py
   ```
 

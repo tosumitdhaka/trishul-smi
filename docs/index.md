@@ -13,6 +13,7 @@
 | [Configuration](configuration.md) | `CompilerConfig` fields, defaults, and usage patterns |
 | [JSON Bundle Contract](json-bundles.md) | Atomic module JSON, optional sidecars, and runtime guarantees |
 | [Architecture](architecture.md) | Package structure, module contracts, data flow, and design principles |
+| [Benchmarks](benchmarks.md) | Apples-to-apples PySMI comparison, stage profiling baseline, and optimization notes |
 | [Roadmap](roadmap.md) | Planned features, known limitations, and shipped status |
 | [Release Checklist](release-checklist.md) | Step-by-step process for cutting a release |
 | [Design Notes](design-notes.md) | Goals, motivation, and design decisions (DD-1 through DD-9) — historical, updated through v0.4.3 |

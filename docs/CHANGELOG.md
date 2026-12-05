@@ -6,6 +6,52 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **TC-derived `enums` on JSON IR `OBJECT-TYPE` nodes** (#44, #59): `_resolve_tc_enums()`
+  threads `enum`/`bits` constraints from referenced `TEXTUAL-CONVENTION` and derived types
+  (local or imported) onto all emitted `OBJECT-TYPE` nodes (both scalars and table columns)
+  in JSON IR.
+- **Graceful circular-import handling** (#45, #59): added `topological_sort_with_cycles()`
+  to condense cycles via Tarjan strongly connected components (SCCs) instead of aborting on
+  cyclic MIB imports, emitting deterministic order alongside non-fatal cycle warnings in
+  `MibResolver` (`topological_sort()` remains strict and backwards-compatible).
+- **Public `source_fingerprint()` helper** (#42, #59): exposed `source_fingerprint` as a
+  public helper in `trishul_smi.resolver.resolver` and reused it in `trishul_smi.lint`.
+
+### Changed
+
+- **Parser, resolver & JSON formatter performance** (#61):
+  - Replaced multi-pass character scanning in `SmiParser` preprocessing with single-pass
+    regex masking (`_mask_quotes_and_comments`).
+  - Switched Lark grammars (`smiv1.lark`, `smiv2.lark`) to inline LALR transformation
+    (`transformer=` on `Lark` with `reset()` in `finally`), eliminating intermediate parse
+    tree construction and `@v_args(meta=True)` overhead.
+  - Added a Python-, Lark-version-, and grammar-hash-keyed LALR parser disk cache with
+    thread-locked reads/writes (`_LARK_CACHE_LOCK`) and corrupt-cache self-healing.
+  - Dispatched wave parsing as a single batch per wave (`_parse_wave_batch`) off-loop on
+    `_PARSE_EXECUTOR` in `MibResolver` to cut per-module thread-pool dispatch overhead.
+  - Cached cross-module import maps in `JsonFormatter` and streamlined
+    `_compact_int_arrays`.
+- **CLI startup latency & RSS optimization** (#62):
+  - Deferred `rich.console.Console` behind a lightweight `_LazyConsole` proxy in
+    `trishul_smi/cli/main.py`, disabled `typer` rich help markup (`rich_markup_mode=None`),
+    and deferred `asyncio`, `signal`, and `importlib.metadata` imports.
+  - Extended PEP 562 lazy exports in `trishul_smi/__init__.py` to `CompilerConfig`,
+    `CompileResult`, `FileReader`, and `ZipReader` so `--version`, `version`, and `--help`
+    avoid loading `rich`, `asyncio`, and `ssl`, while `lint --format json` avoids loading
+    `rich` on the happy path (it still uses `asyncio.run`).
+
+### Fixed
+
+- **Watch mode `Ctrl-C` exit contract** (#42, #59): preserved the exit-1 contract when a
+  `KeyboardInterrupt` escapes `stop_event` while tracked modules are still `failed`,
+  `missing`, or `stale`.
+
+---
+
 ## [0.5.4] — 2026-12-05
 
 ### Added

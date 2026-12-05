@@ -51,15 +51,11 @@ lint:
 
 from __future__ import annotations
 
-import asyncio
-import importlib.metadata
-import signal
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import typer
-from rich.console import Console
 
 if TYPE_CHECKING:
     from trishul_smi.compiler import MibCompiler
@@ -72,6 +68,7 @@ app = typer.Typer(
     help="Compile SNMP MIB definitions to portable JSON.",
     no_args_is_help=True,
     pretty_exceptions_enable=False,
+    rich_markup_mode=None,
 )
 
 
@@ -98,8 +95,73 @@ def _ensure_utf8_streams() -> None:
 
 _ensure_utf8_streams()
 
-console = Console()
-err = Console(stderr=True)
+
+class _LazyConsole:
+    """Lazy proxy around ``rich.console.Console``.
+
+    Defers importing ``rich`` (~30 ms and several MB of RSS) until styled
+    markup or a Rich renderable is actually printed. Plain-text output without
+    markup writes directly to ``sys.stdout`` / ``sys.stderr``, keeping
+    ``--version``, ``--help``, ``--list-formats``, ``lint --format json``, and
+    non-TTY plain prints free of ``rich`` import overhead.
+    """
+
+    def __init__(self, *, stderr: bool = False) -> None:
+        self._stderr = stderr
+        self._console: Any = None
+
+    def _get(self) -> Any:
+        if self._console is None:
+            from rich.console import Console
+
+            self._console = Console(stderr=self._stderr)
+        return self._console
+
+    @property
+    def is_terminal(self) -> bool:
+        if self._console is not None:
+            return bool(self._console.is_terminal)
+        stream = sys.stderr if self._stderr else sys.stdout
+        isatty = getattr(stream, "isatty", None)
+        return bool(isatty()) if callable(isatty) else False
+
+    def print(
+        self,
+        *objects: Any,
+        markup: bool | None = None,
+        soft_wrap: bool | None = None,
+        **kwargs: Any,
+    ) -> None:
+        if self._console is None and not kwargs:
+            if len(objects) == 0:
+                stream = sys.stderr if self._stderr else sys.stdout
+                print("", file=stream)
+                return
+            if len(objects) == 1 and isinstance(objects[0], str):
+                text = objects[0]
+                is_plain = markup is False or "[" not in text
+                no_wrap_needed = (
+                    soft_wrap is True
+                    or not self.is_terminal
+                    or ("\n" not in text and len(text) < 80)
+                )
+                if is_plain and no_wrap_needed:
+                    stream = sys.stderr if self._stderr else sys.stdout
+                    print(text, file=stream)
+                    return
+        call_kwargs: dict[str, Any] = dict(kwargs)
+        if markup is not None:
+            call_kwargs["markup"] = markup
+        if soft_wrap is not None:
+            call_kwargs["soft_wrap"] = soft_wrap
+        self._get().print(*objects, **call_kwargs)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._get(), name)
+
+
+console = _LazyConsole()
+err = _LazyConsole(stderr=True)
 
 
 # ---------------------------------------------------------------------------
@@ -109,6 +171,8 @@ err = Console(stderr=True)
 
 def _get_version() -> str:
     """Return the installed package version, falling back to trishul_smi.version.VERSION."""
+    import importlib.metadata
+
     try:
         return importlib.metadata.version("trishul-smi")
     except importlib.metadata.PackageNotFoundError:
@@ -429,11 +493,14 @@ def compile(  # noqa: A001
         mib_names, mib_dirs, use_http=use_http, verb="compiled"
     )
 
+    import asyncio
+
     if watch:
         console.print(
             f"[bold]Watching[/bold] {', '.join(resolved_names)} → "
             f"{output_dir} [dim]({', '.join(config.formats)}, Ctrl-C to stop)[/dim]"
         )
+        watch_status: dict[str, str] = {}
         try:
             summary = asyncio.run(
                 _watch_async(
@@ -443,10 +510,23 @@ def compile(  # noqa: A001
                     resolved_names,
                     use_http=use_http,
                     verbose=verbose,
+                    latest_status=watch_status,
                 )
             )
         except KeyboardInterrupt:
             err.print("\n[yellow]Interrupted.[/yellow]")
+            # Preserve the watch exit contract (issue #40 / #42 m2) if a
+            # KeyboardInterrupt escapes the stop_event handler (e.g. during
+            # signal-handler install/remove): only exit 0 when no tracked
+            # modules are failed, missing, or stale. Ctrl-C during the initial
+            # compile before any cycle completes leaves watch_status empty and
+            # exits 0.
+            if any(s in {"failed", "missing", "stale"} for s in watch_status.values()):
+                err.print(
+                    "[bold red]Watch stopped with outstanding failures: one or more "
+                    "modules are still failed, missing, or stale.[/bold red]"
+                )
+                raise typer.Exit(1) from None
             raise typer.Exit(0) from None
         except Exception as exc:  # noqa: BLE001
             err.print(f"[bold red]Fatal error:[/bold red] {exc}")
@@ -654,6 +734,8 @@ def lint(
         mib_names, mib_dirs, use_http=use_http, verb="linted"
     )
 
+    import asyncio
+
     try:
         report = asyncio.run(
             run_lint(
@@ -761,12 +843,16 @@ async def _watch_async(
     *,
     use_http: bool,
     verbose: bool,
+    latest_status: dict[str, str] | None = None,
 ) -> WatchSummary:
     """Run the watch loop. Readers are assembled once — MibCompiler rejects
     add_reader() after the first compile() — and every recompile cycle reuses
     the same compiler and reader chain. Returns a WatchSummary on clean stop
     (Ctrl-C, max_cycles, or stop_event).
     """
+    import asyncio
+    import signal
+
     from trishul_smi.errors import WriterError
     from trishul_smi.models import CompileResult
     from trishul_smi.reader.localfile import FileReader
@@ -784,6 +870,9 @@ async def _watch_async(
         )
 
     def on_cycle(cycle_no: int, results: list[CompileResult]) -> None:
+        if latest_status is not None:
+            for r in results:
+                latest_status[r.name] = r.status
         if cycle_no > 1:
             console.print(f"\n[dim]Cycle {cycle_no}:[/dim]")
         _print_results(results, verbose=verbose)
@@ -795,6 +884,8 @@ async def _watch_async(
 
     def on_stale(paths: list[Path]) -> None:
         for p in paths:
+            if latest_status is not None:
+                latest_status[p.stem] = "stale"
             err.print(
                 f"[bold yellow]Stale output:[/bold yellow] {p} — source file "
                 "removed and not re-supplied by any reader"
@@ -1005,3 +1096,13 @@ def convert(
         raise typer.Exit(1) from exc
 
     console.print(f"[green]✅[/green] {module.name} → {out_path}")
+
+
+def __getattr__(name: str) -> Any:
+    """Lazy module attributes kept for backwards-compatible monkeypatching."""
+    if name == "importlib":
+        import importlib.metadata
+
+        globals()["importlib"] = importlib
+        return importlib
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

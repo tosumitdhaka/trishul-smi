@@ -34,8 +34,32 @@ and ships a CLI that works out-of-the-box with no SNMP toolchain required.
 - **Concurrent fetching** — parallel async HTTP with retry and timeout; parse waves stay deterministic on real MIB corpora
 - **Pluggable readers** — `FileReader`, `HttpReader`, `ZipReader`, composable via `ReaderChain`
 - **Disk cache** — compiled modules cached with mtime-based TTL; atomic writes
-- **Cycle detection** — Kahn's algorithm with actionable error messages
+- **Cycle detection** — Tarjan SCC cycle-tolerant ordering in `MibResolver` alongside strict Kahn's algorithm
 - **SMIv1 + SMIv2** — separate Lark grammars, auto-detected per MIB
+
+---
+
+## Benchmarks & PySMI Comparison
+
+`trishul-smi v0.5.5` outperforms `pysmi 2.0.0` across every apples-to-apples metric — CLI startup & memory footprint, Python API (cold, warm, and disk-cached), and end-to-end CLI compilation (cold, warm-cache, and incremental) under both `texts=ON` and `texts=OFF` parity.
+
+| Workload (5-run median, offline, `texts=ON`) | `trishul-smi v0.5.5` | `pysmi 2.0.0` | Speedup vs PySMI |
+|---|---:|---:|---:|
+| CLI `--help` (latency / peak RSS) | **60.3 ms** / **16.0 MB** | 135.2 ms / 30.9 MB | **2.24×** (-48% RSS) |
+| CLI `--version` (latency / peak RSS) | **77.3 ms** / **18.3 MB** | 135.8 ms / 31.1 MB | **1.76×** (-41% RSS) |
+| Python API — Cold Small (1 MIB) | **30.7 ms** | 215.3 ms | **7.02×** |
+| Python API — Cold Medium (10 MIBs) | **51.9 ms** | 267.3 ms | **5.15×** |
+| Python API — Cold Large (50 MIBs, 2,500 objs) | **263.7 ms** | 618.3 ms | **2.34×** |
+| Python API — Warm Large (50 MIBs) | **244.8 ms** | 403.6 ms | **1.65×** |
+| Python API — Warm Disk Cache Large (50 MIBs) | **42.7 ms** | 294.1 ms | **6.89×** |
+| Python API — Cold Heavy Single (500 objs) | **68.6 ms** | 288.0 ms | **4.20×** |
+| CLI — Cold Large (50 MIBs) | **510.1 ms** | 806.3 ms | **1.58×** |
+| CLI — Warm-Cache Large (50 MIBs) | **265.0 ms** | 660.7 ms | **2.49×** |
+| CLI — Incremental 1-File Edit (50 MIBs) | **339.9 ms** | 697.8 ms | **2.05×** |
+
+With `texts=OFF`, `trishul-smi v0.5.5` is **1.44×–7.36× faster** than `pysmi 2.0.0` on the Python API and **1.26×–2.30× faster** on the CLI.
+
+See [Benchmarks](docs/benchmarks.md) for the full `v0.5.5` vs `v0.5.4` vs `pysmi 2.0.0` tables, methodology, stage profiling baseline, and optimization architecture.
 
 ---
 
@@ -96,6 +120,7 @@ emitted JSON file set for that compile run.
 - [Configuration](docs/configuration.md) — `CompilerConfig` fields and defaults
 - [JSON Bundle Contract](docs/json-bundles.md) — atomic module JSON, optional sidecars, and runtime guarantees
 - [Architecture](docs/architecture.md) — package structure, data flow, design principles
+- [Benchmarks](docs/benchmarks.md) — apples-to-apples PySMI comparison, stage profiling baseline, and optimization notes
 - [Roadmap](docs/roadmap.md) — planned features and known limitations
 - [Changelog](docs/CHANGELOG.md) — version history
 

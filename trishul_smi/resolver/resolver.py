@@ -11,10 +11,10 @@ The resolver performs a BFS over the MIB import graph:
        fetched text — a hit skips parsing. The source is always fetched so an
        updated file can never serve a stale entry; the cache saves parsing
        only (issue #12).
-    4. Parse all cache-missing texts in the wave *concurrently* off the
-       event-loop thread via a persistent module-level ThreadPoolExecutor
-       (``_PARSE_EXECUTOR``), so per-thread compiled Lark parsers survive
-       across ``asyncio.run()`` calls.
+    4. Parse all cache-missing texts in the wave as a single batched
+       off-loop worker call via the persistent module-level ThreadPoolExecutor
+       (``_PARSE_EXECUTOR``), avoiding Python GIL contention and collapsing
+       N asyncio wakeups into 1 while keeping the event loop responsive.
     5. Collect imports from every module resolved in the current wave
        (cache hits and newly fetched modules); add unseen names to the next
        wave.
@@ -26,8 +26,10 @@ Error handling
 - Fetch/parse failures are collected per-module and reported together
   as .errors on ResolveResult rather than aborting mid-run.
 - MibSizeLimitError propagates immediately (it is a configuration error).
-- CircularDependencyError propagates immediately (uncaught from
-  topological_sort — no try/except wrapper needed).
+- Circular import dependencies do not abort resolution (issue #45):
+  acyclic modules sort first, cyclic modules are appended in deterministic
+  sorted order with a per-module warning, and ``ResolveResult.cycle_members``
+  records the cycle participants.
 - Failed modules' transitive dependencies are not explored: if module A
   fails to fetch or parse, A's imports are never queued. Callers should
   not assume all reachable dependencies will appear in ResolveResult.errors.
@@ -60,19 +62,44 @@ from trishul_smi.parser._constants import BASE_MIBS
 from trishul_smi.parser.smi_parser import _PARSE_EXECUTOR, SmiParser
 from trishul_smi.reader.base import FetchProtocol
 from trishul_smi.resolver.cache import MibCache
-from trishul_smi.resolver.dependency import topological_sort
+from trishul_smi.resolver.dependency import topological_sort_with_cycles
 
 _DEFAULT_MAX_FETCH_CONCURRENCY = 16
 
 
-def _source_fingerprint(text: str) -> str:
-    """sha256 hex digest of the raw source text (issue #12).
+def source_fingerprint(text: str) -> str:
+    """sha256 hex digest of the raw source text (issue #12 / #42).
 
     The digest is the cache's second key factor: entries are name-keyed but
     additionally record the fingerprint of the text they were parsed from, so
-    an updated MIB file can never be served stale content.
+    an updated MIB file can never be served stale content. Also shared with
+    ``trishul_smi.lint`` as the ``--fix`` source-identity guard (issue #36).
     """
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+# Backwards-compatible alias for callers that imported the pre-v0.5.5 private name.
+_source_fingerprint = source_fingerprint
+
+
+def _parse_wave_batch(
+    parser: SmiParser,
+    items: list[tuple[str, str]],
+) -> dict[str, MibModule | Exception]:
+    """Parse a wave's cache-missing MIBs sequentially on one worker thread.
+
+    Lark parsing is 100% CPU-bound Python, so dispatching N separate worker
+    tasks per wave causes GIL thrashing across threads plus N event-loop
+    wakeups. Batching the wave into one off-loop executor call eliminates both
+    while keeping embedded async servers completely responsive.
+    """
+    results: dict[str, MibModule | Exception] = {}
+    for name, text in items:
+        try:
+            results[name] = parser.parse(text)
+        except Exception as exc:  # noqa: BLE001
+            results[name] = exc
+    return results
 
 
 @dataclass
@@ -121,6 +148,10 @@ class ResolveResult:
     HTTP/ZIP-sourced modules and modules served by the offline cache
     fallback have no entry. A module that FAILED to parse is recorded under
     its requested name so the watch engine can keep polling the broken file.
+    """
+    cycle_members: list[str] = field(default_factory=list)
+    """Sorted declared names of modules participating in circular imports
+    (issue #45). Empty when the resolved import graph is acyclic.
     """
 
     @property
@@ -281,14 +312,14 @@ class MibResolver:
                 )
 
                 # Pre-check fingerprints and cache hits, then parse all
-                # cache-missing fetched texts concurrently on _PARSE_EXECUTOR.
+                # cache-missing fetched texts in one batched off-loop worker call.
                 fingerprints: dict[str, str] = {}
                 cache_hits: dict[str, MibModule] = {}
                 to_parse: list[tuple[str, str]] = []
                 for name, result in zip(names_ordered, fetch_results, strict=True):
                     if isinstance(result, tuple):
                         text, _ = result
-                        fp = _source_fingerprint(text)
+                        fp = source_fingerprint(text)
                         fingerprints[name] = fp
                         if self._cache is not None:
                             cached_mod = self._cache.get(name, fp)
@@ -297,17 +328,11 @@ class MibResolver:
                                 continue
                         to_parse.append((name, text))
 
-                parsed_results: dict[str, MibModule | BaseException] = {}
+                parsed_results: dict[str, MibModule | Exception] = {}
                 if to_parse:
-                    raw_parsed = await asyncio.gather(
-                        *[
-                            loop.run_in_executor(_PARSE_EXECUTOR, self._parser.parse, text)
-                            for _, text in to_parse
-                        ],
-                        return_exceptions=True,
+                    parsed_results = await loop.run_in_executor(
+                        _PARSE_EXECUTOR, _parse_wave_batch, self._parser, to_parse
                     )
-                    for (name, _), parsed in zip(to_parse, raw_parsed, strict=True):
-                        parsed_results[name] = parsed
 
                 # Process results deterministically in sorted wave order.
                 for name, result in zip(names_ordered, fetch_results, strict=True):
@@ -336,8 +361,6 @@ class MibResolver:
                                         if warning not in kept.warnings:
                                             kept.warnings.append(warning)
                                         continue
-                                    if isinstance(parsed, BaseException):
-                                        raise parsed
                                     fresh_module = parsed
                                 fingerprint = fingerprints[name]
                                 if self._cache is not None and name not in cache_hits:
@@ -422,8 +445,6 @@ class MibResolver:
                             if local_path is not None:
                                 source_paths[name] = local_path
                             continue
-                        if isinstance(parsed, BaseException):
-                            raise parsed
 
                         module = parsed
                         # Persist the pristine parsed module BEFORE mutating
@@ -460,7 +481,13 @@ class MibResolver:
                     ):
                         pending.add(dep)
 
-        order = topological_sort(fetched, aliases)
+        order, cycle_members = topological_sort_with_cycles(fetched, aliases)
+        if cycle_members:
+            cycle_warning = f"Circular import dependency involving: {', '.join(cycle_members)}"
+            for name in cycle_members:
+                mod = fetched[name]
+                if cycle_warning not in mod.warnings:
+                    mod.warnings.append(cycle_warning)
 
         return ResolveResult(
             modules=[fetched[name] for name in order],
@@ -469,4 +496,5 @@ class MibResolver:
             cached=cached,
             source_fingerprints=source_fps,
             source_paths=source_paths,
+            cycle_members=cycle_members,
         )
