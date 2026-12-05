@@ -969,6 +969,7 @@ async def _watch_async(
 
 def _print_results(results: list[CompileResult], *, verbose: bool) -> None:
     from rich import box
+    from rich.markup import escape
     from rich.table import Table
 
     compiled = [r for r in results if r.status == "compiled"]
@@ -994,11 +995,11 @@ def _print_results(results: list[CompileResult], *, verbose: bool) -> None:
             name_cell = f"[dim]{r.name}[/dim]" if r.is_dependency and not verbose else r.name
         elif r.status == "missing":
             icon = "[dim]–[/dim]"
-            detail = f"[dim]{r.error}[/dim]"
+            detail = f"[dim]{escape(r.error or '')}[/dim]"
             name_cell = f"[dim]{r.name}[/dim]"
         else:
             icon = "[red]❌[/red]"
-            detail = f"[red]{r.error}[/red]"
+            detail = f"[red]{escape(r.error or '')}[/red]"
             name_cell = r.name
         tbl.add_row(icon, name_cell, detail)
 
