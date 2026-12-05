@@ -163,10 +163,10 @@ class TestNestedArchiveSizeLimit:
         leaf_zip = _zip_bytes({"payload.bin": blob}, compress_type=zipfile.ZIP_STORED)
         assert len(leaf_zip) > max_size
 
-        # Wrap the oversized archive in 5 ZIP levels so the bounded read that
-        # trips the limit happens at _depth == 4 (the max level that reads).
+        # Wrap the oversized archive in 4 ZIP levels so the bounded read that
+        # trips the limit happens at _depth == 3 (the max level that reads nested ZIPs).
         current = leaf_zip
-        for _ in range(5):
+        for _ in range(4):
             current = _zip_bytes({"nested.zip": current})
         outer = tmp_path / "outer.zip"
         outer.write_bytes(current)

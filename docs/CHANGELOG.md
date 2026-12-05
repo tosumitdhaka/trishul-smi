@@ -8,6 +8,48 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **CLI `--version` / `-V` flag** on the root `trishul-smi` / `tsmi` command, with
+  single-source fallback to `trishul_smi.version.VERSION`.
+- **`tsmi convert --no-texts --reproducible`**: parity with `tsmi compile` for lean and
+  byte-identical JSON conversion output.
+- **Structured `WriterError` metadata**: optional `module` and `path` keyword attributes on
+  `WriterError`, passed by `MibCompiler` and consumed directly by watch mode.
+- **Public package exports**: `MibSizeLimitError`, `NetworkError`, and `CodeGenError` are
+  now exported from `trishul_smi.__all__` (with cached lazy `HttpReader` and `__dir__`);
+  `FormatterProtocol`, `JSON_IR_SCHEMA_VERSION`, `JsonArtifactMetadata`, and
+  `make_json_artifact_metadata` are exported from `trishul_smi.output`; `FormatterProtocol`
+  is `@runtime_checkable`.
+- **Type-level `enums` and `class` distinction in JSON IR**: `TEXTUAL-CONVENTION` and
+  derived types now emit `enums` when constrained by `enum`/`bits`, and distinguish
+  `"textualconvention"` vs `"typeassignment"`.
+- **Offline release gate**: `scripts/run_release_gate.py --offline` runs the wheel smoke
+  test against a local fixture MIB without network access.
+
+### Changed
+
+- **Performance & concurrency hardening**: bounded off-loop `_PARSE_EXECUTOR` parallel wave
+  parsing, deferred CLI top-level imports for faster cold-start latency, lazy entry-point
+  loading in `resolve_formatter()`, deterministic plugin sorting, and Hatchling dynamic
+  versioning from `trishul_smi/version.py`.
+- **Packaging & coverage**: removed unused `jinja2` runtime dependency, added `build>=1.0`
+  to `dev` extras, and included `trishul_smi/cli/*` in the 95% coverage gate.
+
+### Fixed
+
+- **Security, parser, cache & CLI hardening**:
+  - `lint --format json` writes UTF-8 JSON bytes directly to `sys.stdout.buffer` (bypassing
+    Rich) so `FORCE_COLOR=1` or TTY settings never inject ANSI escapes into JSON.
+  - All-invalid `--mib-dir` paths without `--online` now exit `2` with a clear error instead
+    of crashing later with `No readers registered`.
+  - Unresolved `table` (`SEQUENCE OF`) and `row` (`SEQUENCE`) objects are no longer
+    misclassified as `"scalar"` in `derive_nodetypes()`.
+  - `oid_index.json` logs a warning listing colliding OIDs and modules when duplicate OIDs
+    are omitted; plugin `FILE_SUFFIX` values are validated against path-traversal characters.
+  - Revision descriptions in `module_metadata` are normalized consistently via `_norm_desc`;
+    SMIv2 date regex accepts strictly 2- or 4-digit years.
+
 ---
 
 ## [0.5.3] — 2026-09-29
@@ -854,3 +896,4 @@ See [roadmap.md](roadmap.md) for the full list of planned v0.2.0 improvements.
 [0.5.0]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.5.0
 [0.5.1]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.5.1
 [0.5.2]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.5.2
+[0.5.3]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.5.3

@@ -399,7 +399,7 @@ class TestMibCompiler:
 
         config = CompilerConfig(output_dir=tmp_path, cache_dir=None, formats=["json"])
         compiler = MibCompiler(config).add_reader(MockReader({"TEST-MIB": MINIMAL_V2}))
-        with patch("pathlib.Path.write_bytes", side_effect=OSError("disk full")):
+        with patch("trishul_smi.compiler._atomic_write", side_effect=OSError("disk full")):
             with pytest.raises(WriterError, match="disk full"):
                 await compiler.compile("TEST-MIB")
 

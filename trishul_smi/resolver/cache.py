@@ -31,6 +31,7 @@ Fingerprint invalidation (issue #12):
 
 from __future__ import annotations
 
+import contextlib
 import os
 import tempfile
 import time
@@ -39,10 +40,39 @@ from typing import Any
 
 import orjson
 
+from trishul_smi.config import validate_mib_name
 from trishul_smi.errors import MibCacheError
 from trishul_smi.models.mib_module import MibModule
 from trishul_smi.models.mib_object import MibObject
 from trishul_smi.models.mib_type import MibType
+
+# Bump whenever the on-disk cache payload format changes in a way that
+# invalidates previously-cached entries.
+CACHE_SCHEMA_VERSION = 2
+
+# Retry parameters for Windows WinError 5 (Access is denied) on concurrent replace().
+_REPLACE_MAX_ATTEMPTS = 5
+_REPLACE_BASE_DELAY_S = 0.005
+
+
+def _replace_with_retry(src: Path, dst: Path) -> None:
+    """Atomically replace *dst* with *src*, retrying transient Windows PermissionError.
+
+    On Windows, concurrent ``Path.replace()`` calls targeting the same file
+    can raise ``PermissionError`` (WinError 5: Access is denied) while another
+    thread briefly holds a handle on the destination. Retrying with short
+    exponential backoff resolves the transient contention without masking real
+    permission failures.
+    """
+    for attempt in range(_REPLACE_MAX_ATTEMPTS):
+        try:
+            src.replace(dst)
+            return
+        except PermissionError:
+            if attempt == _REPLACE_MAX_ATTEMPTS - 1:
+                raise
+            time.sleep(_REPLACE_BASE_DELAY_S * (2**attempt))
+
 
 # ---------------------------------------------------------------------------
 # Serialization helpers
@@ -84,9 +114,11 @@ def _module_to_bytes(module: MibModule, source_fingerprint: str | None = None) -
             "description": t.description,
             "display_hint": t.display_hint,
             "status": t.status,
+            "is_textual_convention": t.is_textual_convention,
         }
 
     payload: dict[str, Any] = {
+        "cache_schema_version": CACHE_SCHEMA_VERSION,
         "name": module.name,
         "language": module.language,
         "imports": module.imports,
@@ -101,10 +133,11 @@ def _module_to_bytes(module: MibModule, source_fingerprint: str | None = None) -
         "warnings": module.warnings,
         "aliases": module.aliases,
         "macro_body_symbols": module.macro_body_symbols,
+        "referenced_symbols": module.referenced_symbols,
     }
     if source_fingerprint is not None:
         payload["source_fingerprint"] = source_fingerprint
-    return orjson.dumps(payload, option=orjson.OPT_INDENT_2)
+    return orjson.dumps(payload)
 
 
 def _module_from_dict(d: dict[str, Any]) -> MibModule:
@@ -138,6 +171,7 @@ def _module_from_dict(d: dict[str, Any]) -> MibModule:
             description=t.get("description"),
             display_hint=t.get("display_hint"),
             status=t.get("status"),
+            is_textual_convention=bool(t.get("is_textual_convention", False)),
         )
 
     return MibModule(
@@ -155,6 +189,7 @@ def _module_from_dict(d: dict[str, Any]) -> MibModule:
         warnings=d.get("warnings") or [],
         aliases=d.get("aliases") or {},
         macro_body_symbols=d.get("macro_body_symbols") or [],
+        referenced_symbols=d.get("referenced_symbols") or [],
     )
 
 
@@ -194,9 +229,16 @@ class MibCache:
             self._dir.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             raise MibCacheError(f"Cannot create cache directory {self._dir}: {exc}") from exc
+        self._resolved_dir = Path(os.path.realpath(self._dir))
 
     def _path(self, mib_name: str) -> Path:
-        return self._dir / f"{mib_name}.json"
+        validate_mib_name(mib_name)
+        candidate = Path(os.path.realpath(self._dir / f"{mib_name}.json"))
+        if not candidate.is_relative_to(self._resolved_dir):
+            raise ValueError(
+                f"Cache path for {mib_name!r} escapes cache directory {self._resolved_dir}"
+            )
+        return candidate
 
     def _is_stale(self, path: Path) -> bool:
         if self._ttl_seconds == 0:
@@ -219,23 +261,32 @@ class MibCache:
         if not path.is_file():
             return None
         if self._is_stale(path):
-            path.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):
+                path.unlink(missing_ok=True)
             return None
         try:
             data = orjson.loads(path.read_bytes())
+            if not isinstance(data, dict):
+                raise TypeError(f"Expected JSON object in cache, got {type(data).__name__}")
+            if data.get("cache_schema_version") != CACHE_SCHEMA_VERSION:
+                with contextlib.suppress(OSError):
+                    path.unlink(missing_ok=True)
+                return None
             module = _module_from_dict(data)
-        except (OSError, orjson.JSONDecodeError, KeyError):
+        except (OSError, orjson.JSONDecodeError, KeyError, TypeError, AttributeError, ValueError):
             # Unreadable or corrupted cache file — delete and signal miss.
             # OSError covers TOCTOU (the file vanished between is_file() and
             # read_bytes()) and permission errors: a cache is an optimization,
             # so one unreadable entry must never kill a compile.
-            path.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):
+                path.unlink(missing_ok=True)
             return None
         if fingerprint is not None and data.get("source_fingerprint") != fingerprint:
             # The raw source this entry was parsed from has changed since it
             # was cached — treat as miss (issue #12). Entries written before
             # fingerprinting (no recorded fingerprint) also miss.
-            path.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):
+                path.unlink(missing_ok=True)
             return None
         return module
 
@@ -262,7 +313,7 @@ class MibCache:
             with os.fdopen(fd, "wb") as fh:
                 fd = None  # fd is now owned by the buffered writer
                 fh.write(_module_to_bytes(module, source_fingerprint))
-            Path(tmp_name).replace(path)  # atomic on POSIX
+            _replace_with_retry(Path(tmp_name), path)  # atomic on POSIX; retry on Windows
         except OSError as exc:
             if fd is not None:
                 os.close(fd)

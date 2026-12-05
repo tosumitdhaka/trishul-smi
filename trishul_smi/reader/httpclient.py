@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import asyncio
+import ipaddress
+import logging
+import socket
 import warnings
 from typing import Any
+from urllib.parse import quote, urljoin, urlparse
 
 import httpx
 from tenacity import (
@@ -11,8 +16,11 @@ from tenacity import (
     wait_exponential,
 )
 
+from trishul_smi.config import validate_mib_name
 from trishul_smi.errors import MibNotFoundError, MibSizeLimitError, NetworkError
 from trishul_smi.reader.base import AbstractReader
+
+_logger = logging.getLogger("trishul_smi.reader")
 
 _PLACEHOLDER = "@mib@"
 
@@ -25,14 +33,62 @@ _UNSET: object = object()
 # source" (as opposed to a server-side failure). Every other non-2xx status
 # is treated as a transport/server failure and classified as NetworkError.
 _NOT_FOUND_STATUSES = frozenset({404, 410})
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+_ALLOWED_SCHEMES = frozenset({"http", "https"})
+_NAT64_WELL_KNOWN_PREFIX = ipaddress.IPv6Network("64:ff9b::/96")
+
+
+def _is_public_ipv4(ip: ipaddress.IPv4Address) -> bool:
+    """Return True only if *ip* is a globally routable unicast IPv4 address."""
+    return bool(ip.is_global and not ip.is_multicast)
+
+
+def _is_public_ip(ip_str: str) -> bool:
+    """Return True only if *ip_str* is a globally routable unicast IP.
+
+    Unwraps IPv4-mapped (::ffff:0:0/96), 6to4 (2002::/16), Teredo (2001:0::/32),
+    and RFC 6052 Well-Known NAT64 (64:ff9b::/96) addresses and rejects if any
+    embedded IPv4 address is non-public.
+    """
+    ip = ipaddress.ip_address(ip_str)
+    if isinstance(ip, ipaddress.IPv4Address):
+        return _is_public_ipv4(ip)
+    if ip.ipv4_mapped is not None:
+        return _is_public_ipv4(ip.ipv4_mapped)
+    if ip.sixtofour is not None and not _is_public_ipv4(ip.sixtofour):
+        return False
+    if ip.teredo is not None:
+        server, client = ip.teredo
+        if not (_is_public_ipv4(server) and _is_public_ipv4(client)):
+            return False
+    if ip in _NAT64_WELL_KNOWN_PREFIX:
+        embedded = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+        if not _is_public_ipv4(embedded):
+            return False
+    return bool(ip.is_global and not ip.is_multicast)
+
+
+def _is_real_network_transport(client: httpx.AsyncClient) -> bool:
+    """Return True when *client* uses an unpatched real httpx network transport."""
+    transport = client._transport
+    if not isinstance(transport, httpx.AsyncHTTPTransport):
+        return False
+    handler = getattr(type(transport), "handle_async_request", None)
+    return getattr(handler, "__module__", "") == httpx.AsyncHTTPTransport.__module__
 
 
 class HttpReader(AbstractReader):
     """Fetches MIBs from HTTP(S) sources.
 
     Features:
-    - httpx.AsyncClient with explicit timeout (from constructor)
-    - Exponential backoff: retry count from ``self._retries``, NOT hardcoded
+    - httpx.AsyncClient with explicit timeout (from constructor) and total
+      per-attempt request deadline
+    - SSRF & redirect protection: only ``http``/``https`` schemes are allowed,
+      ``https -> http`` downgrades are refused, redirects are capped at
+      ``max_redirects`` (default 5), and non-public IP addresses are blocked
+      unless ``allow_private_hosts=True``
+    - Exponential backoff: ``retries`` controls retry count (``retries=0``
+      means 1 attempt, ``retries=3`` means 1 initial + 3 retries)
     - Streaming GET: the body is consumed in chunks and the request is aborted
       as soon as the accumulated size exceeds ``max_size`` — no HEAD pre-check,
       no Content-Length parsing, so a lying or absent Content-Length cannot
@@ -46,6 +102,7 @@ class HttpReader(AbstractReader):
     not a per-source failure.
     RuntimeError (context-manager guard) propagates immediately — it is a
     programming error that must never be silently swallowed.
+    ValueError (invalid MIB name) propagates immediately.
 
     Error mapping (GET is authoritative)
     ------------------------------------
@@ -61,6 +118,9 @@ class HttpReader(AbstractReader):
         timeout: float = 30.0,
         retries: int = 3,
         max_size: int | None = 10 * 1024 * 1024,
+        allow_private_hosts: bool = False,
+        max_redirects: int = 5,
+        transport: httpx.AsyncBaseTransport | None = None,
         cache_ttl_days: object = _UNSET,
     ) -> None:
         self._templates = list(url_templates)
@@ -68,6 +128,9 @@ class HttpReader(AbstractReader):
         self._retries = retries
         # None means unlimited: streaming still applies, just without the byte cap.
         self._max_size = max_size
+        self._allow_private_hosts = allow_private_hosts
+        self._max_redirects = max_redirects
+        self._transport = transport
         if cache_ttl_days is not _UNSET:
             warnings.warn(
                 "HttpReader.cache_ttl_days is deprecated and unused: HttpReader no "
@@ -79,9 +142,16 @@ class HttpReader(AbstractReader):
         self._client: httpx.AsyncClient | None = None
 
     async def __aenter__(self) -> HttpReader:
-        # follow_redirects: a 301/302 to an existing MIB is transport plumbing,
-        # not a fetch failure — the GET response after redirects is authoritative.
-        self._client = httpx.AsyncClient(timeout=self._timeout, follow_redirects=True)
+        # Redirects are handled manually in _fetch_url_once so every redirect
+        # hop is validated for scheme downgrades, hop count, and SSRF targets
+        # before any connection is opened.
+        client_kwargs: dict[str, Any] = {
+            "timeout": self._timeout,
+            "follow_redirects": False,
+        }
+        if self._transport is not None:
+            client_kwargs["transport"] = self._transport
+        self._client = httpx.AsyncClient(**client_kwargs)
         return self
 
     async def __aexit__(self, *_: Any) -> None:
@@ -97,20 +167,72 @@ class HttpReader(AbstractReader):
             )
         return self._client
 
+    async def _check_host_dns(self, host: str, port: int) -> None:
+        """Resolve *host* and reject any non-public IP address."""
+        loop = asyncio.get_running_loop()
+        try:
+            infos = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except OSError as exc:
+            raise httpx.ConnectError(f"DNS resolution failed for {host!r}: {exc}") from exc
+        for info in infos:
+            addr = str(info[4][0])
+            if not _is_public_ip(addr):
+                raise NetworkError(
+                    f"Refusing to connect to {host!r}: resolved to non-public IP {addr}"
+                )
+
+    async def _validate_url(
+        self,
+        url: str,
+        *,
+        prev_scheme: str | None = None,
+        check_dns: bool = False,
+    ) -> None:
+        """Validate URL scheme, redirect downgrade, and SSRF host rules."""
+        parsed = urlparse(url)
+        if parsed.scheme not in _ALLOWED_SCHEMES:
+            raise NetworkError(f"Disallowed URL scheme {parsed.scheme!r} in {url}")
+        if prev_scheme == "https" and parsed.scheme == "http":
+            raise NetworkError(f"Refusing insecure redirect from https to http: {url}")
+        host = parsed.hostname
+        if not host:
+            raise NetworkError(f"URL missing host: {url}")
+        if self._allow_private_hosts:
+            return
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            is_ip_literal = False
+        else:
+            is_ip_literal = True
+        if is_ip_literal:
+            if not _is_public_ip(host):
+                raise NetworkError(f"Refusing to connect to non-public IP address: {host}")
+            return
+        host_norm = host.rstrip(".").lower()
+        if host_norm == "localhost" or host_norm.endswith(".localhost"):
+            raise NetworkError(f"Refusing to connect to local host: {host}")
+        if check_dns:
+            port = parsed.port or (443 if parsed.scheme == "https" else 80)
+            await self._check_host_dns(host, port)
+
     async def fetch(self, mib_name: str) -> str:
         """Try each URL template in order; return the first success.
 
         Exception policy:
+        - ``ValueError``: re-raise immediately (invalid MIB name).
         - ``RuntimeError``: re-raise immediately (programming error — no CM).
         - ``MibSizeLimitError``: re-raise immediately (config error).
         - ``MibNotFoundError``: continue to next template (per-source 404/410).
         - All other exceptions: continue to next template and classify as
           ``NetworkError`` if no source ultimately succeeds.
         """
+        validate_mib_name(mib_name)
+        encoded_name = quote(mib_name, safe="")
         last_not_found: MibNotFoundError = MibNotFoundError(mib_name)
         last_network: Exception | None = None
         for template in self._templates:
-            url = template.replace(_PLACEHOLDER, mib_name)
+            url = template.replace(_PLACEHOLDER, encoded_name)
             try:
                 return await self._fetch_url_with_retry(url)
             except (RuntimeError, MibSizeLimitError):
@@ -133,6 +255,9 @@ class HttpReader(AbstractReader):
     async def _fetch_url_with_retry(self, url: str) -> str:
         """Retry _fetch_url using self._retries (NOT a hardcoded constant).
 
+        ``self._retries`` is the number of retries after the initial attempt,
+        so ``retries=0`` makes 1 attempt and ``retries=3`` makes up to 4.
+
         The retryable call wraps the full consume-or-abort in ``_fetch_url``:
         a transport error raised mid-body exits the ``client.stream`` context
         manager (which closes the half-read stream), so a retried request
@@ -140,7 +265,7 @@ class HttpReader(AbstractReader):
         """
         async for attempt in AsyncRetrying(
             retry=retry_if_exception_type(httpx.TransportError),
-            stop=stop_after_attempt(self._retries),
+            stop=stop_after_attempt(self._retries + 1),
             wait=wait_exponential(multiplier=1, min=1, max=10),
             reraise=True,
         ):
@@ -149,18 +274,48 @@ class HttpReader(AbstractReader):
         raise MibNotFoundError(url)  # unreachable; satisfies type checker
 
     async def _fetch_url(self, url: str) -> str:
-        """Streaming GET: status-check, then consume-or-abort the body.
+        """Streaming GET with a total per-attempt request deadline."""
+        deadline = max(self._timeout * 2, 10.0)
+        try:
+            return await asyncio.wait_for(self._fetch_url_once(url), timeout=deadline)
+        except asyncio.TimeoutError as exc:
+            raise httpx.TimeoutException(
+                f"Request deadline ({deadline:.1f}s) exceeded for {url}"
+            ) from exc
+
+    async def _fetch_url_once(self, url: str) -> str:
+        """Streaming GET with validated manual redirect following.
 
         The whole exchange runs inside ``async with client.stream(...)``, so
         raising here (not-found, non-2xx, size-limit, or mid-body transport
         error) exits the context manager and closes the response stream.
         """
         client = self._client_or_raise()
-        async with client.stream("GET", url) as response:
-            if response.status_code in _NOT_FOUND_STATUSES:
-                raise MibNotFoundError(f"HTTP {response.status_code}: {url}")
-            response.raise_for_status()
-            return await self._consume_body(response, url)
+        check_dns = _is_real_network_transport(client)
+        current_url = url
+        prev_scheme: str | None = None
+
+        for redirect_count in range(self._max_redirects + 1):
+            await self._validate_url(current_url, prev_scheme=prev_scheme, check_dns=check_dns)
+            async with client.stream("GET", current_url) as response:
+                if response.status_code in _REDIRECT_STATUSES:
+                    location = response.headers.get("location")
+                    if not location:
+                        raise NetworkError(
+                            f"HTTP {response.status_code} redirect missing Location header: "
+                            f"{current_url}"
+                        )
+                    if redirect_count >= self._max_redirects:
+                        raise NetworkError(f"Too many redirects (>{self._max_redirects}) for {url}")
+                    prev_scheme = urlparse(current_url).scheme
+                    current_url = urljoin(current_url, location)
+                    continue
+                if response.status_code in _NOT_FOUND_STATUSES:
+                    raise MibNotFoundError(f"HTTP {response.status_code}: {current_url}")
+                response.raise_for_status()
+                return await self._consume_body(response, current_url)
+
+        raise NetworkError(f"Too many redirects (>{self._max_redirects}) for {url}")
 
     async def _consume_body(self, response: httpx.Response, url: str) -> str:
         """Read *response*'s body in chunks, aborting at the size cap.
@@ -180,5 +335,14 @@ class HttpReader(AbstractReader):
                 raise MibSizeLimitError(f"{url} response body exceeds limit {self._max_size} bytes")
             chunks.append(chunk)
             total += len(chunk)
-        text = b"".join(chunks).decode(response.encoding or "utf-8")
-        return text
+        raw = b"".join(chunks)
+        encoding = response.encoding or "utf-8"
+        try:
+            return raw.decode(encoding)
+        except (UnicodeDecodeError, LookupError):
+            _logger.warning(
+                "%s response body could not be decoded as %s; falling back to latin-1",
+                url,
+                encoding,
+            )
+            return raw.decode("latin-1")

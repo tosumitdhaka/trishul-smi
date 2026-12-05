@@ -21,6 +21,28 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
+_OFFLINE_SMOKE_MIB_NAME = "SMOKE-TEST-MIB"
+_OFFLINE_SMOKE_MIB = """\
+SMOKE-TEST-MIB DEFINITIONS ::= BEGIN
+IMPORTS
+    MODULE-IDENTITY, OBJECT-TYPE, Integer32 FROM SNMPv2-SMI ;
+
+smokeTestMIB MODULE-IDENTITY
+    LAST-UPDATED "202601010000Z"
+    ORGANIZATION "trishul-smi release gate"
+    CONTACT-INFO "release@example.com"
+    DESCRIPTION  "Self-contained offline smoke test MIB."
+    ::= { 1 3 6 1 4 1 99999 }
+
+smokeScalar OBJECT-TYPE
+    SYNTAX      Integer32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "A smoke test scalar object."
+    ::= { smokeTestMIB 1 }
+END
+"""
+
 
 class ReleaseGateError(RuntimeError):
     """Raised when a release-gate step fails."""
@@ -55,13 +77,14 @@ class Settings:
     wheel_test_venv: Path | None
     keep_wheel_test_venv: bool
     smoke_mibs: list[str]
+    offline: bool
     json_output: bool
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Run the local release gate: ruff, mypy, pytest, coverage, "
+            "Run the local release gate: ruff, mypy, pytest + coverage, "
             "wheel build, wheel duplicate check, and CLI smoke test."
         )
     )
@@ -95,9 +118,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--smoke-mibs",
         nargs="+",
-        default=["IF-MIB", "IP-MIB"],
+        default=None,
         metavar="MIB",
-        help="MIB names to compile in the online smoke test (default: IF-MIB IP-MIB)",
+        help="MIB names to compile in the smoke test (default: IF-MIB IP-MIB online, "
+        "or local fixture MIB with --offline)",
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Run the wheel smoke test offline using local fixture MIBs instead of --online",
     )
     parser.add_argument(
         "--json",
@@ -112,15 +141,22 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    smoke_mibs = (
+        args.smoke_mibs
+        if args.smoke_mibs is not None
+        else ([_OFFLINE_SMOKE_MIB_NAME] if args.offline else ["IF-MIB", "IP-MIB"])
+    )
+
     settings = Settings(
         tool_python=_resolve_tool_python(args.python),
-        project_version=_read_project_version(REPO_ROOT / "pyproject.toml"),
+        project_version=_read_project_version(REPO_ROOT),
         dist_dir=args.dist_dir.expanduser().resolve(),
         wheel_test_venv=None
         if args.wheel_test_venv is None
         else args.wheel_test_venv.expanduser().resolve(),
         keep_wheel_test_venv=args.keep_wheel_test_venv,
-        smoke_mibs=args.smoke_mibs,
+        smoke_mibs=smoke_mibs,
+        offline=args.offline,
         json_output=args.json_output,
     )
     report = _run_release_gate(settings)
@@ -167,12 +203,7 @@ def _run_release_gate(settings: Settings) -> ReleaseGateReport:
     )
     _record_step(
         report,
-        "pytest",
-        lambda: _run_checked([str(settings.tool_python), "-m", "pytest", "-q"]),
-    )
-    _record_step(
-        report,
-        "pytest coverage",
+        "pytest + coverage",
         lambda: _run_coverage_step(settings),
     )
     _record_step(
@@ -217,16 +248,26 @@ def _resolve_tool_python(requested: Path | None) -> Path:
     return _abspath_no_resolve(Path(sys.executable))
 
 
-def _read_project_version(pyproject_path: Path) -> str:
+def _read_project_version(repo_root: Path) -> str:
+    version_py = repo_root / "trishul_smi" / "version.py"
+    if version_py.is_file():
+        text = version_py.read_text(encoding="utf-8")
+        match = re.search(r'^VERSION\s*=\s*"([^"]+)"$', text, flags=re.MULTILINE)
+        if match is not None:
+            return match.group(1)
+    pyproject_path = repo_root / "pyproject.toml"
     text = pyproject_path.read_text(encoding="utf-8")
     match = re.search(r'^version = "([^"]+)"$', text, flags=re.MULTILINE)
     if match is None:
-        raise ReleaseGateError(f"Could not find version in {pyproject_path}")
+        raise ReleaseGateError(f"Could not find version in {version_py} or {pyproject_path}")
     return match.group(1)
 
 
 def _build_distributions(settings: Settings, report: ReleaseGateReport) -> str:
-    _run_checked([str(settings.tool_python), "-m", "build", "-q"])
+    settings.dist_dir.mkdir(parents=True, exist_ok=True)
+    _run_checked(
+        [str(settings.tool_python), "-m", "build", "-q", "--outdir", str(settings.dist_dir)]
+    )
     wheel_path = settings.dist_dir / f"trishul_smi-{settings.project_version}-py3-none-any.whl"
     if not wheel_path.exists():
         raise ReleaseGateError(f"Built wheel not found at {wheel_path}")
@@ -248,6 +289,8 @@ def _wheel_smoke_test(settings: Settings, report: ReleaseGateReport) -> str:
     wheel_test_venv, created_temp = _prepare_wheel_test_venv(settings.wheel_test_venv)
     wheel_python = wheel_test_venv / _bin_dir_name() / _python_name()
     wheel_tsmi = wheel_test_venv / _bin_dir_name() / _executable_name("trishul-smi")
+    smoke_workdir = Path(tempfile.mkdtemp(prefix="tsmi-release-smoke-"))
+    out_dir = smoke_workdir / "out"
 
     keep_venv = settings.keep_wheel_test_venv or not created_temp
     try:
@@ -270,7 +313,8 @@ def _wheel_smoke_test(settings: Settings, report: ReleaseGateReport) -> str:
                     "from trishul_smi import ("
                     "MibCompiler, CompilerConfig, CompileResult, "
                     "FileReader, HttpReader, ZipReader, "
-                    "TrishulError, MibNotFoundError"
+                    "TrishulError, MibNotFoundError, MibSizeLimitError, "
+                    "NetworkError, CodeGenError"
                     "); print('import ok')"
                 ),
             ]
@@ -279,35 +323,50 @@ def _wheel_smoke_test(settings: Settings, report: ReleaseGateReport) -> str:
         if import_output != "import ok":
             raise ReleaseGateError(f"Unexpected import output: {import_output!r}")
 
-        compile_result = _run_checked(
-            [
-                str(wheel_tsmi),
-                "compile",
-                *settings.smoke_mibs,
-                "-f",
-                "json",
-                "--online",
-                # Disable the compiled-module cache: the smoke must exercise
-                # the cold fetch → parse → emit path deterministically. With
-                # the default cache dir a warm machine would serve `cached`
-                # rows (v0.4.9 ♻ status), breaking the ✅ check below and
-                # making the gate depend on local state.
-                "--cache-dir",
-                "",
-                "--verbose",
-            ]
-        )
-        output = compile_result.stdout + compile_result.stderr
-        failed_mibs = [mib for mib in settings.smoke_mibs if f"✅           {mib}" not in output]
-        if failed_mibs:
-            raise ReleaseGateError(
-                f"Smoke compile did not show ✅ for: {failed_mibs}\nOutput:\n{output}"
+        compile_cmd = [
+            str(wheel_tsmi),
+            "compile",
+            *settings.smoke_mibs,
+            "-f",
+            "json",
+            "-o",
+            str(out_dir),
+            "--cache-dir",
+            "",
+            "--verbose",
+        ]
+        if settings.offline:
+            fixture_dir = smoke_workdir / "mibs"
+            fixture_dir.mkdir(parents=True, exist_ok=True)
+            (fixture_dir / f"{_OFFLINE_SMOKE_MIB_NAME}.mib").write_text(
+                _OFFLINE_SMOKE_MIB, encoding="utf-8"
             )
+            compile_cmd.extend(["-d", str(fixture_dir)])
+        else:
+            compile_cmd.append("--online")
+
+        compile_result = _run_checked(compile_cmd)
+        output = compile_result.stdout + compile_result.stderr
+        missing_artifacts = [
+            mib for mib in settings.smoke_mibs if not (out_dir / f"{mib}.json").exists()
+        ]
+        if missing_artifacts:
+            raise ReleaseGateError(
+                f"Smoke compile did not emit JSON artifacts for: {missing_artifacts}\n"
+                f"Output:\n{output}"
+            )
+        for mib in settings.smoke_mibs:
+            json.loads((out_dir / f"{mib}.json").read_text(encoding="utf-8"))
 
         report.wheel_test_venv = str(wheel_test_venv)
         smoke_list = ",".join(settings.smoke_mibs)
-        return f"trishul-smi version={installed_version}; {import_output}; smoke={smoke_list} ok"
+        mode = "offline" if settings.offline else "online"
+        return (
+            f"trishul-smi version={installed_version}; {import_output}; "
+            f"smoke({mode})={smoke_list} ok"
+        )
     finally:
+        shutil.rmtree(smoke_workdir, ignore_errors=True)
         if created_temp and not keep_venv:
             shutil.rmtree(wheel_test_venv, ignore_errors=True)
             report.wheel_test_venv = None

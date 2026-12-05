@@ -2,12 +2,14 @@
 
 from typing import TYPE_CHECKING, Any
 
-from trishul_smi.compiler import MibCompiler
 from trishul_smi.config import CompilerConfig
 from trishul_smi.errors import (
     CircularDependencyError,
+    CodeGenError,
     MibCacheError,
     MibNotFoundError,
+    MibSizeLimitError,
+    NetworkError,
     ParseError,
     TrishulError,
     WriterError,
@@ -18,6 +20,7 @@ from trishul_smi.reader.zipreader import ZipReader
 from trishul_smi.version import VERSION
 
 if TYPE_CHECKING:
+    from trishul_smi.compiler import MibCompiler
     from trishul_smi.reader.httpclient import HttpReader
 
 __version__ = VERSION
@@ -32,8 +35,11 @@ __all__ = [
     "ZipReader",
     "TrishulError",
     "MibNotFoundError",
+    "MibSizeLimitError",
     "ParseError",
     "CircularDependencyError",
+    "NetworkError",
+    "CodeGenError",
     "WriterError",
     "MibCacheError",
 ]
@@ -42,12 +48,24 @@ __all__ = [
 def __getattr__(name: str) -> Any:
     """PEP 562 lazy attribute access.
 
-    ``HttpReader`` lives behind an httpx import, so it is resolved lazily to
-    keep ``import trishul_smi`` free of heavy HTTP dependencies (issue #23).
-    Everything else in ``__all__`` is imported eagerly above.
+    ``HttpReader`` (pulls in httpx) and ``MibCompiler`` (pulls in Lark and the
+    formatter stack) are resolved lazily and cached in module globals so
+    ``import trishul_smi`` and lightweight CLI invocations (``--help``,
+    ``version``) stay fast and free of heavy dependencies (issue #23).
     """
     if name == "HttpReader":
         from trishul_smi.reader.httpclient import HttpReader
 
+        globals()["HttpReader"] = HttpReader
         return HttpReader
+    if name == "MibCompiler":
+        from trishul_smi.compiler import MibCompiler
+
+        globals()["MibCompiler"] = MibCompiler
+        return MibCompiler
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    """Expose full public surface (including lazy attributes) to dir()."""
+    return sorted(set(globals()) | set(__all__))

@@ -55,3 +55,14 @@ class AbstractReader(ABC):
         a name. FileReader overrides this with its real directory search.
         """
         return None
+
+    async def fetch_with_source(self, mib_name: str) -> tuple[str, Path | None]:
+        """Fetch raw ASN.1 text for *mib_name* along with its local source path.
+
+        Returns ``(text, path)`` where *path* is the local filesystem path that
+        actually supplied *text*, or ``None`` for non-local readers (HTTP/ZIP).
+        Subclasses backed by local files (e.g. ``FileReader``) override this to
+        return both atomically from a single lookup.
+        """
+        text = await self.fetch(mib_name)
+        return text, self.local_path(mib_name)

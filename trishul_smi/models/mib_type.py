@@ -14,3 +14,4 @@ class MibType:
     description: str | None = None
     display_hint: str | None = None
     status: str | None = None
+    is_textual_convention: bool = False

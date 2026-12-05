@@ -16,6 +16,10 @@ parents are looked up in the importing module's *namespace*, in this order:
 4. a unique provider already in the resolved closure (legal unimported
    references).
 
+When a symbol is explicitly imported from a non-base module whose resolved
+definitions do not contain that symbol, lookup returns None instead of falling
+through to an unrelated module in the closure.
+
 A symbol exported by several modules with no explicit import is ambiguous and
 is left unresolved.  Mutation is in-place so that formatters always receive
 fully-resolved modules without needing access to the full module set.
@@ -23,8 +27,11 @@ fully-resolved modules without needing access to the full module set.
 
 from __future__ import annotations
 
+from collections import deque
+
 from trishul_smi.models.mib_module import MibModule
 from trishul_smi.models.mib_object import MibObject
+from trishul_smi.parser._constants import BASE_MIBS
 
 # Well-known OID roots that are built into the SNMP tree.  Modules that
 # reference these names (e.g. { mib-2 2 }) never import them explicitly.
@@ -74,85 +81,103 @@ def resolve_oids(modules: list[MibModule]) -> None:
     # first). Well-known roots are consulted per-lookup rather than seeded so
     # a module-defined symbol can shadow them per the documented order.
     closure_paths: dict[str, dict[str, list[int]]] = {}
+    # Inverted index: symbol -> unique declaring module name, or None when
+    # multiple modules in the closure export the same symbol (ambiguous).
+    symbol_to_provider: dict[str, str | None] = {}
 
     for module in modules:
-        pending: list[MibObject] = [
+        import_map = module.import_reverse_map()
+        all_objs: list[MibObject] = [
             *module.objects.values(),
             *module.notifications.values(),
         ]
         module_paths: dict[str, list[int]] = {}
-        while pending:
-            progressed = False
-            next_pending: list[MibObject] = []
-            for obj in pending:
-                abs_path = _resolve_one(obj, module, closure_paths, module_paths, aliases)
-                if abs_path is not None:
-                    obj.oid_path = abs_path
-                    obj.oid = ".".join(str(n) for n in abs_path)
-                    obj.oid_parent = None  # mark resolved; makes re-runs idempotent
-                    module_paths[obj.name] = abs_path
-                    progressed = True
-                else:
-                    next_pending.append(obj)
+        local_names: set[str] = {obj.name for obj in all_objs}
+        children_by_parent: dict[str, list[MibObject]] = {}
+        queue: deque[str] = deque()
 
-            if not progressed:
-                break
-            pending = next_pending
+        for obj in all_objs:
+            if obj.oid_parent is None:
+                if obj.oid_path:
+                    obj.oid = ".".join(str(n) for n in obj.oid_path)
+                    module_paths[obj.name] = obj.oid_path
+                    queue.append(obj.name)
+            else:
+                children_by_parent.setdefault(obj.oid_parent, []).append(obj)
+
+        # Seed BFS from external parents (those not defined locally in this
+        # module). Local definitions take precedence per the documented lookup
+        # order, so parents in `local_names` wait for their own resolution.
+        for parent_name in list(children_by_parent):
+            if parent_name in module_paths or parent_name in local_names:
+                continue
+            parent_path = _lookup_external_parent(
+                parent_name,
+                import_map,
+                closure_paths,
+                symbol_to_provider,
+                aliases,
+            )
+            if parent_path is not None:
+                for child in children_by_parent.pop(parent_name):
+                    abs_path = parent_path + child.oid_path
+                    child.oid_path = abs_path
+                    child.oid = ".".join(str(n) for n in abs_path)
+                    child.oid_parent = None  # mark resolved; makes re-runs idempotent
+                    module_paths[child.name] = abs_path
+                    queue.append(child.name)
+
+        # Propagate resolved local parents to their children in O(N).
+        while queue:
+            resolved_name = queue.popleft()
+            parent_path = module_paths[resolved_name]
+            for child in children_by_parent.pop(resolved_name, ()):
+                abs_path = parent_path + child.oid_path
+                child.oid_path = abs_path
+                child.oid = ".".join(str(n) for n in abs_path)
+                child.oid_parent = None
+                module_paths[child.name] = abs_path
+                queue.append(child.name)
 
         # Register only resolved symbols; unresolved local arcs are not safe
         # for dependents to consume as absolute paths.
         closure_paths[module.name] = module_paths
+        for sym in module_paths:
+            if sym not in symbol_to_provider:
+                symbol_to_provider[sym] = module.name
+            elif symbol_to_provider[sym] != module.name:
+                symbol_to_provider[sym] = None
 
 
-def _resolve_one(
-    obj: MibObject,
-    module: MibModule,
-    closure_paths: dict[str, dict[str, list[int]]],
-    module_paths: dict[str, list[int]],
-    aliases: dict[str, str],
-) -> list[int] | None:
-    """Return absolute int path for *obj*, or None if it cannot be resolved."""
-    if obj.oid_parent is None:
-        # All arcs are already numeric (e.g. { 1 3 6 1 2 1 2 }).
-        return obj.oid_path if obj.oid_path else None
-
-    parent_path = _lookup_parent(obj.oid_parent, module, closure_paths, module_paths, aliases)
-    if parent_path is None:
-        return None  # parent not yet known — leave for caller to handle
-
-    return parent_path + obj.oid_path
-
-
-def _lookup_parent(
+def _lookup_external_parent(
     name: str,
-    module: MibModule,
+    import_map: dict[str, str],
     closure_paths: dict[str, dict[str, list[int]]],
-    module_paths: dict[str, list[int]],
+    symbol_to_provider: dict[str, str | None],
     aliases: dict[str, str],
 ) -> list[int] | None:
-    """Resolve a symbolic OID parent within *module*'s namespace.
+    """Resolve an external symbolic OID parent within a module's namespace.
 
-    Lookup order (issue #39): own module definitions → the explicitly
-    imported provider for the symbol (through the alias map) → well-known
-    roots → a unique provider in the resolved closure. Returns None when the
-    symbol is ambiguous (several providers, none imported) or unknown.
+    Lookup order (issue #39): the explicitly imported provider for the symbol
+    (through the alias map) → well-known roots → a unique provider in the
+    resolved closure. When *name* is explicitly imported from a non-base
+    module that does not define *name*, returns None rather than leaking a
+    symbol from an unrelated module.
     """
-    own = module_paths.get(name)
-    if own is not None:
-        return own
-
-    provider = module.import_reverse_map().get(name)
+    provider = import_map.get(name)
     if provider is not None:
         provider = aliases.get(provider, provider)
         provider_paths = closure_paths.get(provider)
         if provider_paths is not None and name in provider_paths:
             return provider_paths[name]
+        if provider not in BASE_MIBS:
+            return None
 
     well_known = WELL_KNOWN_OIDS.get(name)
     if well_known is not None:
         return well_known
 
-    candidates: list[list[int]] = [paths[name] for paths in closure_paths.values() if name in paths]
-    if len(candidates) == 1:
-        return candidates[0]
+    unique_provider = symbol_to_provider.get(name)
+    if unique_provider is not None:
+        return closure_paths[unique_provider][name]
     return None

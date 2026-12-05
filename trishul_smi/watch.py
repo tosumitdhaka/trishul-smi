@@ -61,6 +61,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from trishul_smi.config import validate_mib_name
 from trishul_smi.models import CompileResult
 
 # Mirror of FileReader's extension search order (reader/localfile.py). Keep in
@@ -225,6 +226,7 @@ def _notice_new_files(
     watched_names: set[str],
     noticed: set[str],
     on_new_files: NewFilesHandler | None,
+    dir_mtimes: dict[Path, int] | None = None,
 ) -> list[str]:
     """Detect MIB-looking files that appeared in --mib-dir mid-watch.
 
@@ -238,19 +240,47 @@ def _notice_new_files(
     path for a previously-missing dependency. The caller adopts the returned
     stems into the watch set; adoption compiles them through the normal cycle
     path.
+
+    When *dir_mtimes* is provided, directories whose ``st_mtime_ns`` has not
+    changed since the last scan are skipped without calling ``iterdir()``,
+    reducing idle polling overhead.
     """
     new: list[str] = []
     for directory in mib_dirs:
+        cur_mtime: int | None = None
+        if dir_mtimes is not None:
+            try:
+                cur_mtime = directory.stat().st_mtime_ns
+            except OSError:
+                dir_mtimes.pop(directory, None)
+                continue
+            if dir_mtimes.get(directory) == cur_mtime:
+                continue
         try:
             entries = list(directory.iterdir())
         except OSError:
+            if dir_mtimes is not None:
+                dir_mtimes.pop(directory, None)
             continue
+        if dir_mtimes is not None and cur_mtime is not None:
+            # Only cache mtime once safely outside the 2s racy-mtime window so
+            # files created within the same filesystem tick are never missed.
+            if time.time_ns() - cur_mtime >= 2_000_000_000:
+                dir_mtimes[directory] = cur_mtime
+            else:
+                dir_mtimes.pop(directory, None)
         for f in entries:
+            if f.name.startswith("."):
+                continue
             if not f.is_file():
                 continue
             if f.suffix.lower() not in {"", ".mib", ".txt", ".my"}:
                 continue
             stem = f.stem
+            try:
+                validate_mib_name(stem)
+            except ValueError:
+                continue
             if stem not in watched_names and stem not in noticed:
                 noticed.add(stem)
                 new.append(stem)
@@ -330,6 +360,11 @@ async def run_watch(
     failed_deps: dict[str, set[str]] = {}
     # Failed modules scheduled for a recompile because a dependency appeared.
     pending_retry: set[str] = set()
+    # Paths modified while compile_cycle was running; merged into changed_paths
+    # when the re-armed debounce fires so mid-compile edits are never dropped.
+    pending_changed: set[Path] = set()
+    # Directory mtime_ns cache for _notice_new_files idle-CPU optimization.
+    dir_mtimes: dict[Path, int] = {}
     # Latest result status per watched module: "compiled"/"cached"/"failed"/
     # "missing"/"stale". Drives the exit contract (WatchSummary.failed).
     latest: dict[str, str] = {}
@@ -456,7 +491,7 @@ async def run_watch(
         discovery: the first directory that provides a source file for the
         stem wins (the compile pipeline's reader chain applies the same order).
         """
-        new_stems = _notice_new_files(mib_dirs, set(watched), noticed, on_new_files)
+        new_stems = _notice_new_files(mib_dirs, set(watched), noticed, on_new_files, dir_mtimes)
         if new_stems:
             known_names.update(new_stems)
             pending_adopt.extend(new_stems)
@@ -503,7 +538,10 @@ async def run_watch(
 
         # Stable for the debounce window — recompile the invalidation set.
         last_change = None
-        changed_paths = [path for path in baseline if snap[path] != baseline[path]]
+        changed_paths = {path for path in baseline if snap[path] != baseline[path]}
+        if pending_changed:
+            changed_paths |= pending_changed
+            pending_changed.clear()
         deleted_paths = {
             path for path in baseline if snap[path] is None and baseline[path] is not None
         }
@@ -558,9 +596,14 @@ async def run_watch(
         if retry:
             pending_retry.update(retry)
             last_change = time.monotonic()
-        if any(path in snap and snap[path] != baseline[path] for path in baseline):
-            # The source kept changing while we were compiling — re-arm the
-            # debounce so the newest state still gets compiled.
+        mid_compile_changed = {
+            path for path in baseline if path in snap and snap[path] != baseline[path]
+        }
+        if mid_compile_changed:
+            # The source kept changing while we were compiling — remember which
+            # paths changed (since baseline now reflects the post-compile state)
+            # and re-arm the debounce so the newest state still gets compiled.
+            pending_changed.update(mid_compile_changed)
             last_change = time.monotonic()
 
     return _current_summary()
