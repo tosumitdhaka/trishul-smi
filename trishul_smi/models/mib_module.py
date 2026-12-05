@@ -41,6 +41,13 @@ class MibModule:
     # Harvested from quote/comment-masked body spans, so string/comment
     # content can never leak in. Never emitted to JSON (schema_version 1.1).
     macro_body_symbols: list[str] = field(default_factory=list)
+    # Symbol references captured from clauses that are not modelled as
+    # first-class object/type fields: SEQUENCE/CHOICE field types,
+    # MODULE-COMPLIANCE OBJECT/SYNTAX/WRITE-SYNTAX, AGENT-CAPABILITIES
+    # SUPPORTS/INCLUDES/VARIATION/CREATION-REQUIRES, and symbolic DEFVALs.
+    # Consumed by the lint engine so `unused-import` / `lint --fix` never
+    # deletes imports referenced only in these positions.
+    referenced_symbols: list[str] = field(default_factory=list)
 
     def all_imports(self) -> list[str]:
         """Return flat list of all imported MIB module names."""
