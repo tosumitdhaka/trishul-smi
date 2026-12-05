@@ -11,10 +11,10 @@ The resolver performs a BFS over the MIB import graph:
        fetched text — a hit skips parsing. The source is always fetched so an
        updated file can never serve a stale entry; the cache saves parsing
        only (issue #12).
-    4. Parse all cache-missing texts in the wave *concurrently* off the
-       event-loop thread via a persistent module-level ThreadPoolExecutor
-       (``_PARSE_EXECUTOR``), so per-thread compiled Lark parsers survive
-       across ``asyncio.run()`` calls.
+    4. Parse all cache-missing texts in the wave as a single batched
+       off-loop worker call via the persistent module-level ThreadPoolExecutor
+       (``_PARSE_EXECUTOR``), avoiding Python GIL contention and collapsing
+       N asyncio wakeups into 1 while keeping the event loop responsive.
     5. Collect imports from every module resolved in the current wave
        (cache hits and newly fetched modules); add unseen names to the next
        wave.
@@ -80,6 +80,26 @@ def source_fingerprint(text: str) -> str:
 
 # Backwards-compatible alias for callers that imported the pre-v0.5.5 private name.
 _source_fingerprint = source_fingerprint
+
+
+def _parse_wave_batch(
+    parser: SmiParser,
+    items: list[tuple[str, str]],
+) -> dict[str, MibModule | Exception]:
+    """Parse a wave's cache-missing MIBs sequentially on one worker thread.
+
+    Lark parsing is 100% CPU-bound Python, so dispatching N separate worker
+    tasks per wave causes GIL thrashing across threads plus N event-loop
+    wakeups. Batching the wave into one off-loop executor call eliminates both
+    while keeping embedded async servers completely responsive.
+    """
+    results: dict[str, MibModule | Exception] = {}
+    for name, text in items:
+        try:
+            results[name] = parser.parse(text)
+        except Exception as exc:  # noqa: BLE001
+            results[name] = exc
+    return results
 
 
 @dataclass
@@ -292,7 +312,7 @@ class MibResolver:
                 )
 
                 # Pre-check fingerprints and cache hits, then parse all
-                # cache-missing fetched texts concurrently on _PARSE_EXECUTOR.
+                # cache-missing fetched texts in one batched off-loop worker call.
                 fingerprints: dict[str, str] = {}
                 cache_hits: dict[str, MibModule] = {}
                 to_parse: list[tuple[str, str]] = []
@@ -308,17 +328,11 @@ class MibResolver:
                                 continue
                         to_parse.append((name, text))
 
-                parsed_results: dict[str, MibModule | BaseException] = {}
+                parsed_results: dict[str, MibModule | Exception] = {}
                 if to_parse:
-                    raw_parsed = await asyncio.gather(
-                        *[
-                            loop.run_in_executor(_PARSE_EXECUTOR, self._parser.parse, text)
-                            for _, text in to_parse
-                        ],
-                        return_exceptions=True,
+                    parsed_results = await loop.run_in_executor(
+                        _PARSE_EXECUTOR, _parse_wave_batch, self._parser, to_parse
                     )
-                    for (name, _), parsed in zip(to_parse, raw_parsed, strict=True):
-                        parsed_results[name] = parsed
 
                 # Process results deterministically in sorted wave order.
                 for name, result in zip(names_ordered, fetch_results, strict=True):
@@ -347,8 +361,6 @@ class MibResolver:
                                         if warning not in kept.warnings:
                                             kept.warnings.append(warning)
                                         continue
-                                    if isinstance(parsed, BaseException):
-                                        raise parsed
                                     fresh_module = parsed
                                 fingerprint = fingerprints[name]
                                 if self._cache is not None and name not in cache_hits:
@@ -433,8 +445,6 @@ class MibResolver:
                             if local_path is not None:
                                 source_paths[name] = local_path
                             continue
-                        if isinstance(parsed, BaseException):
-                            raise parsed
 
                         module = parsed
                         # Persist the pristine parsed module BEFORE mutating
