@@ -139,6 +139,11 @@ class _UnitsInfo:
     value: str
 
 
+@dataclass
+class _ComplianceGroupInfo:
+    name: str
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -147,36 +152,51 @@ class _UnitsInfo:
 def _unquote(token: Token | str) -> str:
     s = str(token)
     if s.startswith('"') and s.endswith('"'):
-        return s[1:-1].replace('\\"', '"')
+        return s[1:-1].replace('""', '"').replace('\\"', '"')
     return s
 
 
-def _resolve_oid(components: list[Any]) -> tuple[str, list[int], str | None]:
+def _resolve_oid(
+    components: list[Any], warnings: list[str] | None = None
+) -> tuple[str, list[int], str | None]:
     """Convert oid_component list → (dotted_string, local_int_arcs, parent_name).
 
-    parent_name is the first name_arc (e.g. 'mib-2' in { mib-2 1 }) — used by
-    oid_resolver.py to look up the absolute prefix from already-resolved modules.
-    named_arc (e.g. iso(1)) is self-contained and has no separate parent.
+    Only a ``name_arc`` at index 0 (e.g. ``mib-2`` in ``{ mib-2 1 }``) sets
+    ``parent_name`` — used by ``oid_resolver.py`` to look up the absolute prefix
+    from already-resolved modules. A ``named_arc`` (e.g. ``iso(1)``) is
+    self-contained and has no separate parent. A symbolic ``name_arc`` appearing
+    after index 0 cannot be resolved safely; it emits a warning and clears
+    ``parts_int`` so numeric arcs are never misaligned.
     """
     parts_str: list[str] = []
     parts_int: list[int] = []
     parent_name: str | None = None
+    has_mid_path_symbol = False
+    arc_idx = 0
     for comp in components:
         if not isinstance(comp, Tree):
             continue
         if comp.data == "named_arc":
             num = int(str(comp.children[1]))
             parts_str.append(str(num))
-            parts_int.append(num)
+            if not has_mid_path_symbol:
+                parts_int.append(num)
         elif comp.data == "name_arc":
             name = str(comp.children[0])
             parts_str.append(name)
-            if parent_name is None:
-                parent_name = name  # capture only the first name arc
+            if arc_idx == 0:
+                parent_name = name
+            else:
+                has_mid_path_symbol = True
+                parts_int = []
+                if warnings is not None:
+                    warnings.append(f"unresolvable mid-path symbolic OID arc {name!r}")
         elif comp.data == "number_arc":
             num = int(str(comp.children[0]))
             parts_str.append(str(num))
-            parts_int.append(num)
+            if not has_mid_path_symbol:
+                parts_int.append(num)
+        arc_idx += 1
     return ".".join(parts_str), parts_int, parent_name
 
 
@@ -204,6 +224,24 @@ class MibTransformer(Transformer[Token, MibModule]):
         # vendor syntax accepted leniently). Attached to the MibModule at the
         # end of module_definition (which runs last, bottom-up).
         self.warnings: list[str] = []
+        self._referenced_symbols: list[str] = []
+        self._referenced_symbols_seen: set[str] = set()
+
+    def _record_ref(self, symbol: str) -> None:
+        if symbol and symbol not in self._referenced_symbols_seen:
+            self._referenced_symbols_seen.add(symbol)
+            self._referenced_symbols.append(symbol)
+
+    def _record_syntax_ref(self, info: _SyntaxInfo | None) -> None:
+        if info is None or not info.value:
+            return
+        val = info.value.strip()
+        if val.startswith("SEQUENCE OF "):
+            member = val[len("SEQUENCE OF ") :].strip()
+            if member:
+                self._record_ref(member)
+        else:
+            self._record_ref(val)
 
     def start(self, children: list[Any]) -> MibModule:
         return cast(MibModule, children[0])
@@ -230,13 +268,21 @@ class MibTransformer(Transformer[Token, MibModule]):
             elif isinstance(child, dict) and "__imports__" in child:
                 imports = child["__imports__"]
             elif isinstance(child, MibObject):
+                if child.name in objects or child.name in notifications:
+                    self.warnings.append(
+                        f"duplicate definition of {child.name!r} in module {module_name!r}"
+                    )
                 if child.object_type == "NOTIFICATION-TYPE":
                     notifications[child.name] = child
                 else:
                     objects[child.name] = child
-                if child.object_type == "MODULE-IDENTITY" and child.description:
+                if child.object_type == "MODULE-IDENTITY" and child.description is not None:
                     description = child.description
             elif isinstance(child, MibType):
+                if child.name in types:
+                    self.warnings.append(
+                        f"duplicate type definition of {child.name!r} in module {module_name!r}"
+                    )
                 types[child.name] = child
             elif isinstance(child, _OrganizationInfo):
                 organization = child.value
@@ -269,6 +315,7 @@ class MibTransformer(Transformer[Token, MibModule]):
             revisions=revisions,
             description=description,
             warnings=list(self.warnings),
+            referenced_symbols=list(self._referenced_symbols),
         )
 
     def module_name(self, children: list[Any]) -> str:
@@ -340,7 +387,7 @@ class MibTransformer(Transformer[Token, MibModule]):
 
     def module_identity_assignment(self, children: list[Any]) -> list[Any]:
         name = str(children[0])
-        oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children))
+        oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children), self.warnings)
         # QUOTED_STRING positional order: LAST-UPDATED[0], ORGANIZATION[1],
         # CONTACT-INFO[2], DESCRIPTION[3]
         quoted = [c for c in children if isinstance(c, Token) and c.type == "QUOTED_STRING"]
@@ -369,7 +416,7 @@ class MibTransformer(Transformer[Token, MibModule]):
 
     def object_identity_assignment(self, children: list[Any]) -> MibObject:
         name = str(children[0])
-        oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children))
+        oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children), self.warnings)
         return MibObject(
             name=name,
             oid=oid_str,
@@ -386,7 +433,7 @@ class MibTransformer(Transformer[Token, MibModule]):
 
     def object_type_assignment(self, children: list[Any]) -> MibObject:
         name = str(children[0])
-        oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children))
+        oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children), self.warnings)
         index_info = next((c for c in children if isinstance(c, _IndexInfo)), None)
         augments_info = next((c for c in children if isinstance(c, _AugmentsInfo)), None)
         syntax_info = next((c for c in children if isinstance(c, _SyntaxInfo)), None)
@@ -414,7 +461,7 @@ class MibTransformer(Transformer[Token, MibModule]):
 
     def notification_type_assignment(self, children: list[Any]) -> MibObject:
         name = str(children[0])
-        oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children))
+        oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children), self.warnings)
         return MibObject(
             name=name,
             oid=oid_str,
@@ -449,6 +496,7 @@ class MibTransformer(Transformer[Token, MibModule]):
             display_hint=display_hint,
             status=self._status(children),
             constraints=constraint.to_dict() if constraint else None,
+            is_textual_convention=True,
         )
 
     # ------------------------------------------------------------------
@@ -470,7 +518,7 @@ class MibTransformer(Transformer[Token, MibModule]):
         name = str(children[0])
         oid_list = self._oid(children)
         if oid_list:
-            oid_str, oid_path, oid_parent = _resolve_oid(oid_list)
+            oid_str, oid_path, oid_parent = _resolve_oid(oid_list, self.warnings)
             return MibObject(
                 name=name,
                 oid=oid_str,
@@ -511,9 +559,9 @@ class MibTransformer(Transformer[Token, MibModule]):
                     if name not in seen:
                         seen.add(name)
                         groups.append(name)
-            elif isinstance(c, str) and c not in seen:
-                seen.add(c)
-                groups.append(c)
+            elif isinstance(c, _ComplianceGroupInfo) and c.name not in seen:
+                seen.add(c.name)
+                groups.append(c.name)
         obj.members = groups or None
         return obj
 
@@ -536,14 +584,24 @@ class MibTransformer(Transformer[Token, MibModule]):
             None,
         )
         number = str(number_token) if number_token is not None else "0"
+        trap_num = int(number)
         enterprise = str(enterprise_token) if enterprise_token is not None else None
+        # RFC 2576 §3.1 / RFC 3584 §3.1: enterprise-specific SMIv1 traps map
+        # to <enterprise>.0.<trap_number>; standard traps under snmpTraps do
+        # not insert the 0 sub-identifier.
+        if enterprise == "snmpTraps":
+            oid_str = number
+            oid_path = [trap_num]
+        else:
+            oid_str = f"0.{number}"
+            oid_path = [0, trap_num]
         return MibObject(
             name=name,
-            oid=number,
-            oid_path=[int(number)],
+            oid=oid_str,
+            oid_path=oid_path,
             object_type="TRAP-TYPE",
             enterprise=enterprise,
-            trap_number=int(number),
+            trap_number=trap_num,
             oid_parent=enterprise,
             description=self._description(children),
             members=self._members(children),
@@ -574,7 +632,8 @@ class MibTransformer(Transformer[Token, MibModule]):
         return _IndexInfo([c for c in children if isinstance(c, str)])
 
     def index_item(self, children: list[Any]) -> str:
-        return str(children[-1])
+        last = children[-1]
+        return last.value if isinstance(last, _SyntaxInfo) else str(last)
 
     def augments_part(self, children: list[Any]) -> _AugmentsInfo:
         return _AugmentsInfo(str(children[0]))
@@ -586,8 +645,12 @@ class MibTransformer(Transformer[Token, MibModule]):
         return _RevisionInfo(date=date, description=desc)
 
     def compliance_module(self, children: list[Any]) -> list[Any]:
-        # Pass through _MembersInfo (from mandatory_groups) and str (from compliance_group).
-        return [c for c in children if isinstance(c, (_MembersInfo, str))]
+        for c in children:
+            if isinstance(c, Token) and c.type == "LOWER_ID":
+                self._record_ref(str(c))
+        # Pass through _MembersInfo (from mandatory_groups) and _ComplianceGroupInfo
+        # (from compliance_group) — never raw str (which includes module_ref).
+        return [c for c in children if isinstance(c, (_MembersInfo, _ComplianceGroupInfo))]
 
     def mandatory_groups(self, children: list[Any]) -> _MembersInfo:
         names = next((c for c in children if isinstance(c, list)), [])
@@ -596,16 +659,35 @@ class MibTransformer(Transformer[Token, MibModule]):
     def compliance_item(self, children: list[Any]) -> Any:
         return children[0] if children else None
 
-    def compliance_group(self, children: list[Any]) -> str:
-        return str(children[0])
+    def compliance_group(self, children: list[Any]) -> _ComplianceGroupInfo:
+        return _ComplianceGroupInfo(str(children[0]))
 
-    def compliance_object(self, _: list[Any]) -> None:
+    def compliance_object(self, children: list[Any]) -> None:
+        if children:
+            self._record_ref(str(children[0]))
+        for c in children[1:]:
+            if isinstance(c, _SyntaxInfo):
+                self._record_syntax_ref(c)
         return None
 
-    def capabilities_module(self, _: list[Any]) -> None:
+    def capabilities_module(self, children: list[Any]) -> None:
+        for c in children:
+            if isinstance(c, str):
+                self._record_ref(c)
+            elif isinstance(c, Token) and c.type == "LOWER_ID":
+                self._record_ref(str(c))
+            elif isinstance(c, list):
+                for name in c:
+                    if isinstance(name, str):
+                        self._record_ref(name)
         return None
 
-    def variation(self, _: list[Any]) -> None:
+    def variation(self, children: list[Any]) -> None:
+        if children:
+            self._record_ref(str(children[0]))
+        for c in children[1:]:
+            if isinstance(c, _SyntaxInfo):
+                self._record_syntax_ref(c)
         return None
 
     def trap_variables_clause(self, children: list[Any]) -> _MembersInfo:
@@ -623,14 +705,24 @@ class MibTransformer(Transformer[Token, MibModule]):
     def defval_clause(self, _: list[Any]) -> None:
         return None
 
+    def defval_value(self, children: list[Any]) -> None:
+        if len(children) == 1 and isinstance(children[0], Token) and children[0].type == "LOWER_ID":
+            self._record_ref(str(children[0]))
+        return None
+
+    def bits_value(self, children: list[Any]) -> None:
+        if children:
+            self._record_ref(str(children[0]))
+        return None
+
     def objects_clause(self, children: list[Any]) -> _MembersInfo:
         return _MembersInfo(children[0] if children else [])
 
     def scalar_value(self, _: list[Any]) -> None:
         return None
 
-    def write_syntax_clause(self, _: list[Any]) -> None:
-        return None
+    def write_syntax_clause(self, children: list[Any]) -> _SyntaxInfo | None:
+        return next((c for c in children if isinstance(c, _SyntaxInfo)), None)
 
     def min_access_clause(self, _: list[Any]) -> None:
         return None
@@ -638,7 +730,12 @@ class MibTransformer(Transformer[Token, MibModule]):
     def access_clause(self, _: list[Any]) -> None:
         return None
 
-    def creation_requires_clause(self, _: list[Any]) -> None:
+    def creation_requires_clause(self, children: list[Any]) -> None:
+        for c in children:
+            if isinstance(c, list):
+                for name in c:
+                    if isinstance(name, str):
+                        self._record_ref(name)
         return None
 
     def object_list(self, children: list[Any]) -> list[str]:
@@ -734,11 +831,13 @@ class MibTransformer(Transformer[Token, MibModule]):
     def network_address_type(self, _: list[Any]) -> _SyntaxInfo:
         return _SyntaxInfo("NetworkAddress")
 
-    def counter_type(self, _: list[Any]) -> _SyntaxInfo:
-        return _SyntaxInfo("Counter")
+    def counter_type(self, children: list[Any]) -> _SyntaxInfo:
+        c = next((x for x in children if isinstance(x, _ConstraintInfo)), None)
+        return _SyntaxInfo("Counter", constraint=c)
 
-    def gauge_type(self, _: list[Any]) -> _SyntaxInfo:
-        return _SyntaxInfo("Gauge")
+    def gauge_type(self, children: list[Any]) -> _SyntaxInfo:
+        c = next((x for x in children if isinstance(x, _ConstraintInfo)), None)
+        return _SyntaxInfo("Gauge", constraint=c)
 
     def bits_type(self, children: list[Any]) -> _SyntaxInfo:
         c = next((x for x in children if isinstance(x, _ConstraintInfo)), None)
@@ -759,8 +858,27 @@ class MibTransformer(Transformer[Token, MibModule]):
     def sequence_type(self, _: list[Any]) -> _SyntaxInfo:
         return _SyntaxInfo("SEQUENCE")
 
+    def sequence_field(self, children: list[Any]) -> None:
+        info = next((c for c in children if isinstance(c, _SyntaxInfo)), None)
+        self._record_syntax_ref(info)
+        return None
+
+    def sequence_field_bits(self, _: list[Any]) -> None:
+        self._record_ref("BITS")
+        return None
+
+    def anonymous_sequence_field(self, children: list[Any]) -> None:
+        info = next((c for c in children if isinstance(c, _SyntaxInfo)), None)
+        self._record_syntax_ref(info)
+        return None
+
     def choice_type(self, _: list[Any]) -> _SyntaxInfo:
         return _SyntaxInfo("CHOICE")
+
+    def choice_field(self, children: list[Any]) -> None:
+        info = next((c for c in children if isinstance(c, _SyntaxInfo)), None)
+        self._record_syntax_ref(info)
+        return None
 
     def named_type(self, children: list[Any]) -> _SyntaxInfo:
         c = next((x for x in children if isinstance(x, _ConstraintInfo)), None)
@@ -842,12 +960,19 @@ class MibTransformer(Transformer[Token, MibModule]):
         # single range_bound → [val, val]
         return [children[0], children[0]]
 
+    def signed_number(self, children: list[Any]) -> str:
+        return str(children[0])
+
     def range_bound(self, children: list[Any]) -> int | str:
         val = str(children[0])
         if val in ("MIN", "MAX"):
             return val
         if val.startswith("'") and val[-1:].upper() == "H":
-            return int(val[1:-2], 16)
+            hex_digits = val[1:-2]
+            if not hex_digits:
+                self.warnings.append("empty hex literal ''H in range bound")
+                return val
+            return int(hex_digits, 16)
         try:
             return int(val)
         except ValueError:
@@ -912,7 +1037,7 @@ class MibTransformer(Transformer[Token, MibModule]):
 
     def _simple_oid_object(self, children: list[Any], object_type: str) -> MibObject:
         name = str(children[0])
-        oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children))
+        oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children), self.warnings)
         return MibObject(
             name=name,
             oid=oid_str,

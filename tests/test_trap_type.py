@@ -121,11 +121,11 @@ class TestSymbolicEnterprise:
         }
 
     def test_resolved_full_oid(self):
-        """Full OID = enterprise chain + trap number: 1.3.6.1.4.1.9999.3."""
+        """RFC 2576 §3.1 / RFC 3584 §3.1: enterprise-specific trap OID = <enterprise>.0.<n>."""
         data = _compile_json(TRAP_V1_MODULE)
         trap = data["objects"]["sampleTrap"]
-        assert trap["oid"] == "1.3.6.1.4.1.9999.3"
-        assert trap["oid_path"] == [1, 3, 6, 1, 4, 1, 9999, 3]
+        assert trap["oid"] == "1.3.6.1.4.1.9999.0.3"
+        assert trap["oid_path"] == [1, 3, 6, 1, 4, 1, 9999, 0, 3]
         assert trap["trap_number"] == 3
 
     def test_description_recorded(self):
@@ -222,7 +222,7 @@ class TestCacheRoundTrip:
 
         # oid / oid_path / oid_parent / description / members are serialised,
         # so the cache-hit output preserves the resolved OID and texts.
-        assert cached["oid"] == fresh["oid"] == "1.3.6.1.4.1.9999.3"
+        assert cached["oid"] == fresh["oid"] == "1.3.6.1.4.1.9999.0.3"
         assert cached["description"] == fresh["description"] == "A sample trap."
         assert (
             cached["members"]
