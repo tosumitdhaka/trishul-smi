@@ -503,6 +503,8 @@ class SmiParser:
         try:
             return self._try_parse(text)
         except UnexpectedInput as first_exc:
+            from trishul_smi.parser.diagnostics import build_parse_error
+
             normalized = _normalize_wrapped_comments(text)
             if normalized != text:
                 try:
@@ -512,17 +514,7 @@ class SmiParser:
                     d: Literal["smiv2", "smiv1"] = (
                         _detect_dialect(stripped_norm) if self._dialect == "auto" else self._dialect
                     )
-                    context = getattr(exc, "get_context", lambda t: "")(stripped_norm)
-                    raise ParseError(
-                        f"Failed to parse MIB ({d}). "
-                        f"Line {getattr(exc, 'line', '?')}, "
-                        f"col {getattr(exc, 'column', '?')}.\n{context}"
-                    ) from exc
+                    raise build_parse_error(exc, stripped_norm, d) from exc
             stripped, _ = _strip_macro_bodies(text)
             d = _detect_dialect(stripped) if self._dialect == "auto" else self._dialect
-            context = getattr(first_exc, "get_context", lambda t: "")(stripped)
-            raise ParseError(
-                f"Failed to parse MIB ({d}). "
-                f"Line {getattr(first_exc, 'line', '?')}, "
-                f"col {getattr(first_exc, 'column', '?')}.\n{context}"
-            ) from first_exc
+            raise build_parse_error(first_exc, stripped, d) from first_exc
