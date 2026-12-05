@@ -354,7 +354,10 @@ class MibResolver:
                                 )
                                 self._reconcile_name(aliases, name, fresh_module)
                                 fallback_served.discard(name)
-                                cached.discard(name)
+                                if name in cache_hits:
+                                    cached.add(fresh_module.name)
+                                else:
+                                    cached.discard(name)
                                 source_fps[fresh_module.name] = fingerprint
                                 if fresh_path is not None:
                                     source_paths[fresh_module.name] = fresh_path

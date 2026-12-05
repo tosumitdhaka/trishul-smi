@@ -16,7 +16,7 @@ import pytest
 from tests.helpers import MockReader
 from trishul_smi.compiler import MibCompiler, _atomic_write
 from trishul_smi.config import CompilerConfig
-from trishul_smi.errors import MibNotFoundError
+from trishul_smi.errors import MibNotFoundError, MibSizeLimitError
 from trishul_smi.models import CompileResult
 from trishul_smi.models.mib_module import MibModule
 from trishul_smi.models.mib_object import MibObject
@@ -301,6 +301,18 @@ class TestReaderChainAttributionAndZipCache:
             with pytest.raises(MibNotFoundError):
                 await reader.fetch("NO-SUCH-MIB")
 
+    @pytest.mark.asyncio
+    async def test_oversized_zip_raises_without_polluting_index_cache(self, tmp_path: Path):
+        zip_path = tmp_path / "too_many.zip"
+        with zipfile.ZipFile(zip_path, "w") as zf:
+            for i in range(5):
+                zf.writestr(f"M{i}-MIB.mib", MINIMAL_A)
+
+        reader = ZipReader(zip_path, max_entries=3)
+        with pytest.raises(MibSizeLimitError, match="exceeding limit of 3"):
+            await reader.fetch("M0-MIB")
+        assert zip_path not in reader._index_cache
+
 
 class TestJsonHotspots:
     def test_compact_int_arrays_handles_negative_integers(self):
@@ -378,14 +390,49 @@ class TestWatchFixes:
         (mib_dir / "bad name.mib").write_text("x", encoding="utf-8")
         (mib_dir / "GOOD-MIB.mib").write_text("x", encoding="utf-8")
 
+        # Age directory mtime beyond the 2-second racy-mtime window.
+        old_ns = time.time_ns() - 5_000_000_000
+        os.utime(mib_dir, ns=(old_ns, old_ns))
+
         noticed: set[str] = set()
         dir_mtimes: dict[Path, int] = {}
         found = _notice_new_files([mib_dir], set(), noticed, None, dir_mtimes)
         assert found == ["GOOD-MIB"]
 
-        # Second scan with unchanged directory mtime skips iterdir().
+        # Second scan with unchanged aged directory mtime skips iterdir().
         with patch.object(Path, "iterdir", side_effect=AssertionError("should skip iterdir")):
             assert _notice_new_files([mib_dir], set(), noticed, None, dir_mtimes) == []
+
+    def test_notice_new_files_does_not_skip_racy_mtime_or_after_transient_oserror(
+        self, tmp_path: Path
+    ):
+        mib_dir = tmp_path / "mibs"
+        mib_dir.mkdir()
+        (mib_dir / "A-MIB.mib").write_text("x", encoding="utf-8")
+
+        # 1. Fresh directory (within 2s racy window) must NOT be cached in dir_mtimes.
+        noticed: set[str] = set()
+        dir_mtimes: dict[Path, int] = {}
+        assert _notice_new_files([mib_dir], set(), noticed, None, dir_mtimes) == ["A-MIB"]
+        assert mib_dir not in dir_mtimes
+
+        # A second file created in the same tick is still discovered.
+        (mib_dir / "B-MIB.mib").write_text("x", encoding="utf-8")
+        assert _notice_new_files([mib_dir], set(), noticed, None, dir_mtimes) == ["B-MIB"]
+
+        # 2. Transient OSError on iterdir() must NOT cache dir_mtimes, so the next scan retries.
+        old_ns = time.time_ns() - 5_000_000_000
+        os.utime(mib_dir, ns=(old_ns, old_ns))
+        (mib_dir / "C-MIB.mib").write_text("x", encoding="utf-8")
+        os.utime(mib_dir, ns=(old_ns, old_ns))
+
+        with patch.object(Path, "iterdir", side_effect=OSError("transient")):
+            assert _notice_new_files([mib_dir], set(), noticed, None, dir_mtimes) == []
+        assert mib_dir not in dir_mtimes
+
+        # Retry succeeds and discovers C-MIB, then caches the aged mtime.
+        assert _notice_new_files([mib_dir], set(), noticed, None, dir_mtimes) == ["C-MIB"]
+        assert mib_dir in dir_mtimes
 
     @pytest.mark.asyncio
     async def test_mid_compile_edit_is_not_dropped(self, tmp_path: Path):

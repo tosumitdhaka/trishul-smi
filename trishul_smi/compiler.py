@@ -82,7 +82,7 @@ def _atomic_write(path: Path, content: bytes | str) -> None:
             fd = None  # fd is now owned by the buffered writer
             fh.write(data)
         os.replace(tmp_name, path)
-    except OSError:
+    except BaseException:
         if fd is not None:
             os.close(fd)
         if tmp_name is not None:

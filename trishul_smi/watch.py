@@ -247,6 +247,7 @@ def _notice_new_files(
     """
     new: list[str] = []
     for directory in mib_dirs:
+        cur_mtime: int | None = None
         if dir_mtimes is not None:
             try:
                 cur_mtime = directory.stat().st_mtime_ns
@@ -255,11 +256,19 @@ def _notice_new_files(
                 continue
             if dir_mtimes.get(directory) == cur_mtime:
                 continue
-            dir_mtimes[directory] = cur_mtime
         try:
             entries = list(directory.iterdir())
         except OSError:
+            if dir_mtimes is not None:
+                dir_mtimes.pop(directory, None)
             continue
+        if dir_mtimes is not None and cur_mtime is not None:
+            # Only cache mtime once safely outside the 2s racy-mtime window so
+            # files created within the same filesystem tick are never missed.
+            if time.time_ns() - cur_mtime >= 2_000_000_000:
+                dir_mtimes[directory] = cur_mtime
+            else:
+                dir_mtimes.pop(directory, None)
         for f in entries:
             if f.name.startswith("."):
                 continue

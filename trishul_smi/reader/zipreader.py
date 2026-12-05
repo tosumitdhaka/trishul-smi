@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import threading
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -128,6 +129,7 @@ class ZipReader(AbstractReader):
         self._max_nested_archives = max_nested_archives
         # Top-level central directory cache: zip_path -> ((mtime_ns, size), _ZipIndex)
         self._index_cache: dict[Path, tuple[tuple[int, int], _ZipIndex]] = {}
+        self._index_lock = threading.Lock()
 
     async def fetch(self, mib_name: str) -> str:
         budget = _NestedScanBudget(self._max_size, self._max_nested_archives)
@@ -150,8 +152,12 @@ class ZipReader(AbstractReader):
             + ", ".join(str(p) for p in self._zip_paths)
         )
 
-    def _build_index(self, zf: zipfile.ZipFile) -> _ZipIndex:
+    def _build_index(self, zf: zipfile.ZipFile, source_label: str) -> _ZipIndex:
         infos = zf.infolist()
+        if len(infos) > self._max_entries:
+            raise MibSizeLimitError(
+                f"{source_label} has {len(infos)} entries, exceeding limit of {self._max_entries}"
+            )
         mib_entries: dict[str, str] = {}
         nested_zips: list[str] = []
         for info in infos:
@@ -250,40 +256,24 @@ class ZipReader(AbstractReader):
             return None
 
         sig = (st.st_mtime_ns, st.st_size)
-        cached = self._index_cache.get(zip_path)
         source_label = str(zip_path)
 
         try:
-            if cached is not None and cached[0] == sig:
-                index = cached[1]
-                if index.entry_count > self._max_entries:
-                    raise MibSizeLimitError(
-                        f"{source_label} has {index.entry_count} entries, "
-                        f"exceeding limit of {self._max_entries}"
-                    )
-                entry = index.mib_entries.get(mib_name)
-                if entry is None and not index.nested_zips:
-                    return None
-                with zipfile.ZipFile(zip_path) as zf:
-                    if entry is not None:
-                        return self._read_mib_entry(zf, entry, source_label)
-                    return self._search_nested_entries(
-                        zf, index.nested_zips, source_label, mib_name, budget, _depth
-                    )
+            with self._index_lock:
+                cached = self._index_cache.get(zip_path)
+                if cached is not None and cached[0] == sig:
+                    index = cached[1]
+                else:
+                    with zipfile.ZipFile(zip_path) as zf:
+                        index = self._build_index(zf, source_label)
+                    self._index_cache[zip_path] = (sig, index)
 
+            entry = index.mib_entries.get(mib_name)
+            if entry is None and not index.nested_zips:
+                return None
             with zipfile.ZipFile(zip_path) as zf:
-                index = self._build_index(zf)
-                self._index_cache[zip_path] = (sig, index)
-                if index.entry_count > self._max_entries:
-                    raise MibSizeLimitError(
-                        f"{source_label} has {index.entry_count} entries, "
-                        f"exceeding limit of {self._max_entries}"
-                    )
-                entry = index.mib_entries.get(mib_name)
                 if entry is not None:
                     return self._read_mib_entry(zf, entry, source_label)
-                if not index.nested_zips:
-                    return None
                 return self._search_nested_entries(
                     zf, index.nested_zips, source_label, mib_name, budget, _depth
                 )
@@ -298,12 +288,7 @@ class ZipReader(AbstractReader):
         budget: _NestedScanBudget,
         _depth: int,
     ) -> str | None:
-        index = self._build_index(zf)
-        if index.entry_count > self._max_entries:
-            raise MibSizeLimitError(
-                f"{source_label} has {index.entry_count} entries, "
-                f"exceeding limit of {self._max_entries}"
-            )
+        index = self._build_index(zf, source_label)
 
         entry = index.mib_entries.get(mib_name)
         if entry is not None:
