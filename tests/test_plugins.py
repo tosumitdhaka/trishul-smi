@@ -64,10 +64,16 @@ def mock_entry_points(
     def _set(entry_points: list[EntryPoint]) -> None:
         import importlib.metadata
 
+        def _fake_entry_points(group=None, name=None):
+            eps = tuple(entry_points)
+            if name is not None:
+                return tuple(ep for ep in eps if ep.name == name)
+            return eps
+
         monkeypatch.setattr(
             importlib.metadata,
             "entry_points",
-            lambda group=None: tuple(entry_points),
+            _fake_entry_points,
         )
 
     return _set
@@ -86,15 +92,20 @@ class TestRegistry:
         assert available_formats() == ["json", "marker"]
 
     def test_broken_plugin_warns_and_is_skipped(self, mock_entry_points, caplog):
-        """A plugin that fails to import must not crash resolution."""
+        """A plugin that fails to import must not crash discovery or resolution."""
         mock_entry_points(
             [
                 _entry_point("broken", "tests.no_such_module:Whatever"),
                 _entry_point("marker", "tests.test_plugins:MarkerFormatter"),
             ]
         )
+        # Lazy resolution: resolving 'marker' must NOT import unrelated 'broken'.
         with caplog.at_level(logging.WARNING, logger="trishul_smi.output.registry"):
             assert resolve_formatter("marker") is MarkerFormatter
+        assert not caplog.records
+        # Enumerating all formats skips 'broken' with a warning.
+        with caplog.at_level(logging.WARNING, logger="trishul_smi.output.registry"):
+            assert available_formats() == ["json", "marker"]
         assert any("broken" in r.getMessage() for r in caplog.records)
 
     def test_non_formatter_object_warns_and_is_skipped(self, mock_entry_points, caplog):
