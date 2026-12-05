@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlparse
 
 # Built-in output format names. Plugin formats registered under the
 # ``trishul_smi.formatters`` entry-point group are discovered dynamically by
@@ -11,32 +12,51 @@ from pathlib import Path
 # unknown names. This set documents the built-ins only.
 VALID_FORMATS: frozenset[str] = frozenset({"json"})
 
-# Allowlist for MIB names accepted from the CLI (issue #22). Names flow into
-# filesystem paths (FileReader: directory / f"{name}{ext}") and HTTP URL
-# templates (HttpReader: template.replace("@mib@", name)), so anything that
-# could escape a directory or steer a URL is rejected up front. Discovered
+# Allowlist for MIB names accepted from the CLI and library APIs (issue #22).
+# Names flow into filesystem paths (FileReader: directory / f"{name}{ext}"),
+# cache paths (MibCache: {cache_dir}/compiled/{name}.json), and HTTP URL
+# templates (HttpReader: template.replace("@mib@", quote(name))), so anything
+# that could escape a directory or steer a URL is rejected up front. Discovered
 # --mib-dir stems must pass too (e.g. "mib-802.1ap"), hence dots, underscores,
 # and hyphens are allowed; a leading dot is not (it permits hidden / relative
 # names like ".."). No leading dot, no path separators, no URL-special chars.
 MIB_NAME_PATTERN: str = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
+MAX_MIB_NAME_LENGTH: int = 250
 _MIB_NAME_RE: re.Pattern[str] = re.compile(MIB_NAME_PATTERN)
+_ALLOWED_SOURCE_SCHEMES: frozenset[str] = frozenset({"http", "https"})
 
 
 def validate_mib_name(name: str) -> None:
-    """Validate a MIB name against the allowlist.
+    """Validate a MIB name against the allowlist and length cap.
 
     Raises
     ------
     ValueError
-        If *name* starts with a non-alphanumeric character or contains
-        anything outside ``[A-Za-z0-9._-]`` (e.g. path separators or
-        URL-special characters).
+        If *name* exceeds ``MAX_MIB_NAME_LENGTH`` (250) characters, starts with
+        a non-alphanumeric character, or contains anything outside
+        ``[A-Za-z0-9._-]`` (e.g. path separators or URL-special characters).
     """
+    if len(name) > MAX_MIB_NAME_LENGTH:
+        raise ValueError(
+            f"Invalid MIB name {name!r}: length {len(name)} exceeds maximum "
+            f"of {MAX_MIB_NAME_LENGTH} characters."
+        )
     if not _MIB_NAME_RE.fullmatch(name):
         raise ValueError(
             f"Invalid MIB name {name!r}: must match {MIB_NAME_PATTERN} "
             "(start with a letter or digit; then only letters, digits, '.', '_', '-')."
         )
+
+
+def _validate_source_url(url: str) -> None:
+    """Validate an HTTP(S) MIB source URL template."""
+    parsed = urlparse(url)
+    if parsed.scheme not in _ALLOWED_SOURCE_SCHEMES or not parsed.hostname:
+        raise ValueError(
+            f"Invalid source URL {url!r}: must use http:// or https:// scheme with a host"
+        )
+    if "@mib@" not in url:
+        raise ValueError(f"Invalid source URL {url!r}: must contain '@mib@' placeholder")
 
 
 @dataclass
@@ -96,6 +116,8 @@ class CompilerConfig:
             )
         if not self.sources:
             raise ValueError("sources must not be empty")
+        for url in self.sources:
+            _validate_source_url(url)
         if not self.formats:
             raise ValueError("formats must not be empty")
         if self.emit_manifest and "json" not in self.formats:
