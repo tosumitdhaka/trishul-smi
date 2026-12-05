@@ -152,7 +152,6 @@ from typing import Any
 
 from trishul_smi.config import CompilerConfig
 from trishul_smi.models.mib_module import MibModule
-from trishul_smi.models.mib_type import MibType
 from trishul_smi.parser._constants import BASE_MIBS
 from trishul_smi.parser.smi_parser import SmiParser
 from trishul_smi.reader.base import FetchProtocol
@@ -332,6 +331,7 @@ _ROLE_LABELS: dict[str, str] = {
     "enterprise": "in an ENTERPRISE clause",
     "macro": "as an assignment macro",
     "macro-body": "inside a MACRO definition body",
+    "reference": "in a type or clause reference",
 }
 
 # Roles that are OID references, not symbol imports: referencing a symbol in
@@ -411,6 +411,9 @@ def _iter_references(module: MibModule) -> Iterator[tuple[str, str]]:
     for symbol in module.macro_body_symbols:
         if symbol in imported_symbols:
             yield symbol, "macro-body"
+    for symbol in module.referenced_symbols:
+        if symbol in imported_symbols:
+            yield symbol, "reference"
     for obj in (*module.objects.values(), *module.notifications.values()):
         for symbol in _syntax_symbols(obj.syntax):
             yield symbol, "type"
@@ -451,27 +454,34 @@ def _check_missing_imports(module: MibModule, findings: list[LintFinding]) -> No
     OID references, legal in SMI without an import.
     """
     imported = set(module.import_reverse_map())
-    reported: set[str] = set()
+    missing_roles: dict[str, list[str]] = {}
     for symbol, role in _iter_references(module):
-        if role == "macro":
-            continue  # grammar-validated keyword; not reported (see module docstring)
-        if symbol in reported:
-            continue
+        if role in ("macro", "macro-body", "reference"):
+            continue  # grammar-validated keyword or already-imported reference
         if _defined_in_module(symbol, module) or symbol in imported:
             continue
         if symbol in _BASE_TYPES or symbol in _WELL_KNOWN_NAMES:
             continue
         if _NUMERIC_PARENT_RE.fullmatch(symbol):
             continue  # absolute numeric value, not a name
-        reported.add(symbol)
+        roles = missing_roles.setdefault(symbol, [])
+        if role not in roles:
+            roles.append(role)
+
+    for symbol, roles in missing_roles.items():
+        error_roles = [r for r in roles if r not in _MEMBER_OID_ROLES]
+        primary_role = (
+            "type" if "type" in error_roles else (error_roles[0] if error_roles else roles[0])
+        )
+        severity = Severity.ERROR if error_roles else Severity.WARNING
         findings.append(
             LintFinding(
                 check=CheckId.MISSING_IMPORT,
-                severity=(Severity.WARNING if role in _MEMBER_OID_ROLES else Severity.ERROR),
+                severity=severity,
                 module=module.name,
                 symbol=symbol,
                 message=(
-                    f"{symbol!r} is referenced {_ROLE_LABELS[role]} but is neither "
+                    f"{symbol!r} is referenced {_ROLE_LABELS[primary_role]} but is neither "
                     f"imported nor defined in module {module.name!r}"
                 ),
             )
@@ -482,7 +492,8 @@ def _resolve_base_type(
     symbol: str,
     ctx: MibModule,
     modules_by_name: dict[str, MibModule],
-    visited: set[str],
+    visited: set[tuple[str, str]],
+    aliases: dict[str, str] | None = None,
 ) -> bool:
     """True if *symbol* (referenced from module *ctx*) bottoms out in a base type.
 
@@ -494,15 +505,18 @@ def _resolve_base_type(
     """
     if symbol in _BASE_TYPES or symbol in _WELL_KNOWN_NAMES:
         return True
-    if symbol in visited:
+    key = (ctx.name, symbol)
+    if key in visited:
         return False  # circular chain — no base type anywhere
-    visited.add(symbol)
+    next_visited = visited | {key}
 
     defining = ctx.types.get(symbol)
     if defining is None:
         provider = ctx.import_reverse_map().get(symbol)
         if provider is None:
             return False  # neither imported nor defined — missing-import owns this
+        if aliases:
+            provider = aliases.get(provider, provider)
         if provider in BASE_MIBS:
             return True  # trusted infrastructure module
         source = modules_by_name.get(provider)
@@ -516,7 +530,9 @@ def _resolve_base_type(
     base_symbols = _syntax_symbols(defining.base_type)
     if not base_symbols:
         return False  # empty base_type — no base at all
-    return all(_resolve_base_type(b, ctx, modules_by_name, visited) for b in base_symbols)
+    return all(
+        _resolve_base_type(b, ctx, modules_by_name, next_visited, aliases) for b in base_symbols
+    )
 
 
 def _check_undefined_type_ref(
@@ -526,6 +542,7 @@ def _check_undefined_type_ref(
     symbol: str,
     modules_by_name: dict[str, MibModule],
     findings: list[LintFinding],
+    aliases: dict[str, str] | None = None,
 ) -> None:
     """Report one SYNTAX/base-type reference if its closure walk dead-ends."""
     if symbol in _BASE_TYPES or symbol in _WELL_KNOWN_NAMES:
@@ -534,7 +551,7 @@ def _check_undefined_type_ref(
     # reported by missing-import, not here (see module docstring).
     if not (_defined_in_module(symbol, module) or symbol in module.import_reverse_map()):
         return
-    if _resolve_base_type(symbol, module, modules_by_name, set()):
+    if _resolve_base_type(symbol, module, modules_by_name, set(), aliases):
         return
     findings.append(
         LintFinding(
@@ -554,8 +571,14 @@ def _check_undefined_types(
     modules: list[MibModule],
     modules_by_name: dict[str, MibModule],
     findings: list[LintFinding],
+    aliases: dict[str, str] | None = None,
 ) -> None:
     """Check (b): a SYNTAX/import reference with no TC or base type in the closure."""
+    effective_aliases: dict[str, str] = {}
+    for mod in modules:
+        effective_aliases.update(mod.aliases)
+    if aliases:
+        effective_aliases.update(aliases)
     for module in modules:
         reported: set[str] = set()
         for obj in (*module.objects.values(), *module.notifications.values()):
@@ -563,14 +586,26 @@ def _check_undefined_types(
                 if symbol not in reported:
                     reported.add(symbol)
                     _check_undefined_type_ref(
-                        module, "object", obj.name, symbol, modules_by_name, findings
+                        module,
+                        "object",
+                        obj.name,
+                        symbol,
+                        modules_by_name,
+                        findings,
+                        effective_aliases,
                     )
         for typ in module.types.values():
             for symbol in _syntax_symbols(typ.base_type):
                 if symbol not in reported:
                     reported.add(symbol)
                     _check_undefined_type_ref(
-                        module, "type", typ.name, symbol, modules_by_name, findings
+                        module,
+                        "type",
+                        typ.name,
+                        symbol,
+                        modules_by_name,
+                        findings,
+                        effective_aliases,
                     )
 
 
@@ -610,7 +645,7 @@ def _check_unused_imports(module: MibModule, findings: list[LintFinding]) -> Non
       ``macro-body`` role).
     """
     used: set[str] = {symbol for symbol, _ in _iter_references(module)}
-    if any(_is_tc_shaped(typ) for typ in module.types.values()):
+    if any(typ.is_textual_convention for typ in module.types.values()):
         used.add("TEXTUAL-CONVENTION")
     for source_module, symbols in module.imports.items():
         for symbol in symbols:
@@ -628,18 +663,6 @@ def _check_unused_imports(module: MibModule, findings: list[LintFinding]) -> Non
                     ),
                 )
             )
-
-
-def _is_tc_shaped(typ: MibType) -> bool:
-    """True if *typ* carries a marker only a TEXTUAL-CONVENTION can have.
-
-    The model does not distinguish a TEXTUAL-CONVENTION from a plain type
-    assignment (``Foo ::= OCTET STRING``). A plain type assignment never has
-    a DISPLAY-HINT or a DESCRIPTION, so either marker identifies a TC; a
-    definition with neither is treated as a legal type assignment and is
-    exempt from the STATUS/DESCRIPTION clause checks (see module docstring).
-    """
-    return typ.description is not None or typ.display_hint is not None
 
 
 def _check_missing_status(module: MibModule, findings: list[LintFinding]) -> None:
@@ -662,7 +685,7 @@ def _check_missing_status(module: MibModule, findings: list[LintFinding]) -> Non
             )
         )
     for typ in module.types.values():
-        if typ.status is not None or not _is_tc_shaped(typ):
+        if typ.status is not None or not typ.is_textual_convention:
             continue
         findings.append(
             LintFinding(
@@ -695,7 +718,7 @@ def _check_missing_description(module: MibModule, findings: list[LintFinding]) -
             )
         )
     for typ in module.types.values():
-        if typ.description is not None or not _is_tc_shaped(typ):
+        if typ.description is not None or not typ.is_textual_convention:
             continue
         findings.append(
             LintFinding(
@@ -770,7 +793,9 @@ def _check_duplicate_oid_arcs(modules: list[MibModule], findings: list[LintFindi
 
 
 def _run_reference_checks(
-    modules: list[MibModule], modules_by_name: dict[str, MibModule]
+    modules: list[MibModule],
+    modules_by_name: dict[str, MibModule],
+    aliases: dict[str, str] | None = None,
 ) -> list[LintFinding]:
     """Run the reference-based checks (a), (b), (d) over the closure.
 
@@ -783,7 +808,7 @@ def _run_reference_checks(
     for module in modules:
         _check_missing_imports(module, findings)
         _check_unused_imports(module, findings)
-    _check_undefined_types(modules, modules_by_name, findings)
+    _check_undefined_types(modules, modules_by_name, findings, aliases)
     return findings
 
 
@@ -844,7 +869,7 @@ def _order_findings(findings: list[LintFinding]) -> list[LintFinding]:
 # Token regex for locating and parsing the IMPORTS clause. Comments (``--``
 # ...) and quoted strings are consumed as single tokens so the words
 # BEGIN/IMPORTS and ``;``/``,`` inside them can never be misread as syntax.
-_FIX_TOKEN_RE = re.compile(r'--[^\n]*|"(?:[^"\\]|\\[\s\S])*"|[A-Za-z][A-Za-z0-9\-]*|[,;]')
+_FIX_TOKEN_RE = re.compile(r'--[^\n]*|"(?:[^"]|"")*"|[A-Za-z](?:[A-Za-z0-9]|-(?!-))*|[,;]')
 
 
 def _tokenize(text: str) -> list[tuple[str, int, int]]:
@@ -978,14 +1003,25 @@ def _clause_is_sole_on_line(text: str, block: _ImportsBlock, clause: _ImportClau
 
 
 def _block_span(text: str, block: _ImportsBlock) -> tuple[int, int]:
-    """Character span of the whole IMPORTS clause (keyword line through ``;``)."""
-    start = text.rfind("\n", 0, block.keyword_start) + 1
+    """Character span of the whole IMPORTS clause (keyword line through ``;``).
+
+    Clamps to ``block.keyword_start`` when code (e.g. ``BEGIN``) precedes
+    ``IMPORTS`` on the same line, and clamps to just past ``;`` (or
+    ``block.end``) when a subsequent assignment or ``END`` shares the
+    terminating line.
+    """
+    line_start = text.rfind("\n", 0, block.keyword_start) + 1
+    start = block.keyword_start if text[line_start : block.keyword_start].strip() else line_start
+
     marker = block.semicolon if block.semicolon is not None else block.end
-    end = text.find("\n", marker)
-    if end == -1:
-        end = len(text)
+    after_marker = marker + 1 if block.semicolon is not None else marker
+    nl = text.find("\n", after_marker)
+    line_end_no_nl = len(text) if nl == -1 else nl
+    trailing = text[after_marker:line_end_no_nl].strip()
+    if trailing and not trailing.startswith("--"):
+        end = after_marker
     else:
-        end += 1
+        end = len(text) if nl == -1 else nl + 1
     return start, end
 
 
@@ -1143,10 +1179,101 @@ def _clause_trailing_comment(text: str, block: _ImportsBlock, clause: _ImportCla
     return _block_indent(text, block) + comment + _block_line_ending(text, block)
 
 
+def _find_comma_between(text: str, start: int, end: int) -> int:
+    """Return offset of the first ``,`` between *start* and *end* outside ``--`` comments."""
+    pos = start
+    while pos < end:
+        ch = text[pos]
+        if ch == "-" and pos + 1 < end and text[pos + 1] == "-":
+            nl = text.find("\n", pos, end)
+            pos = end if nl == -1 else nl + 1
+            continue
+        if ch == ",":
+            return pos
+        pos += 1
+    return -1
+
+
+def _clause_symbol_edits(
+    text: str,
+    clause: _ImportClause,
+    to_remove: set[str],
+    to_add: Sequence[str],
+) -> list[tuple[int, int, str]]:
+    """Build non-overlapping per-symbol span edits for a surviving clause.
+
+    Editing individual symbol spans instead of replacing
+    ``(symbols[0][1], symbols[-1][2])`` preserves inline ``--`` comments
+    between symbols in multi-line IMPORTS clauses.
+    """
+    symbols = clause.symbols
+    n = len(symbols)
+    kept_indices = [i for i, (name, _, _) in enumerate(symbols) if name not in to_remove]
+    kept_names = {symbols[i][0] for i in kept_indices}
+    new_adds = [name for name in to_add if name not in kept_names]
+
+    if not kept_indices:
+        return [(symbols[0][1], symbols[-1][2], ", ".join(new_adds))]
+
+    edits: list[tuple[int, int, str]] = []
+    last_kept = kept_indices[-1]
+    kept_set = set(kept_indices)
+
+    for i in range(n):
+        if i in kept_set:
+            continue
+        _, sym_s, sym_e = symbols[i]
+        if i < n - 1:
+            comma_pos = _find_comma_between(text, sym_e, symbols[i + 1][1])
+            del_end = comma_pos + 1 if comma_pos != -1 else sym_e
+        else:
+            del_end = sym_e
+
+        line_start = text.rfind("\n", 0, sym_s) + 1
+        line_end_nl = text.find("\n", del_end)
+        line_end = len(text) if line_end_nl == -1 else line_end_nl + 1
+        before = text[line_start:sym_s]
+        after = text[del_end : (len(text) if line_end_nl == -1 else line_end_nl)]
+
+        if not before.strip() and not after.strip():
+            edits.append((line_start, line_end, ""))
+        elif not before.strip() and after.lstrip().startswith("--"):
+            after_ws = len(after) - len(after.lstrip(" \t"))
+            edits.append((sym_s, del_end + after_ws, ""))
+        elif i < last_kept:
+            ws_end = del_end
+            while ws_end < len(text) and text[ws_end] in " \t":
+                ws_end += 1
+            edits.append((sym_s, ws_end, ""))
+        else:
+            ws_start = sym_s
+            while ws_start > line_start and text[ws_start - 1] in " \t":
+                ws_start -= 1
+            edits.append((ws_start, del_end, ""))
+
+    _, _, last_e = symbols[last_kept]
+    if last_kept < n - 1:
+        trailing_comma = _find_comma_between(text, last_e, symbols[last_kept + 1][1])
+        if new_adds:
+            addition = ", " + ", ".join(new_adds)
+            if trailing_comma == last_e:
+                edits.append((last_e, trailing_comma + 1, addition))
+            else:
+                edits.append((last_e, last_e, addition))
+                if trailing_comma != -1:
+                    edits.append((trailing_comma, trailing_comma + 1, ""))
+        elif trailing_comma != -1:
+            edits.append((trailing_comma, trailing_comma + 1, ""))
+    elif new_adds:
+        edits.append((last_e, last_e, ", " + ", ".join(new_adds)))
+
+    return edits
+
+
 def _edit_imports_block(text: str, block: _ImportsBlock, plan: _FixPlan) -> str:
     """Edit the IMPORTS block for removed/added symbols.
 
-    Only the affected clauses are rewritten (symbol-list span edits) or
+    Only the affected clauses are rewritten (per-symbol span edits) or
     removed (whole-line removal); every other line of the block — and the
     entire rest of the file — keeps its exact bytes.
     """
@@ -1155,9 +1282,10 @@ def _edit_imports_block(text: str, block: _ImportsBlock, plan: _FixPlan) -> str:
     # (issue #36) or "" (plain removal).
     drop_edits: list[tuple[int, int, str]] = []
     surviving: set[str] = set()
+    added_providers: set[str] = set()
     for clause in block.clauses:
         to_remove = set(plan.removed.get(clause.module, ()))
-        to_add = plan.added.get(clause.module, ())
+        to_add = () if clause.module in added_providers else plan.added.get(clause.module, ())
         if not to_remove and not to_add:
             surviving.add(clause.module)
             continue
@@ -1186,16 +1314,10 @@ def _edit_imports_block(text: str, block: _ImportsBlock, plan: _FixPlan) -> str:
                 drop_edits.append((clause.start, clause.end, ""))
         else:
             surviving.add(clause.module)
+            if to_add:
+                added_providers.add(clause.module)
             if target != current:
-                # Rewrite only the symbol-list span (first symbol through the
-                # last symbol) — the `` FROM module`` tail stays untouched.
-                rewrite_edits.append(
-                    (
-                        clause.symbols[0][1],
-                        clause.symbols[-1][2],
-                        ", ".join(target),
-                    )
-                )
+                rewrite_edits.extend(_clause_symbol_edits(text, clause, to_remove, to_add))
 
     if drop_edits and len(drop_edits) == len(block.clauses):
         # The whole clause empties: either drop the IMPORTS block entirely,
@@ -1301,8 +1423,40 @@ def _insert_new_imports_block(text: str, added: dict[str, list[str]]) -> str:
     return text[:line_end] + block_text + text[line_end:]
 
 
-def _locate_local_source_path(name: str, local_dirs: Sequence[Path]) -> Path | None:
-    """Find the local --mib-dir file for *name*, or None when not local."""
+def _is_within_local_dirs(path: Path, local_dirs: Sequence[Path]) -> bool:
+    """True if *path* resolves inside one of the configured *local_dirs*."""
+    try:
+        resolved = path.resolve()
+    except OSError:
+        return False
+    for directory in local_dirs:
+        try:
+            if resolved.is_relative_to(directory.resolve()):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _locate_local_source_path(
+    name: str,
+    local_dirs: Sequence[Path],
+    source_paths: dict[str, Path] | None = None,
+) -> Path | None:
+    """Find the local --mib-dir file for *name*, or None when not local.
+
+    Checks *source_paths* (recorded by the resolver from the actual fetched
+    file, supporting misnamed MIB files) first, verifying containment within
+    *local_dirs*, before falling back to stem lookup.
+    """
+    if source_paths is not None:
+        recorded = source_paths.get(name)
+        if (
+            recorded is not None
+            and recorded.is_file()
+            and _is_within_local_dirs(recorded, local_dirs)
+        ):
+            return recorded
     for directory in local_dirs:
         for ext in _EXTENSIONS:
             candidate = directory / f"{name}{ext}"
@@ -1405,6 +1559,7 @@ async def _apply_fixes(
     *,
     diff_only: bool,
     source_fingerprints: dict[str, str] | None = None,
+    source_paths: dict[str, Path] | None = None,
 ) -> tuple[list[LintFinding], list[FixedFinding], dict[str, str]]:
     """Run the ``--fix`` pass over the fixable findings.
 
@@ -1436,7 +1591,7 @@ async def _apply_fixes(
 
     for module_name, module_findings in fixable_by_module.items():
         module = modules_by_name[module_name]
-        path = _locate_local_source_path(module_name, local_dirs)
+        path = _locate_local_source_path(module_name, local_dirs, source_paths)
         if path is None:
             # Not a local --mib-dir file (HTTP/ZIP/caller-supplied source):
             # out-of-scope sources are report-only (plan safety rule).
@@ -1657,7 +1812,7 @@ async def _lint_async(
     # Reference-based checks first: resolve_oids clears oid_parent on every
     # resolved object, which would erase OID-parent references the
     # missing-import / unused-import checks need to see.
-    findings = _run_reference_checks(modules, modules_by_name)
+    findings = _run_reference_checks(modules, modules_by_name, aliases=resolve_result.aliases)
     findings.extend(_run_clause_checks(modules))
     resolve_oids(modules)
     findings.extend(_run_oid_checks(modules))
@@ -1673,6 +1828,7 @@ async def _lint_async(
             parser,
             diff_only=diff,
             source_fingerprints=resolve_result.source_fingerprints,
+            source_paths=resolve_result.source_paths,
         )
         findings = _order_findings(findings)
 

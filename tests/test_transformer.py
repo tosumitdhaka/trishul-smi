@@ -501,7 +501,9 @@ END
         mib = _parse(self.MIB)
         assert "LINK-DOWN" in mib.objects
         assert mib.objects["LINK-DOWN"].object_type == "TRAP-TYPE"
-        assert mib.objects["LINK-DOWN"].oid == "1"
+        # RFC 2576 §3.1 / RFC 3584 §3.1: enterprise-specific traps map to <enterprise>.0.<n>
+        assert mib.objects["LINK-DOWN"].oid == "0.1"
+        assert mib.objects["LINK-DOWN"].oid_path == [0, 1]
 
 
 # ---------------------------------------------------------------------------
@@ -926,7 +928,9 @@ class TestUnquoteHelper:
     def test_unquote_with_escaped_quote(self):
         from trishul_smi.parser.transformer import _unquote
 
-        assert _unquote('"say \\"hi\\""') == 'say "hi"'
+        # Strict ASN.1 doubled-quote escaping (""); backslashes remain literal.
+        assert _unquote('"say ""hi"""') == 'say "hi"'
+        assert _unquote('"dir\\""end"') == 'dir\\"end'
 
 
 # ---------------------------------------------------------------------------

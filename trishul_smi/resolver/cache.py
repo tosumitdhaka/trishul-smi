@@ -86,6 +86,7 @@ def _module_to_bytes(module: MibModule, source_fingerprint: str | None = None) -
             "description": t.description,
             "display_hint": t.display_hint,
             "status": t.status,
+            "is_textual_convention": t.is_textual_convention,
         }
 
     payload: dict[str, Any] = {
@@ -103,6 +104,7 @@ def _module_to_bytes(module: MibModule, source_fingerprint: str | None = None) -
         "warnings": module.warnings,
         "aliases": module.aliases,
         "macro_body_symbols": module.macro_body_symbols,
+        "referenced_symbols": module.referenced_symbols,
     }
     if source_fingerprint is not None:
         payload["source_fingerprint"] = source_fingerprint
@@ -140,6 +142,7 @@ def _module_from_dict(d: dict[str, Any]) -> MibModule:
             description=t.get("description"),
             display_hint=t.get("display_hint"),
             status=t.get("status"),
+            is_textual_convention=bool(t.get("is_textual_convention", False)),
         )
 
     return MibModule(
@@ -157,6 +160,7 @@ def _module_from_dict(d: dict[str, Any]) -> MibModule:
         warnings=d.get("warnings") or [],
         aliases=d.get("aliases") or {},
         macro_body_symbols=d.get("macro_body_symbols") or [],
+        referenced_symbols=d.get("referenced_symbols") or [],
     )
 
 
