@@ -928,7 +928,9 @@ class TestUnquoteHelper:
     def test_unquote_with_escaped_quote(self):
         from trishul_smi.parser.transformer import _unquote
 
-        assert _unquote('"say \\"hi\\""') == 'say "hi"'
+        # Strict ASN.1 doubled-quote escaping (""); backslashes remain literal.
+        assert _unquote('"say ""hi"""') == 'say "hi"'
+        assert _unquote('"dir\\""end"') == 'dir\\"end'
 
 
 # ---------------------------------------------------------------------------

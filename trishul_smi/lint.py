@@ -469,13 +469,11 @@ def _check_missing_imports(module: MibModule, findings: list[LintFinding]) -> No
             roles.append(role)
 
     for symbol, roles in missing_roles.items():
-        has_type_role = "type" in roles
-        primary_role = "type" if has_type_role else roles[0]
-        severity = (
-            Severity.ERROR
-            if has_type_role
-            else (Severity.WARNING if primary_role in _MEMBER_OID_ROLES else Severity.ERROR)
+        error_roles = [r for r in roles if r not in _MEMBER_OID_ROLES]
+        primary_role = (
+            "type" if "type" in error_roles else (error_roles[0] if error_roles else roles[0])
         )
+        severity = Severity.ERROR if error_roles else Severity.WARNING
         findings.append(
             LintFinding(
                 check=CheckId.MISSING_IMPORT,
@@ -510,7 +508,7 @@ def _resolve_base_type(
     key = (ctx.name, symbol)
     if key in visited:
         return False  # circular chain — no base type anywhere
-    visited.add(key)
+    next_visited = visited | {key}
 
     defining = ctx.types.get(symbol)
     if defining is None:
@@ -533,7 +531,7 @@ def _resolve_base_type(
     if not base_symbols:
         return False  # empty base_type — no base at all
     return all(
-        _resolve_base_type(b, ctx, modules_by_name, visited, aliases) for b in base_symbols
+        _resolve_base_type(b, ctx, modules_by_name, next_visited, aliases) for b in base_symbols
     )
 
 
