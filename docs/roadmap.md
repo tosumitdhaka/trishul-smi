@@ -282,11 +282,51 @@ Open-issue closure and workflow hardening: watch dependency recovery and exit co
 
 ---
 
+## v0.5.4 — shipped 2026-12-05
+
+Security, concurrency, and compatibility hardening across fetch, cache, parser, linter, and CLI.
+
+| # | Item | Status | Notes |
+|---|------|--------|-------|
+| 1 | CLI `--version` / `-V` & `convert` parity | done | Root `--version`/`-V` flag and `tsmi convert --no-texts --reproducible` parity. |
+| 2 | Public exports & type-level JSON IR `enums` | done | `MibSizeLimitError`, `NetworkError`, `CodeGenError`, `FormatterProtocol`, and TC/derived-type `enums` + `class` distinction. |
+| 3 | Security & fetch/cache hardening | done | SSRF protection, 250-char `validate_mib_name()` + symlink containment, ZipReader bounds, `SECURITY.md`, SHA-pinned Actions, and `bandit` CI check. |
+| 4 | Parser, linter, watch & Windows fixes | done | Persistent `_PARSE_EXECUTOR`, schema-v2 `MibCache`, `O(N)` BFS `resolve_oids()`, `lint --format json` ANSI-free stdout, Windows cp1252 & atomic-replace retries, offline release gate. |
+
+---
+
+## v0.5.5 — shipped 2026-12-05
+
+JSON IR enum threading, circular-import resilience, and parser/CLI performance overhaul.
+
+| # | Item | Status | Notes |
+|---|------|--------|-------|
+| 1 | TC-derived `enums` on `OBJECT-TYPE` nodes | done | `_resolve_tc_enums()` threads local/imported TC `enum`/`bits` constraints onto scalars and table columns in JSON IR. (#44, #59) |
+| 2 | Graceful circular-import handling | done | `topological_sort_with_cycles()` condenses import cycles via Tarjan SCCs with non-fatal warnings instead of aborting. (#45, #59) |
+| 3 | Public `source_fingerprint()` & watch `Ctrl-C` fix | done | Exposed `source_fingerprint()` and preserved watch exit-1 contract on `KeyboardInterrupt`. (#42, #59) |
+| 4 | Parser, LALR disk cache & formatter performance | done | Single-pass regex masking, inline LALR `MibTransformer`, keyed LALR disk cache, batched wave parsing, and `JsonFormatter` hot-path cleanup. (#61) |
+| 5 | CLI startup latency & RSS optimization | done | `_LazyConsole` proxy, `rich_markup_mode=None`, deferred stdlib imports, and extended PEP 562 lazy package exports. (#62) |
+
+---
+
+## v0.6.0 — in progress
+
+SMIv2 diagnostics, opt-in permissive mode, `smilint` conformance profiles + SARIF 2.1.0, and zero-framework CLI version fast path (details: `docs/plans/v0.6.0_plan.md`).
+
+| # | Item | Status | Notes |
+|---|------|--------|-------|
+| 1 | Release plan & issue #48 label validation PDR | done | Documented RFC 2578 §7.1.1/§7.1.4 validation boundaries and profile split. (#48, #63) |
+| 2 | Contextual parse failure diagnostics | done | `ParseError` emits line/column, source excerpt with caret, and RFC 2578 remediation hints. (#47, #66) |
+| 3 | Opt-in permissive SMIv2 mode (`--permissive`) | done | Accepts uppercase-initial enum/BITS labels with warnings on `compile` & `lint`, with isolated cache keys. (#65, #67) |
+| 4 | SMIv2 lint conformance, profiles & SARIF 2.1.0 | done | `duplicate-enum-label` (`core`); `invalid-named-number-label`, `identifier-length`, `duplicate-enum-value`, `invalid-index-reference` (`strict`); `--profile`, `--select`, `--ignore`, `--format sarif`, and `docs/smilint-conformance.md`. (#46, #48, #68) |
+| 5 | Zero-framework `--version` fast path & docs sync | done | `trishul_smi.cli.entrypoint:main` + lazy `trishul_smi.cli` avoid `typer`/`click`/`rich`/`asyncio`/`ssl` on `--version`/`-V`/`version`; docs synced and regression benchmark verified. |
+
+---
+
 ## Backlog
 
-(empty — items are promoted into per-release plans; see `docs/plans/`. The v0.5.3
-review chain's deferred findings are tracked in
-[#42](https://github.com/tosumitdhaka/trishul-smi/issues/42). MIB borrowing was dropped
-2026-09-22: its value is already covered by the curated local corpus, the fingerprinted
-cache, the offline fallback, and the HTTP sources — and it would reintroduce compiled
-artifacts that cannot be fingerprinted against an available source.)
+Items are promoted into per-release plans (see `docs/plans/`):
+
+- **Deferred `smilint` level 5–6 checks** (tracked in `docs/smilint-conformance.md`): `index-exceeds-too-large`, `rowstatus-access`, `counter-range`, `defval-basetype`, and `group-membership`.
+- **Future `v0.6+` performance levers** (tracked in `docs/benchmarks.md`): optional compiled lexer/parser backend for 500+ MIB corpora and free-threaded Python (`3.13t+`) / multiprocessing wave scaling.
+- **Dropped (2026-09-22):** MIB borrowing — its value is already covered by the curated local corpus, fingerprinted cache, offline fallback, and HTTP sources.
