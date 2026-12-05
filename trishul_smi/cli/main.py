@@ -51,15 +51,11 @@ lint:
 
 from __future__ import annotations
 
-import asyncio
-import importlib.metadata
-import signal
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import typer
-from rich.console import Console
 
 if TYPE_CHECKING:
     from trishul_smi.compiler import MibCompiler
@@ -72,6 +68,7 @@ app = typer.Typer(
     help="Compile SNMP MIB definitions to portable JSON.",
     no_args_is_help=True,
     pretty_exceptions_enable=False,
+    rich_markup_mode=None,
 )
 
 
@@ -98,8 +95,73 @@ def _ensure_utf8_streams() -> None:
 
 _ensure_utf8_streams()
 
-console = Console()
-err = Console(stderr=True)
+
+class _LazyConsole:
+    """Lazy proxy around ``rich.console.Console``.
+
+    Defers importing ``rich`` (~30 ms and several MB of RSS) until styled
+    markup or a Rich renderable is actually printed. Plain-text output without
+    markup writes directly to ``sys.stdout`` / ``sys.stderr``, keeping
+    ``--version``, ``--help``, ``--list-formats``, ``lint --format json``, and
+    non-TTY plain prints free of ``rich`` import overhead.
+    """
+
+    def __init__(self, *, stderr: bool = False) -> None:
+        self._stderr = stderr
+        self._console: Any = None
+
+    def _get(self) -> Any:
+        if self._console is None:
+            from rich.console import Console
+
+            self._console = Console(stderr=self._stderr)
+        return self._console
+
+    @property
+    def is_terminal(self) -> bool:
+        if self._console is not None:
+            return bool(self._console.is_terminal)
+        stream = sys.stderr if self._stderr else sys.stdout
+        isatty = getattr(stream, "isatty", None)
+        return bool(isatty()) if callable(isatty) else False
+
+    def print(
+        self,
+        *objects: Any,
+        markup: bool | None = None,
+        soft_wrap: bool | None = None,
+        **kwargs: Any,
+    ) -> None:
+        if self._console is None and not kwargs:
+            if len(objects) == 0:
+                stream = sys.stderr if self._stderr else sys.stdout
+                print("", file=stream)
+                return
+            if len(objects) == 1 and isinstance(objects[0], str):
+                text = objects[0]
+                is_plain = markup is False or "[" not in text
+                no_wrap_needed = (
+                    soft_wrap is True
+                    or not self.is_terminal
+                    or ("\n" not in text and len(text) < 80)
+                )
+                if is_plain and no_wrap_needed:
+                    stream = sys.stderr if self._stderr else sys.stdout
+                    print(text, file=stream)
+                    return
+        call_kwargs: dict[str, Any] = dict(kwargs)
+        if markup is not None:
+            call_kwargs["markup"] = markup
+        if soft_wrap is not None:
+            call_kwargs["soft_wrap"] = soft_wrap
+        self._get().print(*objects, **call_kwargs)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._get(), name)
+
+
+console = _LazyConsole()
+err = _LazyConsole(stderr=True)
 
 
 # ---------------------------------------------------------------------------
@@ -109,6 +171,8 @@ err = Console(stderr=True)
 
 def _get_version() -> str:
     """Return the installed package version, falling back to trishul_smi.version.VERSION."""
+    import importlib.metadata
+
     try:
         return importlib.metadata.version("trishul-smi")
     except importlib.metadata.PackageNotFoundError:
@@ -429,6 +493,8 @@ def compile(  # noqa: A001
         mib_names, mib_dirs, use_http=use_http, verb="compiled"
     )
 
+    import asyncio
+
     if watch:
         console.print(
             f"[bold]Watching[/bold] {', '.join(resolved_names)} → "
@@ -668,6 +734,8 @@ def lint(
         mib_names, mib_dirs, use_http=use_http, verb="linted"
     )
 
+    import asyncio
+
     try:
         report = asyncio.run(
             run_lint(
@@ -782,6 +850,9 @@ async def _watch_async(
     the same compiler and reader chain. Returns a WatchSummary on clean stop
     (Ctrl-C, max_cycles, or stop_event).
     """
+    import asyncio
+    import signal
+
     from trishul_smi.errors import WriterError
     from trishul_smi.models import CompileResult
     from trishul_smi.reader.localfile import FileReader
@@ -1025,3 +1096,13 @@ def convert(
         raise typer.Exit(1) from exc
 
     console.print(f"[green]✅[/green] {module.name} → {out_path}")
+
+
+def __getattr__(name: str) -> Any:
+    """Lazy module attributes kept for backwards-compatible monkeypatching."""
+    if name == "importlib":
+        import importlib.metadata
+
+        globals()["importlib"] = importlib
+        return importlib
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
