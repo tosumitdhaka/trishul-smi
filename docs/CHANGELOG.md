@@ -6,7 +6,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [0.5.4] — 2026-12-05
 
 ### Added
 
@@ -26,19 +26,38 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `"textualconvention"` vs `"typeassignment"`.
 - **Offline release gate**: `scripts/run_release_gate.py --offline` runs the wheel smoke
   test against a local fixture MIB without network access.
+- **Security policy & CI hardening**: added `SECURITY.md`, `.github/dependabot.yml`,
+  SHA-pinned GitHub Actions, job-scoped `permissions`, `bandit` security check, and
+  Windows/macOS CI matrix coverage.
 
 ### Changed
 
-- **Performance & concurrency hardening**: bounded off-loop `_PARSE_EXECUTOR` parallel wave
-  parsing, deferred CLI top-level imports for faster cold-start latency, lazy entry-point
-  loading in `resolve_formatter()`, deterministic plugin sorting, and Hatchling dynamic
+- **Performance & concurrency hardening**: persistent bounded `_PARSE_EXECUTOR` for
+  parallel wave parsing, deferred CLI/package imports for faster cold-start latency, lazy
+  entry-point loading in `resolve_formatter()`, $O(N)$ adjacency-list BFS `resolve_oids()`,
+  compact schema-v2 `MibCache`, atomic `fetch_with_source()` reader attribution, locked
+  ZIP central-directory indexing, deterministic plugin sorting, and Hatchling dynamic
   versioning from `trishul_smi/version.py`.
 - **Packaging & coverage**: removed unused `jinja2` runtime dependency, added `build>=1.0`
   to `dev` extras, and included `trishul_smi/cli/*` in the 95% coverage gate.
 
 ### Fixed
 
-- **Security, parser, cache & CLI hardening**:
+- **Security, parser, linter, cache, Windows & CLI hardening**:
+  - Enforced `validate_mib_name()` (250-char cap) and resolved-path symlink containment
+    across `FileReader`, `MibCache`, `HttpReader`, and `MibResolver`.
+  - Added SSRF protection (IPv4/IPv6/NAT64/6to4/Teredo + DNS + `https -> http` downgrade
+    blocking), manual redirect cap, per-attempt deadline, and retry/encoding fixes in
+    `HttpReader`; directory-entry skipping, entry/nested-archive caps, and in-memory
+    `BytesIO` nested reads in `ZipReader`; bounded reads and AST recursion guards in
+    `PySNMPReader`.
+  - Hardened parser preprocessor (`_normalize_wrapped_comments` fallback-only, ASN.1 `""`
+    string handling, `_strip_macro_bodies` ASN.1 boundaries, SMIv2 dialect detection),
+    `smiv1.lark` `MIN`/`MAX` range terminals, RFC 2576/3584 `TRAP-TYPE` `<enterprise>.0.<n>`
+    OIDs, and `lint --fix` comment-preserving `IMPORTS` edits, alias resolution, and
+    `SEQUENCE`/`CHOICE`/compliance/capabilities/`DEFVAL` reference preservation.
+  - Fixed `watch.py` mid-compile edit drops and dotfile adoption; fixed Windows cp1252 CLI
+    output (`_ensure_utf8_streams`) and concurrent `WinError 5` atomic replace retries.
   - `lint --format json` writes UTF-8 JSON bytes directly to `sys.stdout.buffer` (bypassing
     Rich) so `FORCE_COLOR=1` or TTY settings never inject ANSI escapes into JSON.
   - All-invalid `--mib-dir` paths without `--online` now exit `2` with a clear error instead
@@ -897,3 +916,4 @@ See [roadmap.md](roadmap.md) for the full list of planned v0.2.0 improvements.
 [0.5.1]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.5.1
 [0.5.2]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.5.2
 [0.5.3]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.5.3
+[0.5.4]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.5.4
