@@ -125,7 +125,7 @@ through preprocessing rather than general ASN.1 macro grammar support.
 
 ---
 
-## v0.4.4 — release prep 2026-05-13
+## v0.4.4 — shipped 2026-05-13
 
 Vendor/parser hotfixes validated against real MIB corpora.
 

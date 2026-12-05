@@ -5,7 +5,7 @@
 ## `tsmi compile` / `trishul-smi compile`
 
 ```
-tsmi compile [OPTIONS] MIB [MIB ...]
+tsmi compile [OPTIONS] [MIB ...]
 ```
 
 Compile one or more MIBs and all their transitive dependencies.
@@ -21,12 +21,12 @@ Compile one or more MIBs and all their transitive dependencies.
 | Option | Default | Description |
 |---|---|---|
 | `-o` / `--output-dir` | `./mibs-output` | Directory to write output files |
-| `-f` / `--format` | `json` | Output format: `json`. |
+| `-f` / `--format` | `json` | Output format: `json` (built-in) or any installed plugin format. Repeat for multiple. |
 | `--emit-manifest` | off | Emit optional `manifest.json` bundle metadata alongside JSON output. Requires `json` output. |
 | `--emit-oid-index` | off | Emit optional `oid_index.json` reverse-lookup metadata alongside JSON output. Requires `json` output. |
 | `-d` / `--mib-dir` | — | Local MIB directory. Repeat for multiple. Searched before HTTP. |
 | `--online` | off | Fetch missing MIBs from HTTP sources (pysnmp.com + mibbrowser.online). Off by default. |
-| `-s` / `--source` | — | Custom HTTP URL template (`@mib@` replaced with MIB name). Implies `--online`. Repeat for multiple. |
+| `-s` / `--source` | — | Custom HTTP URL template (`@mib@` replaced with MIB name). Implies `--online`; replaces default HTTP sources. Repeat for multiple. |
 | `--cache-dir` | `~/.cache/trishul-smi` | Compiled-module cache directory. Pass `""` to disable. |
 | `--cache-ttl-days` | `7` | Cache TTL in days. `0` = never expire. |
 | `--max-mib-size` | `10485760` | Maximum MIB source size in bytes. |
@@ -258,7 +258,7 @@ Safety rules:
 | `--diff` | off | Dry-run: print unified diffs of what `--fix` would change and write nothing. Requires `--fix` |
 | `-d` / `--mib-dir` | — | Local MIB directory. Repeat for multiple. Searched before HTTP. |
 | `--online` | off | Fetch missing MIBs from HTTP sources (pysnmp.com + mibbrowser.online). Off by default. |
-| `-s` / `--source` | — | Custom HTTP URL template (`@mib@` replaced with MIB name). Implies `--online`. Repeat for multiple. |
+| `-s` / `--source` | — | Custom HTTP URL template (`@mib@` replaced with MIB name). Implies `--online`; replaces default HTTP sources. Repeat for multiple. |
 | `--cache-dir` | `~/.cache/trishul-smi` | Compiled-module cache directory. Pass `""` to disable. |
 | `--cache-ttl-days` | `7` | Cache TTL in days. `0` = never expire. |
 | `--max-mib-size` | `10485760` | Maximum MIB source size in bytes. |
@@ -398,6 +398,8 @@ Reverse-convert a compiled PySNMP `.py` MIB module back to JSON using Python's `
 | Option | Default | Description |
 |---|---|---|
 | `-o` / `--output-dir` | `./mibs-output` | Directory to write the JSON output file |
+| `--no-texts` | off | Omit description, organization, and contact text from output for leaner files. |
+| `--reproducible` | off | Pin `generated_at` to a fixed epoch so repeated converts emit byte-identical output. |
 | `--help` | — | Show help and exit. |
 
 **Examples**
@@ -414,10 +416,12 @@ tsmi convert IF-MIB.py -o ./converted
 
 ---
 
-## `tsmi version` / `trishul-smi version`
+## `tsmi version` / `trishul-smi version` / `--version` (`-V`)
 
 ```
 tsmi version
+tsmi --version
+tsmi -V
 ```
 
 Print the installed version and exit.
