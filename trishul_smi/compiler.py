@@ -214,11 +214,14 @@ class MibCompiler:
             # stateful — it holds the run's artifact metadata — and mutating
             # the SHARED instances after construction would race between
             # concurrent compile() calls on one MibCompiler.
+            modules_by_name = {module.name: module for module in resolve_result.modules}
             formatters = {
                 fmt: (
                     JsonFormatter(
                         no_texts=self._config.no_texts,
                         artifact_metadata=json_artifact_metadata,
+                        modules_by_name=modules_by_name,
+                        aliases=resolve_result.aliases,
                     )
                     if type(formatter) is JsonFormatter
                     else formatter
