@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    pass  # reserved for future typed forward refs
+    from pathlib import Path
 
 
 class TrishulError(Exception):
@@ -53,6 +53,17 @@ class CodeGenError(TrishulError):
 
 class WriterError(TrishulError):
     """Output artifact could not be written to the target destination."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        module: str | None = None,
+        path: Path | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.module = module
+        self.path = path
 
 
 class MibCacheError(TrishulError):

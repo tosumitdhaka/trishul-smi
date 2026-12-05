@@ -7,11 +7,12 @@ future authors know exactly what contract to satisfy.
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from trishul_smi.models.mib_module import MibModule
 
 
+@runtime_checkable
 class FormatterProtocol(Protocol):
     """Contract every output formatter must satisfy.
 
