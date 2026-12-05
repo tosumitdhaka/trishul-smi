@@ -1,15 +1,15 @@
 """Dependency graph and topological sort for MIB modules.
 
-Uses Kahn\'s algorithm (BFS-based) which:
-- Runs in O(V + E)
+Uses Kahn\'s algorithm (heap-based) which:
+- Runs in O((V + E) log V)
 - Detects cycles by checking if the result length < number of modules
-- Produces a deterministic order (alphabetical within each BFS layer)
-  which makes test output stable and diffs readable.
+- Produces a deterministic lexicographical order which makes test output
+  stable and diffs readable.
 """
 
 from __future__ import annotations
 
-from collections import deque
+import heapq
 
 from trishul_smi.errors import CircularDependencyError
 from trishul_smi.models.mib_module import MibModule
@@ -43,32 +43,37 @@ def topological_sort(
         CircularDependencyError: If the import graph contains a cycle.
     """
     aliases = aliases or {}
-    # in_degree[name] = number of imports that are present in `modules`
+    # in_degree[name] = number of distinct imports that are present in `modules`
     in_degree: dict[str, int] = {name: 0 for name in modules}
     # dependents[dep] = list of module names that import `dep`
     dependents: dict[str, list[str]] = {name: [] for name in modules}
 
     for name, module in modules.items():
-        for dep in sorted(module.all_imports()):  # sorted → deterministic
-            dep = aliases.get(dep, dep)
-            if dep in modules:
+        seen_deps: set[str] = set()
+        for raw_dep in module.all_imports():
+            dep = aliases.get(raw_dep, raw_dep)
+            if dep in modules and dep not in seen_deps:
+                seen_deps.add(dep)
                 in_degree[name] += 1
                 dependents[dep].append(name)
 
-    # Seed queue with nodes that have no unresolved deps (alphabetical order)
-    queue: deque[str] = deque(sorted(name for name, deg in in_degree.items() if deg == 0))
+    # Seed min-heap with nodes that have no unresolved deps for deterministic
+    # lexicographical topological order.
+    heap: list[str] = [name for name, deg in in_degree.items() if deg == 0]
+    heapq.heapify(heap)
     result: list[str] = []
 
-    while queue:
-        node = queue.popleft()
+    while heap:
+        node = heapq.heappop(heap)
         result.append(node)
-        for dependent in sorted(dependents[node]):  # sorted → deterministic
+        for dependent in dependents[node]:
             in_degree[dependent] -= 1
             if in_degree[dependent] == 0:
-                queue.append(dependent)
+                heapq.heappush(heap, dependent)
 
     if len(result) != len(modules):
-        cycle_members = sorted(n for n in modules if n not in result)
+        resolved_set = set(result)
+        cycle_members = sorted(n for n in modules if n not in resolved_set)
         raise CircularDependencyError(
             f"Circular dependency detected among: {cycle_members}. "
             f"Resolved {len(result)}/{len(modules)} modules before deadlock."
@@ -91,8 +96,10 @@ def build_dependency_graph(
     aliases = aliases or {}
     graph: dict[str, list[str]] = {name: [] for name in modules}
     for name, module in modules.items():
-        for dep in module.all_imports():
-            dep = aliases.get(dep, dep)
-            if dep in modules:
+        seen_deps: set[str] = set()
+        for raw_dep in module.all_imports():
+            dep = aliases.get(raw_dep, raw_dep)
+            if dep in modules and dep not in seen_deps:
+                seen_deps.add(dep)
                 graph[dep].append(name)
     return graph

@@ -46,6 +46,10 @@ from trishul_smi.models.mib_module import MibModule
 from trishul_smi.models.mib_object import MibObject
 from trishul_smi.models.mib_type import MibType
 
+# Bump whenever the on-disk cache payload format changes in a way that
+# invalidates previously-cached entries.
+CACHE_SCHEMA_VERSION = 2
+
 # ---------------------------------------------------------------------------
 # Serialization helpers
 # ---------------------------------------------------------------------------
@@ -90,6 +94,7 @@ def _module_to_bytes(module: MibModule, source_fingerprint: str | None = None) -
         }
 
     payload: dict[str, Any] = {
+        "cache_schema_version": CACHE_SCHEMA_VERSION,
         "name": module.name,
         "language": module.language,
         "imports": module.imports,
@@ -108,7 +113,7 @@ def _module_to_bytes(module: MibModule, source_fingerprint: str | None = None) -
     }
     if source_fingerprint is not None:
         payload["source_fingerprint"] = source_fingerprint
-    return orjson.dumps(payload, option=orjson.OPT_INDENT_2)
+    return orjson.dumps(payload)
 
 
 def _module_from_dict(d: dict[str, Any]) -> MibModule:
@@ -239,6 +244,10 @@ class MibCache:
             data = orjson.loads(path.read_bytes())
             if not isinstance(data, dict):
                 raise TypeError(f"Expected JSON object in cache, got {type(data).__name__}")
+            if data.get("cache_schema_version") != CACHE_SCHEMA_VERSION:
+                with contextlib.suppress(OSError):
+                    path.unlink(missing_ok=True)
+                return None
             module = _module_from_dict(data)
         except (OSError, orjson.JSONDecodeError, KeyError, TypeError, AttributeError, ValueError):
             # Unreadable or corrupted cache file — delete and signal miss.

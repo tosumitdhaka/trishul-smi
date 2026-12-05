@@ -17,10 +17,13 @@ Usage::
 
 from __future__ import annotations
 
+import atexit
 import importlib.resources
 import logging
+import os
 import re
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, ClassVar, Literal, cast
 
 from lark import Lark, Tree, UnexpectedInput
@@ -31,6 +34,16 @@ from trishul_smi.parser._constants import SMIv2_MARKERS
 from trishul_smi.parser.transformer import MibTransformer
 
 logger = logging.getLogger(__name__)
+
+# Persistent bounded executor for off-loop parsing. Keeping a small pool of
+# long-lived worker threads lets SmiParser's thread-local compiled Lark
+# instances survive across asyncio.run() calls instead of rebuilding the LALR
+# tables on every event loop teardown.
+_PARSE_EXECUTOR = ThreadPoolExecutor(
+    max_workers=min(4, os.cpu_count() or 1),
+    thread_name_prefix="tsmi-parse",
+)
+atexit.register(_PARSE_EXECUTOR.shutdown, wait=False)
 
 _DIALECT = Literal["smiv2", "smiv1", "auto"]
 

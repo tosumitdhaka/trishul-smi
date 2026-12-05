@@ -44,7 +44,7 @@ def derive_nodetypes(module: MibModule) -> dict[str, str]:
     """Compute structural nodetype for every OBJECT-TYPE in the module."""
     oid_to_role: dict[tuple[int, ...], str] = {}
     for obj in module.objects.values():
-        if obj.object_type != "OBJECT-TYPE" or runtime_oid(obj) is None:
+        if obj.object_type != "OBJECT-TYPE" or obj.oid_parent is not None or not obj.oid_path:
             continue
         key = tuple(obj.oid_path)
         syntax = (obj.syntax or "").strip()
@@ -56,7 +56,7 @@ def derive_nodetypes(module: MibModule) -> dict[str, str]:
                 oid_to_role[key] = "row"
 
     for obj in module.objects.values():
-        if obj.object_type != "OBJECT-TYPE" or runtime_oid(obj) is None:
+        if obj.object_type != "OBJECT-TYPE" or obj.oid_parent is not None or not obj.oid_path:
             continue
         key = tuple(obj.oid_path)
         if key not in oid_to_role and oid_to_role.get(tuple(obj.oid_path[:-1])) == "row":

@@ -1421,15 +1421,14 @@ class TestWatchDeletionEdges:
 
     async def test_source_changed_during_compile_rearms_debounce(self, tmp_path: Path):
         """The source keeps changing while a cycle compiles — the debounce is
-        re-armed so the newest state still gets compiled. The re-armed window
-        then produces an empty cycle (no changed paths) that is skipped, and
-        the session stops cleanly on stop_event."""
+        re-armed and the mid-compile edit is merged into the next cycle so it
+        is never silently dropped."""
         mib_dir = tmp_path / "mibs"
         out_dir = tmp_path / "out"
         _write_fixture(mib_dir, {"A-MIB": A_MIB})
 
         writes = 0
-        cycle_done = {n: asyncio.Event() for n in (1, 2)}
+        cycle_done = {n: asyncio.Event() for n in (1, 2, 3)}
         stop = asyncio.Event()
 
         async def fake_cycle(names: list[str]) -> list[CompileResult]:
@@ -1459,13 +1458,12 @@ class TestWatchDeletionEdges:
         await asyncio.wait_for(cycle_done[1].wait(), timeout=10)
         _write_changed(mib_dir / "A-MIB", A_MIB_CHANGED)
         await asyncio.wait_for(cycle_done[2].wait(), timeout=10)
+        await asyncio.wait_for(cycle_done[3].wait(), timeout=10)
 
-        # Let the re-armed debounce fire its (empty, skipped) cycle, then stop.
-        await asyncio.sleep(0.3)
         stop.set()
         summary = await task
-        assert summary.cycles_run == 2
-        assert summary.modules_recompiled == 1
+        assert summary.cycles_run == 3
+        assert summary.modules_recompiled == 2
 
     async def test_deleted_module_without_result_row_marks_stale(self, tmp_path: Path):
         """A deleted watched file whose module is absent from the cycle's

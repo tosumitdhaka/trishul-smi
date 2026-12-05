@@ -6,14 +6,15 @@ The resolver performs a BFS over the MIB import graph:
 
     1. Start with the requested MIB name(s).
     2. Fetch the raw text for every pending MIB *concurrently* via
-       asyncio.gather.
+       asyncio.gather (gated by a bounded asyncio.Semaphore).
     3. Check the compiled cache (MibCache) with the sha256 fingerprint of the
        fetched text — a hit skips parsing. The source is always fetched so an
        updated file can never serve a stale entry; the cache saves parsing
        only (issue #12).
-    4. Parse each cache-missing text off the event-loop thread via
-       ``asyncio.to_thread`` (issue #19; the per-thread Lark parser cache in
-       smi_parser.py exists for exactly this).
+    4. Parse all cache-missing texts in the wave *concurrently* off the
+       event-loop thread via a persistent module-level ThreadPoolExecutor
+       (``_PARSE_EXECUTOR``), so per-thread compiled Lark parsers survive
+       across ``asyncio.run()`` calls.
     5. Collect imports from every module resolved in the current wave
        (cache hits and newly fetched modules); add unseen names to the next
        wave.
@@ -56,10 +57,12 @@ from trishul_smi.config import validate_mib_name
 from trishul_smi.errors import MibNotFoundError, MibSizeLimitError
 from trishul_smi.models.mib_module import MibModule
 from trishul_smi.parser._constants import BASE_MIBS
-from trishul_smi.parser.smi_parser import SmiParser
+from trishul_smi.parser.smi_parser import _PARSE_EXECUTOR, SmiParser
 from trishul_smi.reader.base import FetchProtocol
 from trishul_smi.resolver.cache import MibCache
 from trishul_smi.resolver.dependency import topological_sort
+
+_DEFAULT_MAX_FETCH_CONCURRENCY = 16
 
 
 def _source_fingerprint(text: str) -> str:
@@ -111,9 +114,10 @@ class ResolveResult:
     supplied it (issue C2).
 
     Recorded whenever a LIVE LOCAL source was fetched (fresh parse, cache
-    hit, or the M1 fallback-replacement): the path is looked up by the
-    REQUESTED name through the reader chain's ``local_path`` query, so a
-    misnamed file (stem != declared module name) is mapped to its real file.
+    hit, or the M1 fallback-replacement): the path is returned atomically
+    alongside the fetched text by the winning reader (or via ``local_path()``
+    for custom readers implementing only ``fetch()``), so a misnamed file
+    (stem != declared module name) is mapped to its real file.
     HTTP/ZIP-sourced modules and modules served by the offline cache
     fallback have no entry. A module that FAILED to parse is recorded under
     its requested name so the watch engine can keep polling the broken file.
@@ -140,6 +144,8 @@ class MibResolver:
                 be checked — issue #12). When the source is unreachable
                 (MibNotFoundError), a warm cache entry is served instead of
                 failing the compile (offline fallback, L1).
+        max_fetch_concurrency: Maximum concurrent reader fetches per wave
+                (default 16).
     """
 
     def __init__(
@@ -147,16 +153,22 @@ class MibResolver:
         reader: FetchProtocol,
         parser: SmiParser,
         cache: MibCache | None = None,
+        *,
+        max_fetch_concurrency: int = _DEFAULT_MAX_FETCH_CONCURRENCY,
     ) -> None:
+        if max_fetch_concurrency < 1:
+            raise ValueError("max_fetch_concurrency must be >= 1")
         self._reader = reader
         self._parser = parser
         self._cache = cache
+        self._max_fetch_concurrency = max_fetch_concurrency
 
     def _record_module(
         self,
         fetched: dict[str, MibModule],
         declared_by: dict[str, str],
         resolved_this_wave: set[str],
+        errors: dict[str, Exception],
         requested: str,
         module: MibModule,
     ) -> None:
@@ -180,6 +192,10 @@ class MibResolver:
         fetched[module.name] = module
         declared_by[module.name] = requested
         resolved_this_wave.add(module.name)
+        # Clear any earlier error recorded for this declared name in the same
+        # wave (e.g. B-MIB failed to fetch, then Z-FILE declared B-MIB) so a
+        # module never appears in both ResolveResult.modules and .errors.
+        errors.pop(module.name, None)
 
     def _reconcile_name(
         self,
@@ -197,9 +213,7 @@ class MibResolver:
         declared name.
 
         The mismatch warning is appended to ``module.warnings`` so it surfaces
-        through CompileResult.warnings in the CLI (MibModule.warnings is
-        round-tripped through MibCache, and the dedupe guard keeps a cached
-        module from accumulating a duplicate warning on a later run).
+        through CompileResult.warnings in the CLI.
         """
         if module.name == requested:
             return
@@ -227,35 +241,30 @@ class MibResolver:
         for mib_name in mib_names:
             validate_mib_name(mib_name)
 
+        loop = asyncio.get_running_loop()
+        fetch_sem = asyncio.Semaphore(self._max_fetch_concurrency)
+        fetch_with_source = getattr(self._reader, "fetch_with_source", None)
+
+        async def _fetch_one(mib_name: str) -> tuple[str, Path | None]:
+            async with fetch_sem:
+                if callable(fetch_with_source):
+                    text, path = await fetch_with_source(mib_name)
+                    return text, path
+                text = await self._reader.fetch(mib_name)
+                return text, self._reader.local_path(mib_name)
+
         fetched: dict[str, MibModule] = {}
         errors: dict[str, Exception] = {}
         cached: set[str] = set()
         # Explicit requests are always honoured; BASE_MIBS filter applies only
-        # to transitive dependency resolution (line 146) so that well-known
-        # infrastructure MIBs are skipped when pulled in as deps but still
-        # compiled when the user explicitly asks for them.
+        # to transitive dependency resolution so that well-known infrastructure
+        # MIBs are skipped when pulled in as deps but still compiled when the
+        # user explicitly asks for them.
         pending: set[str] = set(mib_names)
-        # requested name -> declared name for misnamed MIB files. `fetched` is
-        # keyed by DECLARED name so imports of the declared name match; this
-        # map preserves the requested name for is_dependency / cache aliasing.
         aliases: dict[str, str] = {}
-        # declared module name -> requested file that supplied it (issue #25).
         declared_by: dict[str, str] = {}
-        # Declared names whose current `fetched` entry was served by the
-        # offline cache fallback (v0.4.10 L1) rather than fetched from a live
-        # source. Such entries may be stale, so a genuine fresh fetch for the
-        # same declared name must be allowed to replace them (v0.5.0 M1).
         fallback_served: set[str] = set()
-        # Declared name -> fingerprint of the live source that produced it.
-        # Modules served by the offline fallback are deliberately absent
-        # (issue #36): the lint --fix source-identity guard refuses to edit a
-        # local file when no live-source fingerprint is recorded.
         source_fps: dict[str, str] = {}
-        # Declared name -> local path of the live source that produced it
-        # (issue C2). Recorded at the same points as source_fps, via the
-        # reader chain's local_path() query on the REQUESTED name (so a
-        # misnamed file maps to its real path). Parse failures are recorded
-        # under the requested name so the watch engine keeps polling them.
         source_paths: dict[str, Path] = {}
 
         while pending:
@@ -264,16 +273,43 @@ class MibResolver:
             still_pending: set[str] = set(pending)
 
             if still_pending:
-                # --- Concurrent fetch, then parse deterministically ---
+                # --- Bounded concurrent fetch, then parallel parse ---
                 names_ordered = sorted(still_pending)
                 fetch_results = await asyncio.gather(
-                    *[self._reader.fetch(name) for name in names_ordered],
+                    *[_fetch_one(name) for name in names_ordered],
                     return_exceptions=True,
                 )
 
-                # strict=True: asyncio.gather always returns exactly one
-                # result per coroutine, so a length mismatch would be a bug —
-                # fail loudly.
+                # Pre-check fingerprints and cache hits, then parse all
+                # cache-missing fetched texts concurrently on _PARSE_EXECUTOR.
+                fingerprints: dict[str, str] = {}
+                cache_hits: dict[str, MibModule] = {}
+                to_parse: list[tuple[str, str]] = []
+                for name, result in zip(names_ordered, fetch_results, strict=True):
+                    if isinstance(result, tuple):
+                        text, _ = result
+                        fp = _source_fingerprint(text)
+                        fingerprints[name] = fp
+                        if self._cache is not None:
+                            cached_mod = self._cache.get(name, fp)
+                            if cached_mod is not None:
+                                cache_hits[name] = cached_mod
+                                continue
+                        to_parse.append((name, text))
+
+                parsed_results: dict[str, MibModule | BaseException] = {}
+                if to_parse:
+                    raw_parsed = await asyncio.gather(
+                        *[
+                            loop.run_in_executor(_PARSE_EXECUTOR, self._parser.parse, text)
+                            for _, text in to_parse
+                        ],
+                        return_exceptions=True,
+                    )
+                    for (name, _), parsed in zip(to_parse, raw_parsed, strict=True):
+                        parsed_results[name] = parsed
+
+                # Process results deterministically in sorted wave order.
                 for name, result in zip(names_ordered, fetch_results, strict=True):
                     if name in resolved_this_wave:
                         # A file earlier in this wave declared this requested
@@ -281,69 +317,50 @@ class MibResolver:
                         # requested and cannot be fetched). The declared-name
                         # copy is authoritative — skip so we do not report the
                         # module as both compiled and missing (issue #25).
-                        # A successfully-fetched file skipped here would
-                        # otherwise have its content silently discarded
-                        # (first-wins, no warning) — inconsistent with the
-                        # parse path, which warns and is last-wins. Surface a
-                        # collision warning on the surviving module (L2).
-                        if isinstance(result, str):
+                        if isinstance(result, tuple):
+                            _, fresh_path = result
                             if name in fallback_served:
-                                # The claiming entry was served by the OFFLINE
-                                # CACHE FALLBACK (its source was unreachable
-                                # earlier in this wave), so it may be stale. A
-                                # genuine fresh fetch for the same declared
-                                # name is now available — prefer it: parse and
-                                # re-record through _record_module, which
-                                # emits the collision warning and lets the
-                                # fresh content replace the stale
-                                # fallback-served entry (v0.5.0 M1).
-                                # Freshly-sourced entries keep the normal
-                                # first-wins skip behavior — this branch only
-                                # fires for fallback-served claiming entries.
-                                try:
-                                    fresh_module = await asyncio.to_thread(
-                                        self._parser.parse, result
-                                    )
-                                except Exception as exc:  # noqa: BLE001
-                                    # The fresh source exists but does not
-                                    # parse. Keep the fallback-served entry
-                                    # rather than leaving a hole in the
-                                    # closure, and surface the parse failure
-                                    # as a WARNING on the kept module — NOT an
-                                    # errors[name] entry, which would report
-                                    # the same module as both cached and
-                                    # failed (issue #25 contradiction shape).
-                                    kept = fetched[name]
-                                    warning = (
-                                        f"fresh source for {name!r} failed to "
-                                        f"parse; keeping the cached fallback "
-                                        f"copy ({exc})"
-                                    )
-                                    if warning not in kept.warnings:
-                                        kept.warnings.append(warning)
-                                    continue
+                                # Prefer the genuine fresh fetch over the
+                                # offline cache fallback entry (v0.5.0 M1).
+                                if name in cache_hits:
+                                    fresh_module = cache_hits[name]
+                                else:
+                                    parsed = parsed_results[name]
+                                    if isinstance(parsed, Exception):
+                                        kept = fetched[name]
+                                        warning = (
+                                            f"fresh source for {name!r} failed to "
+                                            f"parse; keeping the cached fallback "
+                                            f"copy ({parsed})"
+                                        )
+                                        if warning not in kept.warnings:
+                                            kept.warnings.append(warning)
+                                        continue
+                                    if isinstance(parsed, BaseException):
+                                        raise parsed
+                                    fresh_module = parsed
+                                fingerprint = fingerprints[name]
+                                if self._cache is not None and name not in cache_hits:
+                                    self._cache.put(fresh_module.name, fresh_module, fingerprint)
+                                    if fresh_module.name != name:
+                                        self._cache.put(name, fresh_module, fingerprint)
                                 self._record_module(
                                     fetched,
                                     declared_by,
                                     resolved_this_wave,
+                                    errors,
                                     name,
                                     fresh_module,
                                 )
                                 self._reconcile_name(aliases, name, fresh_module)
                                 fallback_served.discard(name)
-                                # The final module was compiled from source,
-                                # not served from the disk cache — drop the
-                                # cached status the fallback recorded for it.
-                                cached.discard(name)
-                                fingerprint = _source_fingerprint(result)
+                                if name in cache_hits:
+                                    cached.add(fresh_module.name)
+                                else:
+                                    cached.discard(name)
                                 source_fps[fresh_module.name] = fingerprint
-                                fresh_path = self._reader.local_path(name)
                                 if fresh_path is not None:
                                     source_paths[fresh_module.name] = fresh_path
-                                if self._cache is not None:
-                                    self._cache.put(fresh_module.name, fresh_module, fingerprint)
-                                    if fresh_module.name != name:
-                                        self._cache.put(name, fresh_module, fingerprint)
                             else:
                                 survivor = fetched[name]
                                 supplier = declared_by.get(name, "another requested file")
@@ -356,25 +373,8 @@ class MibResolver:
                                     survivor.warnings.append(warning)
                         continue
                     if isinstance(result, MibSizeLimitError):
-                        # Propagate immediately — size limit is a config
-                        # error, not a per-module failure. Use `raise result`
-                        # (not bare `raise`) because
-                        # asyncio.gather(return_exceptions=True) returns
-                        # exceptions as *values*, not as the active exception
-                        # — bare `raise` would hit RuntimeError:
-                        # "No active exception to re-raise".
                         raise result
                     elif isinstance(result, Exception):
-                        # A genuine not-found first checks the disk cache:
-                        # when the source is unreachable but a warm (non-
-                        # expired) entry exists, serve it rather than failing
-                        # the compile (offline fallback, L1). The fingerprint
-                        # check is intentionally skipped — there is no fetched
-                        # source to fingerprint, and the TTL still applies.
-                        # Transport failures (NetworkError and friends) are
-                        # NOT not-found: a reachable-but-broken source must
-                        # never be masked by stale cache, so they fall through
-                        # to the per-module error collection unchanged.
                         if isinstance(result, MibNotFoundError) and self._cache is not None:
                             cached_module = self._cache.get(name)
                             if cached_module is not None:
@@ -385,6 +385,7 @@ class MibResolver:
                                     fetched,
                                     declared_by,
                                     resolved_this_wave,
+                                    errors,
                                     name,
                                     cached_module,
                                 )
@@ -394,72 +395,63 @@ class MibResolver:
                                 continue
                         errors[name] = result
                     elif isinstance(result, BaseException):
-                        # KeyboardInterrupt / SystemExit must not be silently
-                        # collected — re-raise so the process can exit
-                        # cleanly.
                         raise result
                     else:
-                        # Fingerprint the fetched text and consult the cache
-                        # BEFORE parsing: a hit (fingerprint matches) skips the
-                        # expensive parse. The source is always fetched so an
-                        # updated file can never serve a stale entry.
-                        fingerprint = _source_fingerprint(result)
-                        local_path = self._reader.local_path(name)
-                        if self._cache is not None:
-                            cached_module = self._cache.get(name, fingerprint)
-                            if cached_module is not None:
-                                # Cache entries carry the module's declared
-                                # name inside the serialised payload, so a hit
-                                # (under either the requested or the declared
-                                # name) is re-keyed here.
-                                self._record_module(
-                                    fetched, declared_by, resolved_this_wave, name, cached_module
-                                )
-                                self._reconcile_name(aliases, name, cached_module)
-                                cached.add(cached_module.name)
-                                source_fps[cached_module.name] = fingerprint
-                                if local_path is not None:
-                                    source_paths[cached_module.name] = local_path
-                                continue
-                        try:
-                            # CPU-bound Lark parse — off the event-loop thread
-                            # (issue #19). SmiParser caches compiled Lark
-                            # parsers per thread, so concurrent to_thread
-                            # calls do not share mutable parser state.
-                            module = await asyncio.to_thread(self._parser.parse, result)
-                        except Exception as exc:  # noqa: BLE001
-                            errors[name] = exc
-                            # The file exists but does not parse — record its
-                            # path under the requested name so the watch
-                            # engine can poll the broken file and recompile
-                            # once it is fixed (issue C2).
+                        _, local_path = result
+                        fingerprint = fingerprints[name]
+                        if name in cache_hits:
+                            cached_module = cache_hits[name]
+                            self._record_module(
+                                fetched,
+                                declared_by,
+                                resolved_this_wave,
+                                errors,
+                                name,
+                                cached_module,
+                            )
+                            self._reconcile_name(aliases, name, cached_module)
+                            cached.add(cached_module.name)
+                            source_fps[cached_module.name] = fingerprint
+                            if local_path is not None:
+                                source_paths[cached_module.name] = local_path
+                            continue
+
+                        parsed = parsed_results[name]
+                        if isinstance(parsed, Exception):
+                            errors[name] = parsed
                             if local_path is not None:
                                 source_paths[name] = local_path
                             continue
-                        # Key by the module's DECLARED name so dependents that
-                        # import it (by its real name) resolve against this
-                        # entry instead of triggering a phantom fetch.
-                        self._record_module(fetched, declared_by, resolved_this_wave, name, module)
+                        if isinstance(parsed, BaseException):
+                            raise parsed
+
+                        module = parsed
+                        # Persist the pristine parsed module BEFORE mutating
+                        # module.warnings/module.aliases with run-specific
+                        # collision or mismatch diagnostics so the disk cache
+                        # is never poisoned across runs.
+                        if self._cache is not None:
+                            self._cache.put(module.name, module, fingerprint)
+                            if module.name != name:
+                                self._cache.put(name, module, fingerprint)
+
+                        self._record_module(
+                            fetched,
+                            declared_by,
+                            resolved_this_wave,
+                            errors,
+                            name,
+                            module,
+                        )
                         self._reconcile_name(aliases, name, module)
                         source_fps[module.name] = fingerprint
                         if local_path is not None:
                             source_paths[module.name] = local_path
-                        if self._cache is not None:
-                            self._cache.put(module.name, module, fingerprint)
-                            if module.name != name:
-                                # Also cache under the requested name so a
-                                # later run still asking for the misnamed file
-                                # gets a cache hit under the declared name.
-                                self._cache.put(name, module, fingerprint)
 
             # --- Discover new transitive dependencies ---
             pending = set()
             for name in resolved_this_wave:
                 for dep in fetched[name].all_imports():
-                    # `dep in aliases` covers deps that reference a misnamed
-                    # file by its *requested* name — the module is already
-                    # present under the declared name, so fetching it again
-                    # would be a phantom fetch.
                     if (
                         dep not in fetched
                         and dep not in aliases
@@ -468,13 +460,6 @@ class MibResolver:
                     ):
                         pending.add(dep)
 
-        # Raises CircularDependencyError on cycle — propagates uncaught.
-        # No try/except wrapper needed: catching and immediately re-raising
-        # is a no-op that only adds noise.
-        # Import edges are mapped through `aliases` first (issue #39): a
-        # dependent that imports a misnamed file by its REQUESTED name must
-        # still contribute the edge to the file's DECLARED name, or the
-        # provider can sort after its importer and its OIDs stay unresolved.
         order = topological_sort(fetched, aliases)
 
         return ResolveResult(

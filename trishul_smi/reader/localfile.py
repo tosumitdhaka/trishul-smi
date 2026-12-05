@@ -19,7 +19,8 @@ class FileReader(AbstractReader):
         self._dirs: list[Path] = [Path(d) for d in dirs]
         self._max_size = max_size
 
-    async def fetch(self, mib_name: str) -> str:
+    async def fetch_with_source(self, mib_name: str) -> tuple[str, Path | None]:
+        """Read *mib_name* and return ``(text, path)`` atomically from one scan."""
         validate_mib_name(mib_name)
         for directory in self._dirs:
             resolved_dir = directory.resolve()
@@ -46,7 +47,7 @@ class FileReader(AbstractReader):
                         f"{candidate} exceeds size limit of {self._max_size} bytes"
                     )
                 try:
-                    return data.decode("utf-8")
+                    return data.decode("utf-8"), candidate
                 except UnicodeDecodeError:
                     # Old vendor MIBs are sometimes latin-1. latin-1 maps every
                     # byte 1:1, so re-decoding is lossless — the round-trip
@@ -56,10 +57,14 @@ class FileReader(AbstractReader):
                         "%s is not valid UTF-8; falling back to latin-1 decode",
                         candidate,
                     )
-                    return data.decode("latin-1")
+                    return data.decode("latin-1"), candidate
         raise MibNotFoundError(
             f"MIB '{mib_name}' not found in directories: " + ", ".join(str(d) for d in self._dirs)
         )
+
+    async def fetch(self, mib_name: str) -> str:
+        text, _ = await self.fetch_with_source(mib_name)
+        return text
 
     def local_path(self, mib_name: str) -> Path | None:
         """Return the local file path ``fetch()`` would serve for *mib_name*.

@@ -23,10 +23,15 @@ Typical usage::
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
+import os
+import tempfile
 from pathlib import Path
 
 from trishul_smi.config import CompilerConfig
+from trishul_smi.errors import MibNotFoundError, WriterError
 from trishul_smi.models import CompileResult
 from trishul_smi.output.base import FormatterProtocol
 from trishul_smi.output.json_bundle import (
@@ -62,6 +67,30 @@ def _make_formatter(fmt: str, config: CompilerConfig) -> FormatterProtocol:
     return formatter_cls()
 
 
+def _atomic_write(path: Path, content: bytes | str) -> None:
+    """Write *content* to *path* atomically via a same-directory temp file."""
+    data = content if isinstance(content, bytes) else content.encode("utf-8")
+    fd: int | None = None
+    tmp_name: str | None = None
+    try:
+        fd, tmp_name = tempfile.mkstemp(
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+        )
+        with os.fdopen(fd, "wb") as fh:
+            fd = None  # fd is now owned by the buffered writer
+            fh.write(data)
+        os.replace(tmp_name, path)
+    except BaseException:
+        if fd is not None:
+            os.close(fd)
+        if tmp_name is not None:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_name)
+        raise
+
+
 class MibCompiler:
     """Compiles one or more MIB names to structured output files.
 
@@ -72,9 +101,10 @@ class MibCompiler:
                 HTTP settings, and size limits.
 
     Raises:
-        ValueError: if ``config.formats`` contains an unrecognised format name.
-            Raised at construction time so the CLI surfaces the error before
-            any I/O begins.
+        ValueError: if ``config.formats`` contains an unrecognised format name,
+            or if ``emit_oid_index`` / ``emit_manifest`` is enabled without an
+            active JSON formatter. Raised at construction time so the CLI
+            surfaces the error before any I/O begins.
     """
 
     def __init__(self, config: CompilerConfig | None = None) -> None:
@@ -103,6 +133,13 @@ class MibCompiler:
         self._formatters: dict[str, FormatterProtocol] = {
             fmt: _make_formatter(fmt, self._config) for fmt in self._config.formats
         }
+        has_json_formatter = any(
+            isinstance(formatter, JsonFormatter) for formatter in self._formatters.values()
+        )
+        if self._config.emit_oid_index and not has_json_formatter:
+            raise ValueError("emit_oid_index requires an active JSON formatter")
+        if self._config.emit_manifest and not has_json_formatter:
+            raise ValueError("emit_manifest requires an active JSON formatter")
 
     # ------------------------------------------------------------------
     # Fluent reader registration
@@ -176,13 +213,7 @@ class MibCompiler:
             # Per-run formatter instances (issue #20): JsonFormatter is
             # stateful — it holds the run's artifact metadata — and mutating
             # the SHARED instances after construction would race between
-            # concurrent compile() calls on one MibCompiler (last metadata
-            # wins; run A's module JSONs could carry run B's generated_at).
-            # Build fresh instances with this run's metadata baked in at
-            # construction instead. FormatterProtocol is unchanged.
-            # Only exact JsonFormatter instances (the compiler's own defaults
-            # from _make_formatter) are rebuilt; a user-supplied subclass that
-            # overrides format() keeps its own behaviour.
+            # concurrent compile() calls on one MibCompiler.
             formatters = {
                 fmt: (
                     JsonFormatter(
@@ -214,28 +245,31 @@ class MibCompiler:
             try:
                 out_dir.mkdir(parents=True, exist_ok=True)
             except OSError as _mkdir_exc:
-                from trishul_smi.errors import WriterError
-
                 raise WriterError(
                     f"Cannot create output directory {out_dir}: {_mkdir_exc}"
                 ) from _mkdir_exc
 
-        for module in resolve_result.modules:
-            # Map each import through the alias table first: a dependent may
-            # import a misnamed file by its REQUESTED name, which the resolver
-            # re-keyed to the declared name (resolve_result.aliases).
-            unresolved = sorted(
-                dep
-                for dep in module.all_imports()
-                if (target := resolve_result.aliases.get(dep, dep)) not in BASE_MIBS
-                and (
-                    target in resolve_result.errors
-                    or target in blocked
-                    or target not in resolved_names
+        # Fixed-point propagation guarantees transitive blocking even if a
+        # consumer's order differs from dependency order.
+        changed = True
+        while changed:
+            changed = False
+            for module in resolve_result.modules:
+                if module.name in blocked:
+                    continue
+                unresolved = sorted(
+                    dep
+                    for dep in module.all_imports()
+                    if (target := resolve_result.aliases.get(dep, dep)) not in BASE_MIBS
+                    and (
+                        target in resolve_result.errors
+                        or target in blocked
+                        or target not in resolved_names
+                    )
                 )
-            )
-            if unresolved:
-                blocked[module.name] = unresolved
+                if unresolved:
+                    blocked[module.name] = unresolved
+                    changed = True
 
         # --- Successfully resolved modules ---
         for module in resolve_result.modules:
@@ -260,26 +294,21 @@ class MibCompiler:
                     continue
                 if not self._config.dry_run:
                     try:
-                        if isinstance(content, bytes):
-                            out_path.write_bytes(content)
-                        else:
-                            out_path.write_text(content, encoding="utf-8")
+                        await asyncio.to_thread(_atomic_write, out_path, content)
                     except OSError as _write_exc:
-                        from trishul_smi.errors import WriterError
-
                         raise WriterError(
                             f"Cannot write {fmt_name} output for {module.name} "
                             f"to {out_path}: {_write_exc}"
                         ) from _write_exc
                     output_paths.append(out_path)
-                if fmt_name == "json":
-                    emitted_json_modules.append(
-                        JsonModuleArtifact(
-                            module=module.name,
-                            file=out_path.name,
-                            module_data=module,
+                    if fmt_name == "json":
+                        emitted_json_modules.append(
+                            JsonModuleArtifact(
+                                module=module.name,
+                                file=out_path.name,
+                                module_data=module,
+                            )
                         )
-                    )
 
             results.append(
                 CompileResult(
@@ -305,6 +334,7 @@ class MibCompiler:
                         f"Unresolved non-base imports for {module.name}: "
                         f"{', '.join(blocked[module.name])}"
                     ),
+                    warnings=list(module.warnings),
                     is_dependency=(
                         module.name not in requested_set and module.name not in explicit_declared
                     ),
@@ -314,8 +344,6 @@ class MibCompiler:
             )
 
         # --- Failed / missing modules ---
-        from trishul_smi.errors import MibNotFoundError
-
         for name, exc in resolve_result.errors.items():
             results.append(
                 CompileResult(
@@ -330,36 +358,36 @@ class MibCompiler:
 
         oid_index_written = False
         if not self._config.dry_run and self._config.emit_oid_index and emitted_json_modules:
-            if json_artifact_metadata is None:
+            if json_artifact_metadata is None:  # pragma: no cover - validated in __init__
                 raise RuntimeError("emit_oid_index requires an active JSON formatter")
             oid_index_path = out_dir / OID_INDEX_FILENAME
             try:
-                oid_index_path.write_bytes(
-                    build_oid_index_bytes(json_artifact_metadata, emitted_json_modules)
+                await asyncio.to_thread(
+                    _atomic_write,
+                    oid_index_path,
+                    build_oid_index_bytes(json_artifact_metadata, emitted_json_modules),
                 )
                 oid_index_written = True
             except OSError as _oid_index_exc:
-                from trishul_smi.errors import WriterError
-
                 raise WriterError(
                     f"Cannot write OID index {oid_index_path}: {_oid_index_exc}"
                 ) from _oid_index_exc
 
         if not self._config.dry_run and self._config.emit_manifest and emitted_json_modules:
-            if json_artifact_metadata is None:
+            if json_artifact_metadata is None:  # pragma: no cover - validated in __init__
                 raise RuntimeError("emit_manifest requires an active JSON formatter")
             manifest_path = out_dir / MANIFEST_FILENAME
             try:
-                manifest_path.write_bytes(
+                await asyncio.to_thread(
+                    _atomic_write,
+                    manifest_path,
                     build_manifest_bytes(
                         json_artifact_metadata,
                         emitted_json_modules,
                         oid_index_filename=OID_INDEX_FILENAME if oid_index_written else None,
-                    )
+                    ),
                 )
             except OSError as _manifest_exc:
-                from trishul_smi.errors import WriterError
-
                 raise WriterError(
                     f"Cannot write bundle manifest {manifest_path}: {_manifest_exc}"
                 ) from _manifest_exc
