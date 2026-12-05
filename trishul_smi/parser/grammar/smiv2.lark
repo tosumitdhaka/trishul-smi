@@ -305,7 +305,7 @@ oid_component : LOWER_ID "(" NUMBER ")"  -> named_arc
 OCTET_KW      : "OCTET"
 OPAQUE_KW     : "Opaque"
 BIT_KW        : "BIT"
-UPPER_ID      : /(?!(?:MAX-ACCESS|ACCESS|STATUS|DESCRIPTION|REFERENCE|UNITS|INDEX|AUGMENTS|DEFVAL|SYNTAX|END)(?![A-Za-z0-9-]))[A-Z](?:[A-Za-z0-9]|-(?!-))*/
+UPPER_ID      : /(?!(?:MAX-ACCESS|ACCESS|STATUS|DESCRIPTION|REFERENCE|UNITS|INDEX|AUGMENTS|DEFVAL|SYNTAX|END)(?![A-Za-z0-9]|-(?!-)))[A-Z](?:[A-Za-z0-9]|-(?!-))*/
 LOWER_ID      : /[a-z](?:[A-Za-z0-9]|-(?!-))*/
 NUMBER        : /[0-9]+/
 NEG_NUMBER    : /-[0-9]+/

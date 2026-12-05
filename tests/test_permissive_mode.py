@@ -192,6 +192,47 @@ END
         }
         assert len(module.warnings) == 3
 
+    def test_upper_id_lookahead_handles_hyphenated_names_and_adjacent_comments(self) -> None:
+        # Hyphenated identifiers starting with reserved keywords (STATUS-MIB, END-MIB, etc.)
+        # must still parse as valid UPPER_ID, while keyword--comment must not be lexed as UPPER_ID.
+        valid_mib = """STATUS-MIB DEFINITIONS ::= BEGIN
+IMPORTS
+    OBJECT-TYPE
+        FROM SNMPv2-SMI;
+
+END-MIB ::= INTEGER {
+    ok(1)
+}
+
+myObj OBJECT-TYPE
+    SYNTAX END-MIB
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Hyphenated type and module names with adjacent comment on END."
+    ::= { iso 1 }
+END--comment
+"""
+        mod = SmiParser().parse(valid_mib)
+        assert mod.name == "STATUS-MIB"
+        assert "END-MIB" in mod.types
+
+        unclosed_with_comment = """UNCLOSED-COMMENT-MIB DEFINITIONS ::= BEGIN
+IMPORTS OBJECT-TYPE FROM SNMPv2-SMI;
+myObj OBJECT-TYPE
+    SYNTAX INTEGER {
+        up(1),
+    MAX-ACCESS--comment
+    read-only
+    STATUS current
+    DESCRIPTION "Unclosed enum before comment-adjacent MAX-ACCESS"
+    ::= { iso 1 }
+END
+"""
+        with pytest.raises(ParseError) as exc_info:
+            SmiParser().parse(unclosed_with_comment)
+        assert exc_info.value.token == "MAX-ACCESS"
+        assert exc_info.value.hint is None
+
 
 # ---------------------------------------------------------------------------
 # Compiler & JSON IR end-to-end
@@ -295,6 +336,45 @@ class TestPermissiveCacheIsolation:
         assert res3[0].status == "failed"
         assert res3[0].error is not None
         assert HINT_UPPERCASE_NAMED_NUMBER in res3[0].error
+
+    @pytest.mark.asyncio
+    async def test_offline_fallback_does_not_leak_permissive_cache_into_strict_compile(
+        self, tmp_path: Path
+    ) -> None:
+        mib_dir = tmp_path / "mibs"
+        mib_dir.mkdir()
+        mib_file = mib_dir / "WIFI-SEC-MIB.mib"
+        mib_file.write_text(SUITE44_INTEGER_MIB, encoding="utf-8")
+        cache_dir = tmp_path / "cache"
+
+        # 1. Populate cache in permissive mode
+        cfg_perm = CompilerConfig(
+            output_dir=tmp_path / "out1", cache_dir=cache_dir, permissive=True
+        )
+        res1 = await MibCompiler(cfg_perm).add_reader(FileReader(mib_dir)).compile("WIFI-SEC-MIB")
+        assert res1[0].status == "compiled"
+
+        # 2. Remove source file so FileReader raises MibNotFoundError (offline fallback path)
+        mib_file.unlink()
+
+        # 3. Strict offline compile must NOT serve the permissive entry (nor delete it)
+        cfg_strict = CompilerConfig(
+            output_dir=tmp_path / "out2", cache_dir=cache_dir, permissive=False
+        )
+        res2 = await MibCompiler(cfg_strict).add_reader(FileReader(mib_dir)).compile("WIFI-SEC-MIB")
+        assert res2[0].status == "missing"
+
+        # 4. Permissive offline compile still hits the intact fallback cache
+        cfg_perm_offline = CompilerConfig(
+            output_dir=tmp_path / "out3", cache_dir=cache_dir, permissive=True
+        )
+        res3 = (
+            await MibCompiler(cfg_perm_offline)
+            .add_reader(FileReader(mib_dir))
+            .compile("WIFI-SEC-MIB")
+        )
+        assert res3[0].status == "cached"
+        assert any("source unavailable" in w for w in res3[0].warnings)
 
 
 # ---------------------------------------------------------------------------

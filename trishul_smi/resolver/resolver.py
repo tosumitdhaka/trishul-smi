@@ -421,7 +421,9 @@ class MibResolver:
                         raise result
                     elif isinstance(result, Exception):
                         if isinstance(result, MibNotFoundError) and self._cache is not None:
-                            cached_module = self._cache.get(name)
+                            cached_module = self._cache.get(
+                                name, allow_permissive=self._permissive
+                            )
                             if cached_module is not None:
                                 warning = f"serving cached {name!r}; source unavailable"
                                 if warning not in cached_module.warnings:
