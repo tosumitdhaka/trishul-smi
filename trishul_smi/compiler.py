@@ -200,7 +200,7 @@ class MibCompiler:
         self._compiled = True
 
         chain = ReaderChain(*self._readers)
-        resolver = MibResolver(chain, self._parser, self._cache)
+        resolver = MibResolver(chain, self._parser, self._cache, permissive=self._config.permissive)
         resolve_result = await resolver.resolve(list(mib_names))
         resolve_oids(resolve_result.modules)
 
