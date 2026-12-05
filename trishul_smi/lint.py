@@ -150,6 +150,7 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import quote
 
 import orjson
 
@@ -1112,7 +1113,7 @@ def _check_invalid_index_references(
         for idx_name in obj.index:
             if idx_name in _BASE_TYPES:
                 continue
-            local_target = module.objects.get(idx_name)
+            local_target = module.objects.get(idx_name) or module.notifications.get(idx_name)
             if local_target is not None:
                 if local_target.object_type and local_target.object_type != "OBJECT-TYPE":
                     findings.append(
@@ -1137,7 +1138,9 @@ def _check_invalid_index_references(
                 source_mod = modules_by_name.get(provider)
                 if source_mod is None:
                     continue
-                remote_target = source_mod.objects.get(idx_name)
+                remote_target = source_mod.objects.get(idx_name) or source_mod.notifications.get(
+                    idx_name
+                )
                 if remote_target is None and idx_name not in source_mod.types:
                     findings.append(
                         LintFinding(
@@ -1211,7 +1214,9 @@ def _run_conformance_checks(
 # On-demand lint-path source location resolver (zero compile-path overhead)
 # ---------------------------------------------------------------------------
 
-_LOC_TOKEN_RE = re.compile(r'--[^\n]*|"(?:[^"]|"")*"|::=|[A-Za-z](?:[A-Za-z0-9]|-(?!-))*|[{}(),;]')
+_LOC_TOKEN_RE = re.compile(
+    r'--(?:[^-\n]|-(?!-))*(?:--)?|"(?:[^"]|"")*"|::=|[A-Za-z](?:[A-Za-z0-9]|-(?!-))*|[{}(),;]'
+)
 
 _DECL_FOLLOWERS: frozenset[str] = frozenset(
     {
@@ -2496,6 +2501,27 @@ async def _lint_async(
             source_paths=resolve_result.source_paths,
             permissive=permissive,
         )
+        if fix and not diff and findings:
+            modified_modules = {e.module for e in fixed if e.status is FixStatus.FIXED}
+            if modified_modules:
+                updated_sources: dict[str, str] = {}
+                for mod_name in modified_modules:
+                    src_path = resolve_result.source_paths.get(mod_name)
+                    if src_path is None and local_dirs:
+                        src_path = _locate_local_source_path(
+                            mod_name, local_dirs, resolve_result.source_paths
+                        )
+                    if src_path is not None and src_path.is_file():
+                        try:
+                            updated_sources[mod_name], _ = _read_local_source(src_path)
+                        except OSError:
+                            pass
+                if updated_sources:
+                    findings = [
+                        replace(f, line=None, column=None) if f.module in updated_sources else f
+                        for f in findings
+                    ]
+                    findings = _attach_locations(findings, updated_sources)
         findings = _order_findings(findings)
 
     summary = LintSummary(
@@ -2693,6 +2719,22 @@ def format_lint_report_text(report: LintReport) -> str:
 
 _SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 
+_WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:[\\/]")
+
+
+def _to_sarif_uri(raw: str) -> str:
+    """Convert a filesystem path or module name to an RFC 3986 URI for SARIF."""
+    if raw.startswith("\\\\"):
+        posix = raw.lstrip("\\").replace("\\", "/")
+        return "file://" + quote(posix, safe="/")
+    if _WINDOWS_DRIVE_RE.match(raw):
+        posix = raw.replace("\\", "/")
+        return f"file:///{posix[:2]}{quote(posix[2:], safe='/')}"
+    if raw.startswith("/"):
+        return "file://" + quote(raw, safe="/")
+    return quote(raw.replace("\\", "/"), safe="/")
+
+
 _SARIF_RULE_METADATA: dict[str, tuple[str, str]] = {
     CheckId.MISSING_IMPORT.value: (
         "Symbol referenced without import or local definition",
@@ -2762,7 +2804,9 @@ def lint_report_to_sarif_dict(report: LintReport) -> dict[str, Any]:
         uri = report.source_paths.get(finding.module)
         if uri is not None or finding.line is not None:
             phys: dict[str, Any] = {
-                "artifactLocation": {"uri": uri if uri is not None else finding.module}
+                "artifactLocation": {
+                    "uri": _to_sarif_uri(uri if uri is not None else finding.module)
+                }
             }
             if finding.line is not None:
                 region: dict[str, Any] = {"startLine": finding.line}
@@ -2784,7 +2828,9 @@ def lint_report_to_sarif_dict(report: LintReport) -> dict[str, Any]:
                 "message": {"text": err_msg},
             }
             if uri is not None or diag.line is not None:
-                phys = {"artifactLocation": {"uri": uri if uri is not None else name}}
+                phys = {
+                    "artifactLocation": {"uri": _to_sarif_uri(uri if uri is not None else name)}
+                }
                 if diag.line is not None:
                     region = {"startLine": diag.line}
                     if diag.col is not None:
@@ -2801,7 +2847,9 @@ def lint_report_to_sarif_dict(report: LintReport) -> dict[str, Any]:
                 "message": {"text": err_msg},
             }
             if uri is not None:
-                res["locations"] = [{"physicalLocation": {"artifactLocation": {"uri": uri}}}]
+                res["locations"] = [
+                    {"physicalLocation": {"artifactLocation": {"uri": _to_sarif_uri(uri)}}}
+                ]
             results.append(res)
 
     rule_ids = [c.value for c in CheckId] + sorted(extra_rule_ids)
