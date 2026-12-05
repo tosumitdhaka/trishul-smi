@@ -22,11 +22,14 @@ without stale state.
 from __future__ import annotations
 
 import logging
+import re
 from typing import TYPE_CHECKING, TypeGuard
 
 from trishul_smi.output.json_fmt import JsonFormatter
 
 if TYPE_CHECKING:
+    from importlib.metadata import EntryPoint
+
     from trishul_smi.output.base import FormatterProtocol
 
 logger = logging.getLogger(__name__)
@@ -40,23 +43,57 @@ BUILTIN_FORMATTERS: dict[str, type[FormatterProtocol]] = {
     "json": JsonFormatter,
 }
 
+_FILE_SUFFIX_RE = re.compile(r"^\.[A-Za-z0-9._-]+$")
+
+
+def _is_valid_file_suffix(suffix: object) -> bool:
+    """Validate that a formatter's FILE_SUFFIX is a safe filename extension."""
+    return (
+        isinstance(suffix, str)
+        and bool(_FILE_SUFFIX_RE.fullmatch(suffix))
+        and ".." not in suffix
+        and "/" not in suffix
+        and "\\" not in suffix
+    )
+
 
 def _is_formatter_class(obj: object) -> TypeGuard[type[FormatterProtocol]]:
     """True if *obj* is a class structurally conforming to FormatterProtocol."""
     return (
         isinstance(obj, type)
-        and isinstance(getattr(obj, "FILE_SUFFIX", None), str)
+        and _is_valid_file_suffix(getattr(obj, "FILE_SUFFIX", None))
         and callable(getattr(obj, "format", None))
     )
+
+
+def _load_entry_point(ep: EntryPoint) -> type[FormatterProtocol] | None:
+    """Load and validate a single formatter entry point, warning on failure."""
+    try:
+        loaded = ep.load()
+    except Exception as exc:  # noqa: BLE001 — a broken plugin must not crash the run
+        logger.warning("Skipping broken formatter plugin %r (%s): %s", ep.name, ep.value, exc)
+        return None
+    if not _is_formatter_class(loaded):
+        logger.warning(
+            "Skipping formatter plugin %r (%s): loaded object is not a "
+            "formatter class (requires a valid FILE_SUFFIX attribute and a "
+            "format(module) method)",
+            ep.name,
+            ep.value,
+        )
+        return None
+    return loaded
 
 
 def discover_plugins() -> dict[str, type[FormatterProtocol]]:
     """Load formatter classes from the ``trishul_smi.formatters`` entry points.
 
     Broken entry points — import errors, non-class targets, or classes missing
-    the structural formatter surface (``FILE_SUFFIX`` + ``format()``) — are
-    skipped with a logged warning instead of raising. Entry points whose name
-    collides with a built-in format are skipped as well.
+    the structural formatter surface (valid ``FILE_SUFFIX`` + ``format()``) —
+    are skipped with a logged warning instead of raising. Entry points whose
+    name collides with a built-in format or an earlier plugin are skipped with
+    a warning as well. Discovery order is deterministic: sorted by
+    ``(ep.name, ep.value)``.
 
     Returns a mapping of format name → formatter class. No caching: every call
     re-reads distribution metadata so monkeypatched tests stay isolated.
@@ -66,25 +103,29 @@ def discover_plugins() -> dict[str, type[FormatterProtocol]]:
         from importlib.metadata import entry_points
     except ImportError:  # pragma: no cover — importlib.metadata is stdlib
         return plugins
-    for ep in list(entry_points(group=ENTRY_POINT_GROUP)):
+    eps = sorted(
+        entry_points(group=ENTRY_POINT_GROUP),
+        key=lambda ep: (ep.name, ep.value),
+    )
+    for ep in eps:
         name = ep.name
-        if name in BUILTIN_FORMATTERS or name in plugins:
-            continue
-        try:
-            loaded = ep.load()
-        except Exception as exc:  # noqa: BLE001 — a broken plugin must not crash the run
-            logger.warning("Skipping broken formatter plugin %r (%s): %s", name, ep.value, exc)
-            continue
-        if not _is_formatter_class(loaded):
+        if name in BUILTIN_FORMATTERS:
             logger.warning(
-                "Skipping formatter plugin %r (%s): loaded object is not a "
-                "formatter class (requires a FILE_SUFFIX attribute and a "
-                "format(module) method)",
+                "Skipping formatter plugin %r (%s): cannot shadow built-in format",
                 name,
                 ep.value,
             )
             continue
-        plugins[name] = loaded
+        if name in plugins:
+            logger.warning(
+                "Skipping duplicate formatter plugin %r (%s): already registered",
+                name,
+                ep.value,
+            )
+            continue
+        loaded = _load_entry_point(ep)
+        if loaded is not None:
+            plugins[name] = loaded
     return plugins
 
 
@@ -101,16 +142,39 @@ def available_formats() -> list[str]:
 def resolve_formatter(name: str) -> type[FormatterProtocol]:
     """Resolve a format name to its formatter class.
 
-    Built-ins are checked first; entry-point plugins are only discovered for
-    names that are not built-in, so a plugin named ``json`` is never used.
+    Built-ins are checked first; otherwise only entry points matching *name*
+    are loaded lazily (so unrelated broken or slow plugins are never imported).
     Unknown names raise a ``ValueError`` listing every available format,
     marking which are plugins.
     """
     if name in BUILTIN_FORMATTERS:
         return BUILTIN_FORMATTERS[name]
-    plugins = discover_plugins()
-    if name in plugins:
-        return plugins[name]
+
+    try:
+        from importlib.metadata import entry_points
+    except ImportError:  # pragma: no cover — importlib.metadata is stdlib
+        matching_eps: list[EntryPoint] = []
+    else:
+        matching_eps = sorted(
+            entry_points(group=ENTRY_POINT_GROUP, name=name),
+            key=lambda ep: (ep.name, ep.value),
+        )
+
+    selected: type[FormatterProtocol] | None = None
+    for ep in matching_eps:
+        if selected is not None:
+            logger.warning(
+                "Skipping duplicate formatter plugin %r (%s): already registered",
+                ep.name,
+                ep.value,
+            )
+            continue
+        loaded = _load_entry_point(ep)
+        if loaded is not None:
+            selected = loaded
+    if selected is not None:
+        return selected
+
     if name == "pysnmp":
         # No plugin registers a `pysnmp` formatter (which is exactly what the
         # v0.5.0 removal promised as the escape hatch), so the name is gone
@@ -125,6 +189,7 @@ def resolve_formatter(name: str) -> type[FormatterProtocol]:
             f"{ENTRY_POINT_GROUP!r} entry-point group — the trishul-smi-pysnmp "
             "package does exactly that."
         )
+    plugins = discover_plugins()
     available = ", ".join(
         [f"{fmt} (built-in)" for fmt in sorted(BUILTIN_FORMATTERS)]
         + [f"{fmt} (plugin)" for fmt in sorted(plugins)]

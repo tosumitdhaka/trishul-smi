@@ -246,7 +246,8 @@ class MibCompiler:
                 out_dir.mkdir(parents=True, exist_ok=True)
             except OSError as _mkdir_exc:
                 raise WriterError(
-                    f"Cannot create output directory {out_dir}: {_mkdir_exc}"
+                    f"Cannot create output directory {out_dir}: {_mkdir_exc}",
+                    path=out_dir,
                 ) from _mkdir_exc
 
         # Fixed-point propagation guarantees transitive blocking even if a
@@ -298,7 +299,9 @@ class MibCompiler:
                     except OSError as _write_exc:
                         raise WriterError(
                             f"Cannot write {fmt_name} output for {module.name} "
-                            f"to {out_path}: {_write_exc}"
+                            f"to {out_path}: {_write_exc}",
+                            module=module.name,
+                            path=out_path,
                         ) from _write_exc
                     output_paths.append(out_path)
                     if fmt_name == "json":
@@ -370,7 +373,8 @@ class MibCompiler:
                 oid_index_written = True
             except OSError as _oid_index_exc:
                 raise WriterError(
-                    f"Cannot write OID index {oid_index_path}: {_oid_index_exc}"
+                    f"Cannot write OID index {oid_index_path}: {_oid_index_exc}",
+                    path=oid_index_path,
                 ) from _oid_index_exc
 
         if not self._config.dry_run and self._config.emit_manifest and emitted_json_modules:
@@ -389,7 +393,8 @@ class MibCompiler:
                 )
             except OSError as _manifest_exc:
                 raise WriterError(
-                    f"Cannot write bundle manifest {manifest_path}: {_manifest_exc}"
+                    f"Cannot write bundle manifest {manifest_path}: {_manifest_exc}",
+                    path=manifest_path,
                 ) from _manifest_exc
 
         return results

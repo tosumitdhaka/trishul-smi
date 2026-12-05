@@ -95,7 +95,7 @@ class CompilerConfig:
     max_mib_size: int = 10 * 1024 * 1024  # 10 MB
 
     # Output content flags
-    no_texts: bool = False  # suppress setDescription/setOrganization/setRevisions/TC description
+    no_texts: bool = False  # omit description, organization, contactinfo, and revision text
     emit_manifest: bool = False
     emit_oid_index: bool = False
     dry_run: bool = False

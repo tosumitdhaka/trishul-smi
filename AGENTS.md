@@ -88,4 +88,4 @@ Per-release plans live in `docs/plans/<version>_plan.md` (e.g. `docs/plans/v0.4.
 
 ### Testing
 
-Tests live in `tests/`. `conftest.py` provides shared fixtures; `helpers.py` has builder helpers for model objects. HTTP calls are mocked with `pytest-httpx`. Async tests use `pytest-asyncio`.
+Tests live in `tests/`. `conftest.py` provides shared fixtures; `helpers.py` provides the shared `MockReader` in-memory test double. HTTP calls are mocked with `pytest-httpx`. Async tests use `pytest-asyncio`.

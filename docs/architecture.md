@@ -1,6 +1,6 @@
 # trishul-smi — Architecture
 
-> **Last updated:** 2026-09-28
+> **Last updated:** 2026-12-05
 
 ---
 
@@ -53,7 +53,7 @@ docs/
 └── CHANGELOG.md           ← version history
 
 trishul_smi/
-├── __init__.py            ← package version export
+├── __init__.py            ← public API exports, __version__, lazy HttpReader
 ├── __main__.py            ← python -m trishul_smi entry
 ├── compiler.py            ← MibCompiler: pipeline orchestrator
 ├── config.py              ← CompilerConfig dataclass
@@ -105,7 +105,7 @@ trishul_smi/
 
 tests/
 ├── conftest.py            ← shared pytest fixtures
-├── helpers.py             ← model builder helpers
+├── helpers.py             ← shared MockReader test double
 ├── test_cache_fingerprint.py
 ├── test_cli.py
 ├── test_cli_cached.py
@@ -303,7 +303,7 @@ class MibResolver:
 
 **Algorithm:**
 1. BFS over the import graph — each wave fetched concurrently via `asyncio.gather(return_exceptions=True)`
-2. Check the cache against the fetched text's sha256 fingerprint; parse cache-missing text in the thread pool (`asyncio.to_thread`) after the fetch wave completes
+2. Check the cache against the fetched text's sha256 fingerprint; parse cache-missing texts concurrently in the bounded `_PARSE_EXECUTOR` thread pool after the fetch wave completes
 3. Topological sort via Kahn's algorithm (`resolver/dependency.py`) — import edges are mapped through the alias map first (#39); `sorted()` for deterministic output
 4. `CircularDependencyError` includes the cycle members and propagates immediately
 5. `MibSizeLimitError` propagates immediately; per-module fetch/parse failures are collected in `ResolveResult.errors`
@@ -353,7 +353,7 @@ class MibCompiler:
 **Compile flow:**
 ```
 1. MibResolver.resolve(mib_names)
-   → BFS + asyncio.gather(fetch) + synchronous parse wave
+   → BFS + asyncio.gather(fetch) + off-loop _PARSE_EXECUTOR parallel wave parsing
    → topological_sort → ResolveResult
 2. if JSON output is enabled:
      create one shared JSON artifact metadata block for the compile run

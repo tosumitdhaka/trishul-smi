@@ -6,6 +6,7 @@ For v0.4.1, module JSON remains the source of truth. Sidecars such as
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any
 
@@ -15,6 +16,8 @@ from trishul_smi.models.mib_module import MibModule
 from trishul_smi.models.mib_object import MibObject
 from trishul_smi.output.json_contract import derive_nodetypes, object_class, runtime_oid
 from trishul_smi.output.json_ir import JsonArtifactMetadata
+
+logger = logging.getLogger(__name__)
 
 MANIFEST_FILENAME = "manifest.json"
 OID_INDEX_FILENAME = "oid_index.json"
@@ -104,7 +107,7 @@ def build_oid_index_bytes(
     """Return the deterministic ``oid_index.json`` payload."""
     artifacts = _final_artifacts(modules)
     oid_map: dict[str, dict[str, str]] = {}
-    duplicate_oids: set[str] = set()
+    duplicate_modules: dict[str, set[str]] = {}
 
     for artifact in artifacts:
         nodetypes = derive_nodetypes(artifact.module_data)
@@ -114,7 +117,7 @@ def build_oid_index_bytes(
                 continue
             _merge_oid_index_entry(
                 oid_map,
-                duplicate_oids,
+                duplicate_modules,
                 oid,
                 _oid_index_entry(artifact.module, obj, nodetypes),
             )
@@ -124,10 +127,24 @@ def build_oid_index_bytes(
                 continue
             _merge_oid_index_entry(
                 oid_map,
-                duplicate_oids,
+                duplicate_modules,
                 oid,
                 _oid_index_entry(artifact.module, notif, nodetypes),
             )
+
+    if duplicate_modules:
+        details = ", ".join(
+            f"{oid} ({', '.join(sorted(mods))})"
+            for oid, mods in sorted(
+                duplicate_modules.items(), key=lambda item: _oid_sort_key(item[0])
+            )
+        )
+        logger.warning(
+            "Omitting %d duplicate OID(s) from %s: %s",
+            len(duplicate_modules),
+            OID_INDEX_FILENAME,
+            details,
+        )
 
     payload: dict[str, Any] = {
         "schema_version": artifact_metadata.schema_version,
@@ -144,7 +161,7 @@ def build_oid_index_bytes(
 
 def _merge_oid_index_entry(
     oid_map: dict[str, dict[str, str]],
-    duplicate_oids: set[str],
+    duplicate_modules: dict[str, set[str]],
     oid: str,
     entry: dict[str, str],
 ) -> None:
@@ -153,12 +170,13 @@ def _merge_oid_index_entry(
     ``oid_index.json`` is an optional accelerator, so ambiguous duplicate OIDs
     are omitted rather than forcing consumers to pick an arbitrary winner.
     """
-    if oid in duplicate_oids:
+    if oid in duplicate_modules:
+        duplicate_modules[oid].add(entry["module"])
         return
 
     if oid in oid_map:
-        duplicate_oids.add(oid)
-        oid_map.pop(oid, None)
+        existing = oid_map.pop(oid)
+        duplicate_modules[oid] = {existing["module"], entry["module"]}
         return
 
     oid_map[oid] = entry

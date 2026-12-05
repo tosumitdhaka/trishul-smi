@@ -2,8 +2,9 @@
 
 Commands
 --------
-trishul-smi compile MIB [MIB ...]   Fetch, parse, and write MIB output files.
-trishul-smi lint MIB [MIB ...]      Validate MIBs against the v1 lint check set.
+trishul-smi compile [MIB ...]       Fetch, parse, and write MIB output files.
+trishul-smi lint [MIB ...]          Validate MIBs against the v1 lint check set.
+trishul-smi convert FILE.py         Convert a compiled PySNMP .py MIB to JSON.
 trishul-smi version                 Print the installed package version.
 
 Examples
@@ -52,25 +53,18 @@ from __future__ import annotations
 
 import asyncio
 import importlib.metadata
-import json
-import re
 import signal
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import typer
-from rich import box
 from rich.console import Console
-from rich.table import Table
-
-from trishul_smi.compiler import MibCompiler
-from trishul_smi.config import CompilerConfig, validate_mib_name
-from trishul_smi.errors import WriterError
-from trishul_smi.lint import Severity, format_lint_report_text, lint_report_to_dict, run_lint
-from trishul_smi.models import CompileResult
-from trishul_smi.output.registry import BUILTIN_FORMATTERS, discover_plugins
 
 if TYPE_CHECKING:
+    from trishul_smi.compiler import MibCompiler
+    from trishul_smi.config import CompilerConfig
+    from trishul_smi.models import CompileResult
     from trishul_smi.watch import WatchSummary
 
 app = typer.Typer(
@@ -89,6 +83,38 @@ err = Console(stderr=True)
 # ---------------------------------------------------------------------------
 
 
+def _get_version() -> str:
+    """Return the installed package version, falling back to trishul_smi.version.VERSION."""
+    try:
+        return importlib.metadata.version("trishul-smi")
+    except importlib.metadata.PackageNotFoundError:
+        from trishul_smi.version import VERSION
+
+        return VERSION
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        console.print(f"trishul-smi {_get_version()}")
+        raise typer.Exit(0)
+
+
+@app.callback()
+def _main_callback(
+    version_flag: Annotated[
+        bool,
+        typer.Option(
+            "--version",
+            "-V",
+            callback=_version_callback,
+            is_eager=True,
+            help="Print the installed trishul-smi version and exit.",
+        ),
+    ] = False,
+) -> None:
+    """Compile SNMP MIB definitions to portable JSON."""
+
+
 def _resolve_cache_dir(raw: str | None) -> Path | None:
     """Convert the --cache-dir CLI string to the Path | None expected by CompilerConfig.
 
@@ -105,20 +131,85 @@ def _resolve_cache_dir(raw: str | None) -> Path | None:
     return Path(raw)
 
 
-# WriterError messages from the compile pipeline name the affected module:
-# "Cannot write <fmt> output for <MODULE> to <path>: ...". Bundle-level
-# failures (output-dir creation, OID index, manifest) do not.
-_WRITER_ERROR_MODULE_RE = re.compile(r"\boutput for ([A-Za-z0-9_.-]+) to ")
+def _resolve_and_validate_mibs(
+    mib_names: list[str] | None,
+    mib_dirs: list[Path] | None,
+    *,
+    use_http: bool,
+    verb: str,
+) -> tuple[list[Path], list[str]]:
+    """Validate MIB sources, auto-discover from ``--mib-dir`` when needed, and validate names.
 
-
-def _module_from_writer_error(message: str) -> str | None:
-    """Extract the module name from a WriterError message, if it names one.
-
-    Returns None for bundle-level WriterErrors (output-dir creation, OID
-    index, manifest) that do not blame a single module.
+    Routes all diagnostic messages (warnings, errors, discovery counts) to ``err``
+    so stdout stays clean for machine-readable modes like ``lint --format json``.
     """
-    match = _WRITER_ERROR_MODULE_RE.search(message)
-    return match.group(1) if match else None
+    from trishul_smi.config import validate_mib_name
+
+    if not mib_dirs and not use_http:
+        err.print(
+            "[bold red]Error:[/bold red] No MIB source configured. "
+            "Pass --mib-dir to read from a local directory, "
+            "or add --online to fetch from HTTP sources."
+        )
+        raise typer.Exit(2)
+
+    valid_mib_dirs: list[Path] = []
+    for d in mib_dirs or []:
+        if d.is_dir():
+            valid_mib_dirs.append(d)
+        else:
+            err.print(f"[yellow]Warning:[/yellow] --mib-dir {d} is not a directory, skipping.")
+
+    if not valid_mib_dirs and not use_http:
+        err.print(
+            "[bold red]Error:[/bold red] None of the specified --mib-dir paths is a valid "
+            "directory, and --online is not enabled."
+        )
+        raise typer.Exit(2)
+
+    # Auto-discover MIB names from --mib-dir when none are specified explicitly
+    # (stem dedup, first --mib-dir wins).
+    resolved_names: list[str] = list(mib_names) if mib_names else []
+    if not resolved_names:
+        if not valid_mib_dirs:
+            err.print(
+                "[bold red]Error:[/bold red] No MIB names given and no --mib-dir to discover from."
+            )
+            raise typer.Exit(2)
+        seen: set[str] = set()
+        for d in valid_mib_dirs:
+            for f in sorted(d.iterdir()):
+                if f.is_file() and f.suffix.lower() in {"", ".mib", ".my", ".txt"}:
+                    name = f.stem
+                    if name not in seen:
+                        seen.add(name)
+                        resolved_names.append(name)
+        if not resolved_names:
+            err.print(
+                "[bold red]Error:[/bold red] No MIB files found in the given --mib-dir directories."
+            )
+            raise typer.Exit(2)
+        err.print(f"[dim]Discovered {len(resolved_names)} MIBs from --mib-dir[/dim]")
+
+    # MIB-name validation choke point (issue #22): every name that reaches the
+    # compiler or lint engine — explicit CLI args AND --mib-dir auto-discovered
+    # stems — flows through resolved_names, so this single loop covers both
+    # entry paths. Names are later interpolated into filesystem paths
+    # (FileReader) and HTTP URL templates (HttpReader); rejecting anything
+    # outside the allowlist here prevents path/URL escapes.
+    invalid_names: list[str] = []
+    for name in resolved_names:
+        try:
+            validate_mib_name(name)
+        except ValueError as exc:
+            invalid_names.append(str(exc))
+    if invalid_names:
+        for msg in invalid_names:
+            err.print(f"[bold red]Error:[/bold red] {msg}")
+        err.print(f"No MIBs were {verb} — fix the invalid name(s) and retry.")
+        raise typer.Exit(2)
+
+    return valid_mib_dirs, resolved_names
 
 
 # ---------------------------------------------------------------------------
@@ -129,11 +220,7 @@ def _module_from_writer_error(message: str) -> str | None:
 @app.command()
 def version() -> None:
     """Print the installed trishul-smi version."""
-    try:
-        v = importlib.metadata.version("trishul-smi")
-    except importlib.metadata.PackageNotFoundError:
-        v = "(development — not installed via pip)"
-    console.print(f"trishul-smi {v}")
+    console.print(f"trishul-smi {_get_version()}")
 
 
 # ---------------------------------------------------------------------------
@@ -159,7 +246,7 @@ def compile(  # noqa: A001
         typer.Option(
             "--format",
             "-f",
-            help="Output format: json (default).",
+            help="Output format: json (default). Repeat for multiple.",
         ),
     ] = None,
     emit_manifest: Annotated[
@@ -264,8 +351,9 @@ def compile(  # noqa: A001
     ] = False,
 ) -> None:
     """Compile one or more MIB definitions and all transitive dependencies."""
-
     if list_formats:
+        from trishul_smi.output.registry import BUILTIN_FORMATTERS, discover_plugins
+
         plugins = discover_plugins()
         console.print("Available output formats:")
         for name in sorted(BUILTIN_FORMATTERS):
@@ -273,6 +361,9 @@ def compile(  # noqa: A001
         for name in sorted(plugins):
             console.print(f"  {name} (plugin)")
         raise typer.Exit(0)
+
+    from trishul_smi.compiler import MibCompiler
+    from trishul_smi.config import CompilerConfig
 
     try:
         # dict[str, Any]: values are either list[str] or left absent entirely.
@@ -309,61 +400,9 @@ def compile(  # noqa: A001
         )
         raise typer.Exit(2)
 
-    if not mib_dirs and not use_http:
-        err.print(
-            "[bold red]Error:[/bold red] No MIB source configured. "
-            "Pass --mib-dir to read from a local directory, "
-            "or add --online to fetch from HTTP sources."
-        )
-        raise typer.Exit(2)
-
-    for d in mib_dirs or []:
-        if not d.is_dir():
-            err.print(f"[yellow]Warning:[/yellow] --mib-dir {d} is not a directory, skipping.")
-
-    # Auto-discover MIB names from --mib-dir when none are specified explicitly.
-    resolved_names: list[str] = list(mib_names) if mib_names else []
-    if not resolved_names:
-        if not mib_dirs:
-            err.print(
-                "[bold red]Error:[/bold red] No MIB names given and no --mib-dir to discover from."
-            )
-            raise typer.Exit(2)
-        seen: set[str] = set()
-        for d in mib_dirs:
-            if not d.is_dir():
-                continue
-            for f in sorted(d.iterdir()):
-                if f.is_file() and f.suffix.lower() in {"", ".mib", ".my", ".txt"}:
-                    name = f.stem
-                    if name not in seen:
-                        seen.add(name)
-                        resolved_names.append(name)
-        if not resolved_names:
-            err.print(
-                "[bold red]Error:[/bold red] No MIB files found in the given --mib-dir directories."  # noqa: E501
-            )
-            raise typer.Exit(2)
-        console.print(f"[dim]Discovered {len(resolved_names)} MIBs from --mib-dir[/dim]")
-
-    # MIB-name validation choke point (issue #22): every name that reaches the
-    # compiler — explicit CLI args AND --mib-dir auto-discovered stems — flows
-    # through resolved_names, so this single loop covers both entry paths.
-    # Names are later interpolated into filesystem paths (FileReader) and HTTP
-    # URL templates (HttpReader); rejecting anything outside the allowlist here
-    # prevents path/URL escapes. Report each offender as a clear per-name usage
-    # error (exit 2), never an unhandled crash.
-    invalid_names: list[str] = []
-    for name in resolved_names:
-        try:
-            validate_mib_name(name)
-        except ValueError as exc:
-            invalid_names.append(str(exc))
-    if invalid_names:
-        for msg in invalid_names:
-            err.print(f"[bold red]Error:[/bold red] {msg}")
-        err.print("No MIBs were compiled — fix the invalid name(s) and retry.")
-        raise typer.Exit(2)
+    valid_mib_dirs, resolved_names = _resolve_and_validate_mibs(
+        mib_names, mib_dirs, use_http=use_http, verb="compiled"
+    )
 
     if watch:
         console.print(
@@ -375,7 +414,7 @@ def compile(  # noqa: A001
                 _watch_async(
                     compiler,
                     config,
-                    mib_dirs or [],
+                    valid_mib_dirs,
                     resolved_names,
                     use_http=use_http,
                     verbose=verbose,
@@ -411,7 +450,7 @@ def compile(  # noqa: A001
     )
     try:
         results = asyncio.run(
-            _compile_async(compiler, config, mib_dirs or [], resolved_names, use_http=use_http)
+            _compile_async(compiler, config, valid_mib_dirs, resolved_names, use_http=use_http)
         )
     except KeyboardInterrupt:
         err.print("\n[yellow]Interrupted.[/yellow]")
@@ -558,6 +597,14 @@ def lint(
         )
         raise typer.Exit(2)
 
+    from trishul_smi.config import CompilerConfig
+    from trishul_smi.lint import (
+        Severity,
+        format_lint_report_text,
+        lint_report_to_dict,
+        run_lint,
+    )
+
     try:
         # dict[str, Any]: values are either list[str] or left absent entirely.
         # Any is correct here — mypy cannot check **kwargs spread into a dataclass.
@@ -578,68 +625,16 @@ def lint(
 
     use_http = online or bool(sources)
 
-    if not mib_dirs and not use_http:
-        err.print(
-            "[bold red]Error:[/bold red] No MIB source configured. "
-            "Pass --mib-dir to read from a local directory, "
-            "or add --online to fetch from HTTP sources."
-        )
-        raise typer.Exit(2)
-
-    for d in mib_dirs or []:
-        if not d.is_dir():
-            err.print(f"[yellow]Warning:[/yellow] --mib-dir {d} is not a directory, skipping.")
-
-    # Auto-discover MIB names from --mib-dir when none are specified explicitly
-    # (same semantics as compile: stem dedup, first --mib-dir wins).
-    resolved_names: list[str] = list(mib_names) if mib_names else []
-    if not resolved_names:
-        if not mib_dirs:
-            err.print(
-                "[bold red]Error:[/bold red] No MIB names given and no --mib-dir to discover from."
-            )
-            raise typer.Exit(2)
-        seen: set[str] = set()
-        for d in mib_dirs:
-            if not d.is_dir():
-                continue
-            for f in sorted(d.iterdir()):
-                if f.is_file() and f.suffix.lower() in {"", ".mib", ".my", ".txt"}:
-                    name = f.stem
-                    if name not in seen:
-                        seen.add(name)
-                        resolved_names.append(name)
-        if not resolved_names:
-            err.print(
-                "[bold red]Error:[/bold red] No MIB files found in the given --mib-dir directories."  # noqa: E501
-            )
-            raise typer.Exit(2)
-        err.print(f"[dim]Discovered {len(resolved_names)} MIBs from --mib-dir[/dim]")
-
-    # MIB-name validation choke point (issue #22): every name that reaches the
-    # lint engine — explicit CLI args AND --mib-dir auto-discovered stems —
-    # flows through resolved_names, so this single loop covers both entry paths.
-    # Names are later interpolated into filesystem paths (FileReader) and HTTP
-    # URL templates (HttpReader); rejecting anything outside the allowlist here
-    # prevents path/URL escapes.
-    invalid_names: list[str] = []
-    for name in resolved_names:
-        try:
-            validate_mib_name(name)
-        except ValueError as exc:
-            invalid_names.append(str(exc))
-    if invalid_names:
-        for msg in invalid_names:
-            err.print(f"[bold red]Error:[/bold red] {msg}")
-        err.print("No MIBs were linted — fix the invalid name(s) and retry.")
-        raise typer.Exit(2)
+    valid_mib_dirs, resolved_names = _resolve_and_validate_mibs(
+        mib_names, mib_dirs, use_http=use_http, verb="linted"
+    )
 
     try:
         report = asyncio.run(
             run_lint(
                 resolved_names,
                 config,
-                mib_dirs=mib_dirs or [],
+                mib_dirs=valid_mib_dirs,
                 use_http=use_http,
                 fix=fix,
                 diff=diff,
@@ -654,17 +649,22 @@ def lint(
         err.print(f"[bold red]Fatal error:[/bold red] {exc}")
         raise typer.Exit(1) from exc
 
-    # markup=False: finding messages may contain rich markup characters
-    # (e.g. "[json] ...") and must be printed verbatim. soft_wrap for JSON
-    # always (a wrapped document would be invalid JSON when piped); text mode
-    # only wraps on a real terminal, never when piped to a file or CI.
     if output_format == "json":
-        console.print(
-            json.dumps(lint_report_to_dict(report), indent=2),
-            markup=False,
-            soft_wrap=True,
+        import orjson
+
+        # Bypass rich.Console completely so FORCE_COLOR=1 or TTY settings can
+        # never inject ANSI escape codes into machine-readable JSON output.
+        sys.stdout.buffer.write(
+            orjson.dumps(
+                lint_report_to_dict(report),
+                option=orjson.OPT_INDENT_2 | orjson.OPT_APPEND_NEWLINE,
+            )
         )
+        sys.stdout.buffer.flush()
     else:
+        # markup=False: finding messages may contain rich markup characters
+        # (e.g. "[json] ...") and must be printed verbatim. Text mode only wraps
+        # on a real terminal, never when piped to a file or CI.
         console.print(
             format_lint_report_text(report),
             markup=False,
@@ -742,6 +742,8 @@ async def _watch_async(
     the same compiler and reader chain. Returns a WatchSummary on clean stop
     (Ctrl-C, max_cycles, or stop_event).
     """
+    from trishul_smi.errors import WriterError
+    from trishul_smi.models import CompileResult
     from trishul_smi.reader.localfile import FileReader
     from trishul_smi.watch import run_watch
 
@@ -783,13 +785,12 @@ async def _watch_async(
             # session survives, and the module recovers once a later cycle
             # writes its output successfully.
             err.print(f"[bold red]Write error:[/bold red] {exc}")
-            module = _module_from_writer_error(str(exc))
-            if module is None:
+            if exc.module is None:
                 # A bundle-level failure (output-dir creation, OID index,
                 # manifest) does not name a single module — keep the session
                 # alive; the last-known-good module outputs still stand.
                 return []
-            return [CompileResult(name=module, status="failed", error=str(exc))]
+            return [CompileResult(name=exc.module, status="failed", error=str(exc))]
 
     # Ctrl-C / SIGTERM end the watch session instead of interrupting it
     # mid-cycle: route the signal to the engine's stop_event so it returns a
@@ -844,8 +845,6 @@ async def _watch_async(
         for sig in installed:
             loop.remove_signal_handler(sig)
 
-    return await compiler.compile(*mib_names)
-
 
 # ---------------------------------------------------------------------------
 # Output formatting
@@ -853,6 +852,9 @@ async def _watch_async(
 
 
 def _print_results(results: list[CompileResult], *, verbose: bool) -> None:
+    from rich import box
+    from rich.table import Table
+
     compiled = [r for r in results if r.status == "compiled"]
     cached = [r for r in results if r.status == "cached"]
     failed = [r for r in results if r.status == "failed"]
@@ -921,10 +923,28 @@ def convert(
         Path,
         typer.Option("--output-dir", "-o", help="Directory for JSON output."),
     ] = Path("./mibs-output"),
+    no_texts: Annotated[
+        bool,
+        typer.Option(
+            "--no-texts",
+            help="Omit description, organization, and contact text from output for leaner files. "
+            "Structural metadata (OIDs, dates, types) is always preserved.",
+        ),
+    ] = False,
+    reproducible: Annotated[
+        bool,
+        typer.Option(
+            "--reproducible",
+            help="Pin generated_at to a fixed epoch so repeated converts of the "
+            "same source produce byte-identical output files.",
+        ),
+    ] = False,
 ) -> None:
     """Convert a compiled PySNMP .py MIB module to JSON."""
+    from trishul_smi.config import validate_mib_name
     from trishul_smi.convert import PySNMPReader
     from trishul_smi.output.json_fmt import JsonFormatter
+    from trishul_smi.output.json_ir import make_json_artifact_metadata
 
     if not input_file.is_file():
         err.print(f"[bold red]Error:[/bold red] {input_file} is not a file.")
@@ -949,7 +969,8 @@ def convert(
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
         out_path = output_dir / f"{module.name}.json"
-        content = JsonFormatter().format(module)
+        metadata = make_json_artifact_metadata(reproducible=reproducible)
+        content = JsonFormatter(no_texts=no_texts, artifact_metadata=metadata).format(module)
         if isinstance(content, bytes):
             out_path.write_bytes(content)
         else:

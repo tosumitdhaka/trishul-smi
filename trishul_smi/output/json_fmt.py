@@ -41,7 +41,7 @@ _INT_TOKEN_RE = re.compile(rb"-?\d+")
 
 # SMIv2 revision dates: "200003060000Z" or "9912160000Z" → ISO 8601.
 # Format: YYYYMMDDHHmmZ (12 chars, century present) or YYMMDDHHmmZ (11 chars).
-_SMI_DATE_RE = re.compile(r"^(\d{2,4})(\d{2})(\d{2})\d{4}Z$")
+_SMI_DATE_RE = re.compile(r"^(\d{4}|\d{2})(\d{2})(\d{2})\d{4}Z$")
 
 
 def _norm_desc(text: str | None) -> str | None:
@@ -173,12 +173,15 @@ def _obj_dict(
 
 def _type_dict(t: MibType, no_texts: bool = False) -> dict[str, Any]:
     d: dict[str, Any] = {
-        "class": "textualconvention",
+        "class": "textualconvention" if t.is_textual_convention else "typeassignment",
         "base_type": t.base_type,
         "constraints": t.constraints,
         "display_hint": t.display_hint,
         "status": t.status,
     }
+    enums = _enum_map(t.constraints)
+    if enums is not None:
+        d["enums"] = enums
     if not no_texts:
         d["description"] = _norm_desc(t.description)
     return d
@@ -232,7 +235,7 @@ class JsonFormatter:
             meta["contactinfo"] = module.contactinfo
             meta["description"] = _norm_desc(module.description)
             for rev_out, rev_in in zip(meta["revisions"], module.revisions, strict=True):
-                rev_out["description"] = rev_in.get("description")
+                rev_out["description"] = _norm_desc(rev_in.get("description"))
         payload["module_metadata"] = meta
 
         return _compact_int_arrays(orjson.dumps(payload, option=orjson.OPT_INDENT_2))
