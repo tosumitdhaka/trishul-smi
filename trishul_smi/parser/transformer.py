@@ -152,7 +152,7 @@ class _ComplianceGroupInfo:
 def _unquote(token: Token | str) -> str:
     s = str(token)
     if s.startswith('"') and s.endswith('"'):
-        return s[1:-1].replace('""', '"').replace('\\"', '"')
+        return s[1:-1].replace('""', '"')
     return s
 
 
@@ -188,6 +188,7 @@ def _resolve_oid(
                 parent_name = name
             else:
                 has_mid_path_symbol = True
+                parent_name = None
                 parts_int = []
                 if warnings is not None:
                     warnings.append(f"unresolvable mid-path symbolic OID arc {name!r}")
@@ -674,8 +675,6 @@ class MibTransformer(Transformer[Token, MibModule]):
         for c in children:
             if isinstance(c, str):
                 self._record_ref(c)
-            elif isinstance(c, Token) and c.type == "LOWER_ID":
-                self._record_ref(str(c))
             elif isinstance(c, list):
                 for name in c:
                     if isinstance(name, str):

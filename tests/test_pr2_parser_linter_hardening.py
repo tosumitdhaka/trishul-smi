@@ -121,6 +121,21 @@ END
         assert mod.contactinfo == "C:\\path\\"
         assert mod.description == 'Has "embedded" quotes and trailing backslash \\'
 
+    def test_unquote_preserves_literal_backslash_before_escaped_quote(self) -> None:
+        mib = """
+BS-QUOTE-MIB DEFINITIONS ::= BEGIN
+IMPORTS MODULE-IDENTITY FROM SNMPv2-SMI ;
+bsMIB MODULE-IDENTITY
+    LAST-UPDATED "202001010000Z"
+    ORGANIZATION "Test"
+    CONTACT-INFO "test@example.com"
+    DESCRIPTION  "path\\""quoted"
+    ::= { 1 3 }
+END
+"""
+        mod = SmiParser().parse(mib)
+        assert mod.description == 'path\\"quoted'
+
     def test_strip_macro_bodies_boundaries_and_single_line_macro(self) -> None:
         # Hyphenated identifiers like MY-END must not terminate MACRO stripping early,
         # and a single-line macro must emit "MACRO ::= BEGIN END" (not "BEGINEND").
@@ -485,6 +500,33 @@ END
         assert obj.oid_path == []
         assert any("unknownMidArc" in w for w in mod.warnings)
 
+    def test_resolve_oid_mid_path_symbol_after_parent_resets_parent_name(self) -> None:
+        mib = """
+MID-PARENT-MIB DEFINITIONS ::= BEGIN
+IMPORTS MODULE-IDENTITY, OBJECT-TYPE, Integer32 FROM SNMPv2-SMI ;
+myParent MODULE-IDENTITY
+    LAST-UPDATED "202001010000Z"
+    ORGANIZATION "Test"
+    CONTACT-INFO "test@example.com"
+    DESCRIPTION  "Parent."
+    ::= { 1 3 6 1 4 1 7777 }
+badChild OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Has mid-path symbolic arc after myParent."
+    ::= { myParent unknownMidArc 42 }
+END
+"""
+        mod = SmiParser().parse(mib)
+        obj = mod.objects["badChild"]
+        assert obj.oid_parent is None
+        assert obj.oid_path == []
+        assert any("unknownMidArc" in w for w in mod.warnings)
+        # resolve_oids must NOT collapse badChild onto myParent's OID.
+        resolve_oids([mod])
+        assert obj.oid_path == []
+
     def test_empty_hex_literal_in_range_bound_does_not_crash(self) -> None:
         mib = """
 HEX-BOUND-MIB DEFINITIONS ::= BEGIN
@@ -830,3 +872,31 @@ END
         assert len(dual) == 1
         assert dual[0].severity is Severity.ERROR
         assert "SYNTAX/base type" in dual[0].message
+
+    def test_missing_imports_warning_role_followed_by_non_member_error_role(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        module = MibModule(name="ROLE-ORDER-MIB", language="SMIv2")
+        # Simulate a symbol referenced first in a WARNING role ('member' / 'enterprise')
+        # and later in a non-member ERROR role ('type' or another error role).
+        monkeypatch.setattr(
+            "trishul_smi.lint._iter_references",
+            lambda _m: [
+                ("WarnThenType", "member"),
+                ("WarnThenType", "type"),
+                ("WarnThenErr", "enterprise"),
+                ("WarnThenErr", "custom-err"),
+            ],
+        )
+        monkeypatch.setitem(
+            __import__("trishul_smi.lint", fromlist=["_ROLE_LABELS"])._ROLE_LABELS,
+            "custom-err",
+            "in a custom error role",
+        )
+        findings: list[LintFinding] = []
+        _check_missing_imports(module, findings)
+        by_sym = {f.symbol: f for f in findings}
+        assert by_sym["WarnThenType"].severity is Severity.ERROR
+        assert "SYNTAX/base type" in by_sym["WarnThenType"].message
+        assert by_sym["WarnThenErr"].severity is Severity.ERROR
+        assert "custom error role" in by_sym["WarnThenErr"].message
