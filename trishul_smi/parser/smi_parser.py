@@ -18,14 +18,17 @@ Usage::
 from __future__ import annotations
 
 import atexit
+import hashlib
 import importlib.resources
 import logging
 import os
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any, ClassVar, Literal, cast
 
+import lark
 from lark import Lark, Tree, UnexpectedInput
 
 from trishul_smi.errors import ParseError
@@ -158,6 +161,19 @@ _ASN1_KEYWORDS: frozenset[str] = frozenset(
 )
 
 
+# Single-pass C-speed matcher for ASN.1 double-quoted strings (including
+# multiline strings, "" escapes, and unclosed trailing quotes) and -- comments.
+_MASK_QUOTES_COMMENTS_RE = re.compile(r'"(?:[^"]|"")*"?|--[^\r\n]*')
+_NON_NEWLINE_RE = re.compile(r"[^\r\n]+")
+
+
+def _mask_match(match: re.Match[str]) -> str:
+    token = match.group(0)
+    if "\n" not in token and "\r" not in token:
+        return " " * len(token)
+    return _NON_NEWLINE_RE.sub(lambda m: " " * len(m.group(0)), token)
+
+
 def _mask_quotes_and_comments(text: str) -> str:
     """Blank out string-literal and comment contents while keeping length.
 
@@ -172,42 +188,16 @@ def _mask_quotes_and_comments(text: str) -> str:
                                          backslashes are literal characters
       COMMENT       : /--[^\n]*/         runs to end of line
     """
-    chars = list(text)
-    length = len(text)
-    index = 0
-    in_quote = False
-    while index < length:
-        char = text[index]
-        if in_quote:
-            if char == '"':
-                if index + 1 < length and text[index + 1] == '"':
-                    chars[index] = " "
-                    chars[index + 1] = " "
-                    index += 2
-                    continue
-                in_quote = False
-                chars[index] = " "
-                index += 1
-                continue
-            if char not in "\r\n":
-                chars[index] = " "
-            index += 1
-            continue
-        if char == '"':
-            in_quote = True
-            chars[index] = " "
-            index += 1
-            continue
-        if char == "-" and index + 1 < length and text[index + 1] == "-":
-            while index < length and text[index] not in "\r\n":
-                chars[index] = " "
-                index += 1
-            continue
-        index += 1
-    return "".join(chars)
+    if '"' not in text and "--" not in text:
+        return text
+    return _MASK_QUOTES_COMMENTS_RE.sub(_mask_match, text)
 
 
-def _strip_macro_bodies(text: str) -> tuple[str, list[str]]:
+def _strip_macro_bodies(
+    text: str,
+    *,
+    _masked: str | None = None,
+) -> tuple[str, list[str]]:
     """Return ``(stripped_text, macro_body_symbols)``.
 
     The stripped text reduces every MACRO body to ``MACRO ::= BEGIN END``
@@ -216,7 +206,10 @@ def _strip_macro_bodies(text: str) -> tuple[str, list[str]]:
     Harvesting runs on the quote/comment-masked body content, so tokens
     inside DESCRIPTION strings or ``--`` comments cannot leak in.
     """
-    masked = _mask_quotes_and_comments(text)
+    if "MACRO" not in text:
+        return text, []
+
+    masked = _masked if _masked is not None else _mask_quotes_and_comments(text)
 
     def _keep_newlines(m: re.Match[str]) -> str:
         newlines = "".join(c for c in m.group(1) if c in "\r\n")
@@ -234,6 +227,8 @@ def _strip_macro_bodies(text: str) -> tuple[str, list[str]]:
             if token not in seen:
                 seen.add(token)
                 symbols.append(token)
+    if last == 0:
+        return text, []
     parts.append(text[last:])
     return "".join(parts), symbols
 
@@ -332,7 +327,27 @@ def _load_grammar(name: str) -> str:
     return (pkg / name).read_text(encoding="utf-8")
 
 
-def _detect_dialect(text: str) -> Literal["smiv2", "smiv1"]:
+def _lark_cache_path(dialect: str, grammar: str) -> str | None:
+    """Return a version- and grammar-hash-keyed Lark LALR cache file path.
+
+    Returns ``None`` when the user cache directory cannot be created (e.g.
+    read-only home directory in containerized environments), letting Lark
+    fall back cleanly to in-memory compilation.
+    """
+    try:
+        cache_dir = Path.home() / ".cache" / "trishul-smi" / "lark"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return None
+    digest = hashlib.sha256(grammar.encode("utf-8")).hexdigest()[:12]
+    return str(cache_dir / f"{dialect}_lark{lark.__version__}_{digest}.lalr")
+
+
+def _detect_dialect(
+    text: str,
+    *,
+    _masked: str | None = None,
+) -> Literal["smiv2", "smiv1"]:
     """Heuristic: SMIv2 if IMPORTS references an SMIv2 module or uses SMIv2 constructs.
 
     Detection runs on a quote/comment-masked copy of *text* and only
@@ -342,7 +357,7 @@ def _detect_dialect(text: str) -> Literal["smiv2", "smiv1"]:
     (issue #41), so a comment or DESCRIPTION merely mentioning "SNMPv2-SMI"
     can no longer force the v2 grammar onto an SMIv1 module.
     """
-    masked = _mask_quotes_and_comments(text)
+    masked = _masked if _masked is not None else _mask_quotes_and_comments(text)
     if _FROM_SMIV2_PATTERN.search(masked):
         return "smiv2"
     if _SMIV2_CONSTRUCT_PATTERN.search(masked):
@@ -391,18 +406,51 @@ class SmiParser:
         parser_cache = self._get_thread_parser_cache()
         if key not in parser_cache:
             grammar = self._get_grammar(dialect)
-            parser_cache[key] = Lark(
-                grammar,
-                parser="earley" if earley else "lalr",
-                propagate_positions=True,
-                # maybe_placeholder removed in Lark >= 1.2 — do not add back.
-            )
+            if earley:
+                parser_cache[key] = Lark(
+                    grammar,
+                    parser="earley",
+                    propagate_positions=False,
+                    # maybe_placeholder removed in Lark >= 1.2 — do not add back.
+                )
+            else:
+                transformer = MibTransformer(dialect=dialect)
+                cache_path = _lark_cache_path(dialect, grammar)
+                if cache_path is not None:
+                    try:
+                        parser_cache[key] = Lark(
+                            grammar,
+                            parser="lalr",
+                            propagate_positions=False,
+                            transformer=transformer,
+                            cache=cache_path,
+                        )
+                        return parser_cache[key]
+                    except Exception:  # noqa: BLE001
+                        logger.debug(
+                            "Lark LALR cache load failed for %s; rebuilding uncached",
+                            dialect,
+                        )
+                parser_cache[key] = Lark(
+                    grammar,
+                    parser="lalr",
+                    propagate_positions=False,
+                    transformer=transformer,
+                )
         return parser_cache[key]
 
     def _try_parse(self, raw: str) -> MibModule:
-        stripped, macro_body_symbols = _strip_macro_bodies(raw)
+        masked: str | None = None
+        if "MACRO" in raw:
+            masked = _mask_quotes_and_comments(raw)
+            stripped, macro_body_symbols = _strip_macro_bodies(raw, _masked=masked)
+            if stripped is not raw:
+                masked = None
+        else:
+            stripped, macro_body_symbols = raw, []
+
         dialect: Literal["smiv2", "smiv1"] = (
-            _detect_dialect(stripped) if self._dialect == "auto" else self._dialect
+            _detect_dialect(stripped, _masked=masked) if self._dialect == "auto" else self._dialect
         )
 
         def _finish(tree: Tree[Any]) -> MibModule:
@@ -414,8 +462,15 @@ class SmiParser:
             return module
 
         try:
-            tree = self._get_parser(dialect, earley=False).parse(stripped)
-            return _finish(tree)
+            lalr_parser = self._get_parser(dialect, earley=False)
+            inline_transformer = getattr(getattr(lalr_parser, "options", None), "transformer", None)
+            if isinstance(inline_transformer, MibTransformer):
+                inline_transformer.reset()
+            parsed = lalr_parser.parse(stripped)
+            if isinstance(parsed, MibModule):
+                parsed.macro_body_symbols = macro_body_symbols
+                return parsed
+            return _finish(parsed)
         except UnexpectedInput:
             pass
         except Exception as exc:

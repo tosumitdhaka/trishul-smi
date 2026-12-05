@@ -41,7 +41,7 @@ symbol : UPPER_ID | LOWER_ID
 
 import_symbol : symbol
               | "INTEGER"               -> integer_import_symbol
-              | "OCTET" "STRING"        -> octet_string_import_symbol
+              | OCTET_KW "STRING"       -> octet_string_import_symbol
               | "OBJECT" "IDENTIFIER"   -> object_identifier_import_symbol
               | "BITS"                  -> bits_import_symbol
               | "NULL"                  -> null_import_symbol
@@ -136,7 +136,7 @@ tag_class   : "UNIVERSAL" | "APPLICATION" | "PRIVATE"
 tag_mode    : "IMPLICIT" | "EXPLICIT"
 
 builtin_type : "INTEGER"          [integer_enum | constraint]  -> integer_type
-             | "OCTET" "STRING"   [size_constraint | constraint] -> octet_string_type
+             | OCTET_KW "STRING"  [size_constraint | constraint] -> octet_string_type
              | "OBJECT" "IDENTIFIER"                           -> oid_type
              | "NULL"                                          -> null_type
              | "NetworkAddress"                                -> network_address_type
@@ -144,7 +144,7 @@ builtin_type : "INTEGER"          [integer_enum | constraint]  -> integer_type
              | "Counter"          [constraint]                 -> counter_type
              | "Gauge"            [constraint]                 -> gauge_type
              | "TimeTicks"        [constraint]                 -> timeticks_type
-             | "Opaque"           [size_constraint | constraint] -> opaque_type
+             | OPAQUE_KW          [size_constraint | constraint] -> opaque_type
 
 named_type      : UPPER_ID [constraint | size_constraint]
 sequence_of_type: "SEQUENCE" [size_constraint] "OF" UPPER_ID
@@ -153,7 +153,7 @@ sequence_field  : LOWER_ID syntax_type
                | LOWER_ID "BITS"   -> sequence_field_bits
                | syntax_type       -> anonymous_sequence_field
 bits_type       : "BITS" "{" named_bits "}"                  -> bits_type
-                | "BIT" "STRING" "{" named_bits "}"          -> bit_string_type
+                | BIT_KW "STRING" "{" named_bits "}"         -> bit_string_type
 named_bits      : named_bit ("," named_bit)* [","]
 named_bit       : LOWER_ID "(" NUMBER ")"
 
@@ -193,6 +193,9 @@ oid_component : LOWER_ID "(" NUMBER ")"  -> named_arc
 // Terminals
 // ---------------------------------------------------------------------------
 
+OCTET_KW      : "OCTET"
+OPAQUE_KW     : "Opaque"
+BIT_KW        : "BIT"
 UPPER_ID      : /[A-Z](?:[A-Za-z0-9]|-(?!-))*/
 LOWER_ID      : /[a-z](?:[A-Za-z0-9]|-(?!-))*/
 NUMBER        : /[0-9]+/
