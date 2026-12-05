@@ -10,38 +10,39 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **TC-derived `enums` on JSON IR columns** (#44, #59): `OBJECT-TYPE` columns referencing a
-  `TEXTUAL-CONVENTION` or derived type with `enum`/`bits` constraints now inherit those
-  `enums` directly on the emitted column object in JSON IR (resolving both local and
-  imported type definitions).
-- **Graceful circular-import handling** (#45, #59): `topological_sort()` now condenses
-  cycles via Tarjan strongly connected components (SCCs) instead of aborting on cyclic MIB
-  imports, emitting deterministic order alongside non-fatal cycle warnings in
-  `MibResolver`.
+- **TC-derived `enums` on JSON IR `OBJECT-TYPE` nodes** (#44, #59): `_resolve_tc_enums()`
+  threads `enum`/`bits` constraints from referenced `TEXTUAL-CONVENTION` and derived types
+  (local or imported) onto all emitted `OBJECT-TYPE` nodes (both scalars and table columns)
+  in JSON IR.
+- **Graceful circular-import handling** (#45, #59): added `topological_sort_with_cycles()`
+  to condense cycles via Tarjan strongly connected components (SCCs) instead of aborting on
+  cyclic MIB imports, emitting deterministic order alongside non-fatal cycle warnings in
+  `MibResolver` (`topological_sort()` remains strict and backwards-compatible).
 - **Public `source_fingerprint()` helper** (#42, #59): exposed `source_fingerprint` as a
-  public helper in `trishul_smi.resolver.cache` and reused it in `trishul_smi.lint`.
+  public helper in `trishul_smi.resolver.resolver` and reused it in `trishul_smi.lint`.
 
 ### Changed
 
 - **Parser, resolver & JSON formatter performance** (#61):
   - Replaced multi-pass character scanning in `SmiParser` preprocessing with single-pass
-    regex masking (`_mask_comments_and_strings`).
+    regex masking (`_mask_quotes_and_comments`).
   - Switched Lark grammars (`smiv1.lark`, `smiv2.lark`) to inline LALR transformation
     (`transformer=` on `Lark` with `reset()` in `finally`), eliminating intermediate parse
     tree construction and `@v_args(meta=True)` overhead.
-  - Added a version- and Python-version-keyed LALR parser disk cache with lock-protected
-    atomic writes and corruption self-healing.
-  - Batched off-loop wave parsing in `MibResolver` to cut per-module thread-pool dispatch
-    overhead.
+  - Added a Python-, Lark-version-, and grammar-hash-keyed LALR parser disk cache with
+    thread-locked reads/writes (`_LARK_CACHE_LOCK`) and corrupt-cache self-healing.
+  - Dispatched wave parsing as a single batch per wave (`_parse_wave_batch`) off-loop on
+    `_PARSE_EXECUTOR` in `MibResolver` to cut per-module thread-pool dispatch overhead.
   - Cached cross-module import maps in `JsonFormatter` and streamlined
     `_compact_int_arrays`.
-- **CLI startup latency & RSS optimization**:
+- **CLI startup latency & RSS optimization** (#62):
   - Deferred `rich.console.Console` behind a lightweight `_LazyConsole` proxy in
     `trishul_smi/cli/main.py`, disabled `typer` rich help markup (`rich_markup_mode=None`),
     and deferred `asyncio`, `signal`, and `importlib.metadata` imports.
   - Extended PEP 562 lazy exports in `trishul_smi/__init__.py` to `CompilerConfig`,
-    `CompileResult`, `FileReader`, and `ZipReader` so `--version`, `--help`, and
-    `lint --format json` avoid loading `rich`, `asyncio`, and `ssl`.
+    `CompileResult`, `FileReader`, and `ZipReader` so `--version`, `version`, and `--help`
+    avoid loading `rich`, `asyncio`, and `ssl`, while `lint --format json` avoids loading
+    `rich` on the happy path (it still uses `asyncio.run`).
 
 ### Fixed
 
