@@ -36,7 +36,8 @@ from trishul_smi.output.json_ir import JsonArtifactMetadata, make_json_artifact_
 # If orjson's string-escaping ever changed to emit raw newlines inside
 # strings, this rewrite would corrupt description text — that invariant is
 # pinned by tests/test_json_fmt.py::TestCompactIntArrays.
-_INT_ARRAY_RE = re.compile(r"\[\n(?:\s+\d+,?\n)+\s*\]")
+_INT_ARRAY_RE = re.compile(rb"\[\n(?:\s+-?\d+,?\n)+\s*\]")
+_INT_TOKEN_RE = re.compile(rb"-?\d+")
 
 # SMIv2 revision dates: "200003060000Z" or "9912160000Z" → ISO 8601.
 # Format: YYYYMMDDHHmmZ (12 chars, century present) or YYMMDDHHmmZ (11 chars).
@@ -72,11 +73,11 @@ def _compact_int_arrays(data: bytes) -> bytes:
     if b"[\n" not in data:
         return data
 
-    def _collapse(m: re.Match[str]) -> str:
-        nums = re.findall(r"\d+", m.group())
-        return "[" + ", ".join(nums) + "]"
+    def _collapse(m: re.Match[bytes]) -> bytes:
+        nums = _INT_TOKEN_RE.findall(m.group())
+        return b"[" + b", ".join(nums) + b"]"
 
-    return _INT_ARRAY_RE.sub(_collapse, data.decode()).encode()
+    return _INT_ARRAY_RE.sub(_collapse, data)
 
 
 def _resolve_member(name: str, this_module: str, name_to_mod: dict[str, str]) -> dict[str, str]:

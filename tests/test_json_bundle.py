@@ -158,13 +158,13 @@ class TestManifestEmission:
             emit_manifest=True,
         )
         compiler = MibCompiler(config).add_reader(MockReader({"ONE-MIB": ONE_MIB}))
-        original_write_bytes = Path.write_bytes
+        from trishul_smi.compiler import _atomic_write as original_atomic_write
 
-        def _write_bytes(path: Path, data: bytes) -> int:
+        def _atomic_write(path: Path, data: bytes | str) -> None:
             if path.name == MANIFEST_FILENAME:
                 raise OSError("disk full")
-            return original_write_bytes(path, data)
+            original_atomic_write(path, data)
 
-        with patch("pathlib.Path.write_bytes", autospec=True, side_effect=_write_bytes):
+        with patch("trishul_smi.compiler._atomic_write", side_effect=_atomic_write):
             with pytest.raises(WriterError, match="bundle manifest"):
                 await compiler.compile("ONE-MIB")
