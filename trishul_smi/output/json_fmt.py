@@ -9,6 +9,7 @@ Output file: {output_dir}/{ModuleName}.json
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from typing import Any
 
 import orjson
@@ -114,6 +115,69 @@ def _enum_map(constraints: dict[str, Any] | None) -> dict[str, int] | None:
     return result or None
 
 
+def _resolve_tc_enums(
+    syntax: str | None,
+    module: MibModule,
+    modules_by_name: Mapping[str, MibModule] | None = None,
+    aliases: Mapping[str, str] | None = None,
+    import_maps: dict[str, dict[str, str]] | None = None,
+) -> dict[str, int] | None:
+    """Resolve enum/bits constraints from a referenced TC or derived type (issue #44).
+
+    Walks ``syntax`` through ``module.types`` and imported modules in
+    ``modules_by_name`` (following chained type aliases and requested->declared
+    module aliases with cycle protection). Returns the first non-empty enum
+    mapping found, or ``None`` if the chain does not carry an enum/bits constraint.
+    """
+    if not syntax:
+        return None
+    sym = syntax.strip()
+    if not sym or sym.upper().startswith("SEQUENCE OF "):
+        return None
+
+    visited: set[tuple[str, str]] = set()
+    ctx: MibModule = module
+    while sym:
+        key = (ctx.name, sym)
+        if key in visited:
+            return None
+        visited.add(key)
+
+        typ = ctx.types.get(sym)
+        if typ is None:
+            if import_maps is not None:
+                imp_map = import_maps.get(ctx.name)
+                if imp_map is None:
+                    imp_map = ctx.import_reverse_map()
+                    import_maps[ctx.name] = imp_map
+            else:
+                imp_map = ctx.import_reverse_map()
+            provider = imp_map.get(sym)
+            if provider is None:
+                return None
+            if aliases:
+                provider = aliases.get(provider, provider)
+            provider = ctx.aliases.get(provider, provider)
+            if modules_by_name is None:
+                return None
+            source = modules_by_name.get(provider)
+            if source is None:
+                return None
+            ctx = source
+            continue
+
+        enums = _enum_map(typ.constraints)
+        if enums is not None:
+            return enums
+
+        base = (typ.base_type or "").strip()
+        if not base or base.upper().startswith("SEQUENCE OF "):
+            return None
+        sym = base
+
+    return None
+
+
 def _enterprise_ref(
     enterprise: str,
     this_module: str,
@@ -136,8 +200,12 @@ def _obj_dict(
     no_texts: bool,
     nodetypes: dict[str, str] | None,
     name_to_mod: dict[str, str],
-    module_name: str,
+    module: MibModule,
+    modules_by_name: Mapping[str, MibModule] | None = None,
+    aliases: Mapping[str, str] | None = None,
+    import_maps: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
+    module_name = module.name
     d: dict[str, Any] = {
         "oid_path": o.oid_path,
         "object_type": o.object_type,
@@ -156,6 +224,8 @@ def _obj_dict(
     if o.constraints is not None:
         d["constraints"] = o.constraints
     enums = _enum_map(o.constraints)
+    if enums is None and o.object_type == "OBJECT-TYPE":
+        enums = _resolve_tc_enums(o.syntax, module, modules_by_name, aliases, import_maps)
     if enums is not None:
         d["enums"] = enums
     if o.units is not None:
@@ -196,9 +266,14 @@ class JsonFormatter:
         self,
         no_texts: bool = False,
         artifact_metadata: JsonArtifactMetadata | None = None,
+        *,
+        modules_by_name: Mapping[str, MibModule] | None = None,
+        aliases: Mapping[str, str] | None = None,
     ) -> None:
         self._no_texts = no_texts
         self._artifact_metadata = artifact_metadata or make_json_artifact_metadata()
+        self._modules_by_name = modules_by_name
+        self._aliases = aliases
 
     def format(self, module: MibModule) -> bytes:
         """Return UTF-8 JSON bytes for *module*."""
@@ -206,6 +281,7 @@ class JsonFormatter:
         nodetypes = derive_nodetypes(module)
         name_to_mod = module.import_reverse_map()
         artifact_metadata = self._artifact_metadata
+        import_maps: dict[str, dict[str, str]] = {module.name: name_to_mod}
 
         payload: dict[str, Any] = {
             "module": module.name,
@@ -216,12 +292,21 @@ class JsonFormatter:
             "generated_at": artifact_metadata.generated_at,
             "imports": module.imports,
             "objects": {
-                k: _obj_dict(v, no_texts, nodetypes, name_to_mod, module.name)
+                k: _obj_dict(
+                    v,
+                    no_texts,
+                    nodetypes,
+                    name_to_mod,
+                    module,
+                    self._modules_by_name,
+                    self._aliases,
+                    import_maps,
+                )
                 for k, v in module.objects.items()
             },
             "types": {k: _type_dict(v, no_texts) for k, v in module.types.items()},
             "notifications": {
-                k: _obj_dict(v, no_texts, None, name_to_mod, module.name)
+                k: _obj_dict(v, no_texts, None, name_to_mod, module)
                 for k, v in module.notifications.items()
             },
         }

@@ -159,7 +159,7 @@ from trishul_smi.reader.chain import ReaderChain
 from trishul_smi.reader.localfile import _EXTENSIONS
 from trishul_smi.resolver.cache import MibCache
 from trishul_smi.resolver.oid_resolver import WELL_KNOWN_OIDS, resolve_oids
-from trishul_smi.resolver.resolver import MibResolver, _source_fingerprint
+from trishul_smi.resolver.resolver import MibResolver, source_fingerprint
 
 # ---------------------------------------------------------------------------
 # Public types
@@ -1645,7 +1645,7 @@ async def _apply_fixes(
                     for f in editable
                 )
                 continue
-            if _source_fingerprint(original) != expected_fp:
+            if source_fingerprint(original) != expected_fp:
                 remaining.extend(editable)
                 fixed.extend(
                     _left_finding(
@@ -1762,7 +1762,6 @@ async def run_lint(
     Raises:
         MibSizeLimitError: if a source exceeds ``config.max_mib_size``
             (configuration error — propagates immediately, as in compile).
-        CircularDependencyError: if the import graph contains a cycle.
     """
     from trishul_smi.reader.localfile import FileReader
 
