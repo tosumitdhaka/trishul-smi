@@ -411,9 +411,7 @@ class TestIssue45CircularImports:
 
     def test_topological_sort_with_cycles_self_import(self) -> None:
         modules = {
-            "SELF-MIB": MibModule(
-                name="SELF-MIB", language="SMIv2", imports={"SELF-MIB": ["foo"]}
-            ),
+            "SELF-MIB": MibModule(name="SELF-MIB", language="SMIv2", imports={"SELF-MIB": ["foo"]}),
         }
         ordered, cycle_members = topological_sort_with_cycles(modules)
         assert ordered == ["SELF-MIB"]
