@@ -21,3 +21,8 @@ def __getattr__(name: str) -> Any:
         globals()["app"] = _app
         return _app
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    """Expose full public surface (including lazy attributes) to dir()."""
+    return sorted(set(globals()) | set(__all__))

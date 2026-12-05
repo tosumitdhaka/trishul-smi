@@ -38,10 +38,19 @@ class TestCliStartupLaziness:
         assert proc.returncode == 0, proc.stdout + proc.stderr
         assert proc.stdout == f"trishul-smi {VERSION}\n"
 
-    def test_entrypoint_delegates_non_version_invocations(self) -> None:
+    @pytest.mark.parametrize(
+        ("args", "expected_snippet"),
+        [
+            (["--help"], "Compile SNMP MIB definitions to portable JSON."),
+            (["version", "--help"], "Print the installed trishul-smi version."),
+        ],
+    )
+    def test_entrypoint_delegates_non_version_invocations(
+        self, args: list[str], expected_snippet: str
+    ) -> None:
         code = (
             "import sys\n"
-            "sys.argv = ['trishul-smi', '--help']\n"
+            f"sys.argv = ['trishul-smi', *{args!r}]\n"
             "from trishul_smi.cli.entrypoint import main\n"
             "try:\n"
             "    main()\n"
@@ -58,7 +67,7 @@ class TestCliStartupLaziness:
             timeout=30,
         )
         assert proc.returncode == 0, proc.stdout + proc.stderr
-        assert "Compile SNMP MIB definitions to portable JSON." in proc.stdout
+        assert expected_snippet in proc.stdout
 
     def test_entrypoint_in_process_fast_path_and_delegation(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -77,9 +86,30 @@ class TestCliStartupLaziness:
         assert called == [True]
 
     def test_cli_package_lazy_app_export(self) -> None:
+        code = (
+            "import sys\n"
+            "import trishul_smi.cli as cli_pkg\n"
+            "assert 'app' in dir(cli_pkg)\n"
+            "assert 'typer' not in sys.modules\n"
+            "from trishul_smi.cli.main import app as main_app\n"
+            "assert cli_pkg.app is main_app\n"
+            "print('ok')\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert proc.stdout.strip().splitlines()[-1] == "ok"
+
         import trishul_smi.cli as cli_pkg
         from trishul_smi.cli.main import app as main_app
 
+        assert "app" in dir(cli_pkg)
         assert cli_pkg.app is main_app
         missing = "does_not_exist_attr"
         with pytest.raises(AttributeError):

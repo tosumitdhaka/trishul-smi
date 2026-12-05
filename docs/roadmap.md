@@ -319,7 +319,7 @@ SMIv2 diagnostics, opt-in permissive mode, `smilint` conformance profiles + SARI
 | 2 | Contextual parse failure diagnostics | done | `ParseError` emits line/column, source excerpt with caret, and RFC 2578 remediation hints. (#47, #66) |
 | 3 | Opt-in permissive SMIv2 mode (`--permissive`) | done | Accepts uppercase-initial enum/BITS labels with warnings on `compile` & `lint`, with isolated cache keys. (#65, #67) |
 | 4 | SMIv2 lint conformance, profiles & SARIF 2.1.0 | done | `duplicate-enum-label` (`core`); `invalid-named-number-label`, `identifier-length`, `duplicate-enum-value`, `invalid-index-reference` (`strict`); `--profile`, `--select`, `--ignore`, `--format sarif`, and `docs/smilint-conformance.md`. (#46, #48, #68) |
-| 5 | Zero-framework `--version` fast path & docs sync | done | `trishul_smi.cli.entrypoint:main` + lazy `trishul_smi.cli` avoid `typer`/`click`/`rich`/`asyncio`/`ssl` on `--version`/`-V`/`version`; docs synced and regression benchmark verified. |
+| 5 | Zero-framework `--version` fast path & docs sync | done | `trishul_smi.cli.entrypoint:main` + lazy `trishul_smi.cli` avoid `typer`/`click`/`rich`/`asyncio`/`ssl` on `--version`/`-V`/`version`; docs synced and regression benchmark verified. (#69) |
 
 ---
 
