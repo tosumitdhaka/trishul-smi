@@ -6,7 +6,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [0.6.0] — 2026-12-06
 
 ### Added
 
@@ -1009,3 +1009,4 @@ See [roadmap.md](roadmap.md) for the full list of planned v0.2.0 improvements.
 [0.5.3]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.5.3
 [0.5.4]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.5.4
 [0.5.5]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.5.5
+[0.6.0]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.0
