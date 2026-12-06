@@ -14,6 +14,8 @@ into portable JSON (module files plus optional bundle sidecars).
 It resolves transitive imports automatically, caches compiled modules on disk,
 and ships a CLI that works out-of-the-box with no SNMP toolchain required.
 
+> **Need custom integration, MIB/telemetry workflows, or production deployment support?** I offer fixed-scope engineering sprints and 48-hour fixes: [trishul-dev.com/hire](https://www.trishul-dev.com/hire)
+
 ---
 
 ## Features
@@ -129,6 +131,16 @@ emitted JSON file set for that compile run.
 - [Contributing](.github/CONTRIBUTING.md) — dev setup, quality gates, and repo conventions
 - [Contributors](.github/CONTRIBUTORS.md) — maintainer and contributor credits
 - [Release Checklist](docs/release-checklist.md) — maintainer release process
+
+---
+
+## Commercial Support & Custom Work
+
+- **Vendor MIB corpus onboarding & conformance** — bulk compilation of proprietary vendor MIBs, custom `--permissive` / `--profile strict` validation profiles, and parse-diagnostic remediation
+- **Custom formatter plugins & CI/CD lint pipelines** — bespoke `trishul_smi.formatters` output backends and automated `tsmi lint --format sarif` code-scanning gates
+- **JSON MIB bundle integration** — wiring atomic module JSON, `manifest.json`, and `oid_index.json` sidecars into SNMP monitoring, polling, and telemetry platforms
+
+Book a fixed-scope sprint or 48-hour fix at [trishul-dev.com/hire](https://www.trishul-dev.com/hire), or reach out directly at [sumitdhaka@trishul-dev.com](mailto:sumitdhaka@trishul-dev.com).
 
 ---
 
