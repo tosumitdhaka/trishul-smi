@@ -896,7 +896,8 @@ class MibTransformer(Transformer[Token, MibModule]):
                     dialect=self._dialect,
                 )
             self.warnings.append(
-                f"line {tc.line}: trailing comma in SEQUENCE definition — accepted in permissive mode"
+                f"line {tc.line}: trailing comma in SEQUENCE definition "
+                f"— accepted in permissive mode"
             )
         return _SyntaxInfo("SEQUENCE")
 

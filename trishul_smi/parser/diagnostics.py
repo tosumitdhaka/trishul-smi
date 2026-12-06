@@ -67,9 +67,7 @@ HINT_UNDERSCORE_IDENTIFIER = (
     "Underscores ('_') are not valid in SMI identifiers or labels (RFC 2578 §3.1)."
 )
 HINT_MISSING_END = "Unexpected end of file — missing closing 'END' for module definition."
-HINT_UPPERCASE_DESCRIPTOR = (
-    "Object descriptor must start with a lowercase letter (RFC 2578 §3.1)."
-)
+HINT_UPPERCASE_DESCRIPTOR = "Object descriptor must start with a lowercase letter (RFC 2578 §3.1)."
 HINT_SEQUENCE_TRAILING_COMMA = "Trailing comma in SEQUENCE definition is not valid SMI syntax."
 
 
