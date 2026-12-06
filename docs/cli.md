@@ -14,7 +14,7 @@ Compile one or more MIBs and all their transitive dependencies.
 
 | Argument | Description |
 |---|---|
-| `MIB ...` | One or more MIB names (e.g. `IF-MIB IP-MIB`). Omit to auto-discover every MIB file found in `--mib-dir` directories. |
+| `MIB ...` | One or more MIB names (e.g. `IF-MIB IP-MIB`). Omit to auto-discover every MIB file found in `--mib-dir` directories (hidden dotfiles such as `.gitkeep` and `.DS_Store` are skipped). |
 
 **Options**
 
@@ -34,7 +34,7 @@ Compile one or more MIBs and all their transitive dependencies.
 | `--retries` | `3` | HTTP retry count on transient failure. |
 | `--no-texts` | off | Omit description, organization, and contact text from output for leaner files. Structural metadata (OIDs, dates, types) is always preserved. |
 | `--reproducible` | off | Pin `generated_at` to a fixed epoch so repeated compiles of the same source produce byte-identical output files. |
-| `--permissive` | off | Accept non-strict SMIv2 constructs (such as uppercase-initial enumeration/BITS labels) and emit warnings instead of parse errors. Uses an isolated cache key. |
+| `--permissive` | off | Accept non-strict vendor SMI constructs (uppercase-initial enumeration/BITS labels, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, and trailing commas in `SEQUENCE` definitions) and emit warnings instead of parse errors. Uses an isolated cache key. |
 | `--list-formats` | — | Print built-in and discovered plugin output formats and exit 0. No MIB names or `--mib-dir` required. |
 | `-v` / `--verbose` | — | Show output file paths per module. |
 | `--watch` | off | Watch MIB source files for changes and recompile only the changed module and its dependents. Requires explicit MIB names or at least one `--mib-dir`. |
@@ -255,7 +255,7 @@ Safety rules:
 
 | Argument | Description |
 |---|---|
-| `MIB ...` | One or more MIB names to lint (e.g. `IF-MIB IP-MIB`). Omit to lint every MIB discovered in `--mib-dir` directories. |
+| `MIB ...` | One or more MIB names to lint (e.g. `IF-MIB IP-MIB`). Omit to lint every MIB discovered in `--mib-dir` directories (hidden dotfiles such as `.gitkeep` and `.DS_Store` are skipped). |
 
 **Options**
 
@@ -276,7 +276,7 @@ Safety rules:
 | `--max-mib-size` | `10485760` | Maximum MIB source size in bytes. |
 | `--timeout` | `30.0` | HTTP timeout in seconds. |
 | `--retries` | `3` | HTTP retry count on transient failure. |
-| `--permissive` | off | Accept non-strict SMIv2 constructs (such as uppercase-initial enumeration/BITS labels) and emit warnings instead of parse errors. |
+| `--permissive` | off | Accept non-strict vendor SMI constructs (uppercase-initial enumeration/BITS labels, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, and trailing commas in `SEQUENCE` definitions) and emit warnings instead of parse errors. |
 | `--help` | — | Show help and exit. |
 
 **Exit codes:** `0` no findings and no unresolved modules (with `--fail-level
