@@ -67,7 +67,7 @@ macro_assignment : UPPER_ID "MACRO" "::=" "BEGIN" "END"
 // OBJECT-TYPE (RFC 1212)
 // ---------------------------------------------------------------------------
 
-object_type_assignment : LOWER_ID "OBJECT-TYPE" "SYNTAX" syntax_type "ACCESS" access_value ["STATUS" smiv1_status_value] [description_clause] [reference_clause] [index_clause] [defval_clause] "::=" oid_value
+object_type_assignment : (LOWER_ID | UPPER_ID) "OBJECT-TYPE" "SYNTAX" syntax_type "ACCESS" access_value ["STATUS" smiv1_status_value] [description_clause] [reference_clause] [index_clause] [defval_clause] "::=" oid_value
 
 description_clause : "DESCRIPTION" QUOTED_STRING
 
@@ -100,7 +100,7 @@ object_list           : LOWER_ID ("," LOWER_ID)* [","]
 
 type_assignment  : UPPER_ID "::=" syntax_type
 
-value_assignment : LOWER_ID "OBJECT" "IDENTIFIER" "::=" oid_value
+value_assignment : (LOWER_ID | UPPER_ID) "OBJECT" "IDENTIFIER" "::=" oid_value
                  | LOWER_ID UPPER_ID "::=" scalar_value
 
 scalar_value : NUMBER | QUOTED_STRING | LOWER_ID
@@ -148,7 +148,7 @@ builtin_type : "INTEGER"          [integer_enum | constraint]  -> integer_type
 
 named_type      : UPPER_ID [constraint | size_constraint]
 sequence_of_type: "SEQUENCE" [size_constraint] "OF" UPPER_ID
-sequence_type   : "SEQUENCE" "{" sequence_field ("," sequence_field)* "}"
+sequence_type   : "SEQUENCE" "{" sequence_field ("," sequence_field)* [trailing_comma] "}"
 sequence_field  : LOWER_ID syntax_type
                | LOWER_ID "BITS"   -> sequence_field_bits
                | syntax_type       -> anonymous_sequence_field
@@ -186,9 +186,9 @@ signed_number    : NUMBER | NEG_NUMBER
 
 oid_value : "{" oid_component+ "}"
 
-oid_component : LOWER_ID "(" NUMBER ")"  -> named_arc
-              | LOWER_ID                 -> name_arc
-              | NUMBER                   -> number_arc
+oid_component : (LOWER_ID | UPPER_ID) "(" NUMBER ")"  -> named_arc
+              | (LOWER_ID | UPPER_ID)                 -> name_arc
+              | NUMBER                                -> number_arc
 
 
 // ---------------------------------------------------------------------------
