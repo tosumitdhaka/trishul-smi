@@ -67,19 +67,42 @@ class CorpusStats:
 
 
 def _run_git(args: list[str], *, cwd: Path | None = None) -> None:
-    subprocess.run(
-        ["git", *args],
-        cwd=cwd,
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
+    try:
+        subprocess.run(
+            ["git", *args],
+            cwd=cwd,
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or "").strip()
+        if detail:
+            print(f"git {' '.join(args)} failed:\n{detail}", file=sys.stderr)
+        raise
+
+
+def _sparse_patterns(vendors: list[str]) -> list[str]:
+    """Build --no-cone sparse-checkout patterns for root mibs/* files + selected vendor dirs."""
+    patterns = ["/mibs/*", "!/mibs/*/"]
+    for vendor in vendors:
+        rel = VENDOR_PATHS[vendor]
+        if rel != "mibs":
+            pat = f"/{rel}/"
+            if pat not in patterns:
+                patterns.append(pat)
+    return patterns
 
 
 def _checkout_corpus(dest: Path, *, ref: str, vendors: list[str]) -> Path:
     """Shallow sparse-checkout of the requested LibreNMS MIB directories."""
+    patterns = _sparse_patterns(vendors)
     if dest.exists() and (dest / ".git").is_dir():
+        missing = [v for v in vendors if not (dest / VENDOR_PATHS[v]).is_dir()]
+        if missing or not (dest / "mibs").is_dir():
+            _run_git(["sparse-checkout", "set", "--no-cone", *patterns], cwd=dest)
+            _run_git(["checkout", ref], cwd=dest)
         return dest / "mibs"
 
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -97,14 +120,7 @@ def _checkout_corpus(dest: Path, *, ref: str, vendors: list[str]) -> Path:
             str(dest),
         ]
     )
-    # Always include root mibs/ for standard dependencies, plus each requested vendor dir.
-    sparse_paths = ["mibs"]
-    for vendor in vendors:
-        rel = VENDOR_PATHS[vendor]
-        if rel not in sparse_paths:
-            sparse_paths.append(rel)
-
-    _run_git(["sparse-checkout", "set", "--cone", *sparse_paths], cwd=dest)
+    _run_git(["sparse-checkout", "set", "--no-cone", *patterns], cwd=dest)
     _run_git(["checkout", ref], cwd=dest)
     return dest / "mibs"
 
@@ -267,6 +283,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.ref.startswith("-"):
+        print(f"Invalid --ref value {args.ref!r}: ref must not start with '-'.", file=sys.stderr)
+        return 2
+
     vendors = [v.strip().lower() for v in args.vendors.split(",") if v.strip()]
     unknown = [v for v in vendors if v not in VENDOR_PATHS]
     if unknown:
