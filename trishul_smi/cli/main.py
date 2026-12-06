@@ -268,6 +268,8 @@ def _resolve_and_validate_mibs(
         seen: set[str] = set()
         for d in valid_mib_dirs:
             for f in sorted(d.iterdir()):
+                if f.name.startswith("."):
+                    continue
                 if f.is_file() and f.suffix.lower() in {"", ".mib", ".my", ".txt"}:
                     name = f.stem
                     if name not in seen:
@@ -1096,7 +1098,6 @@ def _print_results(results: list[CompileResult], *, verbose: bool) -> None:
         parts.append(f"[yellow]{len(warned)} with warnings[/yellow]")
     console.print("  ".join(parts))
 
-    # Full warning details (kept out of the table for readability).
     if warned:
         console.print()
         for r in warned:

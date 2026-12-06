@@ -67,6 +67,10 @@ HINT_UNDERSCORE_IDENTIFIER = (
     "Underscores ('_') are not valid in SMI identifiers or labels (RFC 2578 §3.1)."
 )
 HINT_MISSING_END = "Unexpected end of file — missing closing 'END' for module definition."
+HINT_UPPERCASE_DESCRIPTOR = (
+    "Object descriptor must start with a lowercase letter (RFC 2578 §3.1)."
+)
+HINT_SEQUENCE_TRAILING_COMMA = "Trailing comma in SEQUENCE definition is not valid SMI syntax."
 
 
 def _mask_quotes_and_comments(text: str) -> str:
@@ -374,6 +378,75 @@ def build_uppercase_label_error(
     excerpt = _build_excerpt(source, line, column)
     expected = ("lowercase identifier",)
     hint = HINT_UPPERCASE_NAMED_NUMBER
+
+    loc = f"Line {line if line is not None else '?'}, col {column if column is not None else '?'}"
+    parts = [
+        f"Failed to parse MIB ({dialect}). {loc} (token {token!r}).",
+        f"Hint: {hint}",
+    ]
+    if excerpt is not None:
+        parts.append(excerpt)
+
+    return ParseError(
+        "\n".join(parts),
+        line=line,
+        column=column,
+        token=token,
+        expected=expected,
+        hint=hint,
+        excerpt=excerpt,
+    )
+
+
+def build_uppercase_descriptor_error(
+    token: str,
+    *,
+    line: int | None,
+    column: int | None,
+    source: str,
+    dialect: str,
+) -> ParseError:
+    """Build an enriched :class:`ParseError` for an uppercase-initial object descriptor.
+
+    Used by :class:`MibTransformer` in strict mode (``permissive=False``) when an
+    ``OBJECT-TYPE``, ``OBJECT IDENTIFIER``, ``OBJECT-IDENTITY``, ``MODULE-IDENTITY``,
+    or OID arc reference starts with an uppercase letter.
+    """
+    excerpt = _build_excerpt(source, line, column)
+    expected = ("lowercase identifier",)
+    hint = HINT_UPPERCASE_DESCRIPTOR
+
+    loc = f"Line {line if line is not None else '?'}, col {column if column is not None else '?'}"
+    parts = [
+        f"Failed to parse MIB ({dialect}). {loc} (token {token!r}).",
+        f"Hint: {hint}",
+    ]
+    if excerpt is not None:
+        parts.append(excerpt)
+
+    return ParseError(
+        "\n".join(parts),
+        line=line,
+        column=column,
+        token=token,
+        expected=expected,
+        hint=hint,
+        excerpt=excerpt,
+    )
+
+
+def build_sequence_trailing_comma_error(
+    *,
+    line: int | None,
+    column: int | None,
+    source: str,
+    dialect: str,
+) -> ParseError:
+    """Build an enriched :class:`ParseError` for a trailing comma in a ``SEQUENCE`` block."""
+    token = ","
+    excerpt = _build_excerpt(source, line, column)
+    expected = ("'}'",)
+    hint = HINT_SEQUENCE_TRAILING_COMMA
 
     loc = f"Line {line if line is not None else '?'}, col {column if column is not None else '?'}"
     parts = [

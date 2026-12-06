@@ -14,6 +14,7 @@ from trishul_smi.errors import ParseError
 from trishul_smi.parser.diagnostics import (
     HINT_MISSING_END,
     HINT_UNDERSCORE_IDENTIFIER,
+    HINT_UPPERCASE_DESCRIPTOR,
     HINT_UPPERCASE_NAMED_NUMBER,
     build_parse_error,
 )
@@ -299,7 +300,7 @@ END
             SmiParser().parse(mib)
 
         err = exc_info.value
-        assert err.hint is None
+        assert err.hint == HINT_UPPERCASE_DESCRIPTOR
         assert err.line == 3
         assert err.excerpt is not None
 
@@ -318,7 +319,7 @@ END
             SmiParser().parse(mib)
 
         err = exc_info.value
-        assert err.hint is None
+        assert err.hint == HINT_UPPERCASE_DESCRIPTOR
         assert err.line == 8
         assert err.token == "UpperParent"
 
@@ -344,7 +345,7 @@ END
             SmiParser().parse(mib)
 
         err = exc_info.value
-        assert err.hint is None
+        assert err.hint == HINT_UPPERCASE_DESCRIPTOR
         assert err.line == 10
 
     def test_uppercase_enum_in_comment_does_not_misclassify(self) -> None:
@@ -363,7 +364,7 @@ END
             SmiParser().parse(mib)
 
         err = exc_info.value
-        assert err.hint is None
+        assert err.hint == HINT_UPPERCASE_DESCRIPTOR
         assert err.line == 4
 
     def test_missing_comma_before_uppercase_not_misclassified(self) -> None:
