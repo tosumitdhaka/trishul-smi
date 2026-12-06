@@ -147,6 +147,7 @@ class _ComplianceGroupInfo:
 @dataclass
 class _TrailingCommaInfo:
     line: int | str
+    column: int | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -416,7 +417,7 @@ class MibTransformer(Transformer[Token, MibModule]):
     # ------------------------------------------------------------------
 
     def module_identity_assignment(self, children: list[Any]) -> list[Any]:
-        name = str(children[0])
+        name = self._validate_descriptor(children[0], kind="MODULE-IDENTITY descriptor")
         oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children), self.warnings)
         # QUOTED_STRING positional order: LAST-UPDATED[0], ORGANIZATION[1],
         # CONTACT-INFO[2], DESCRIPTION[3]
@@ -445,7 +446,7 @@ class MibTransformer(Transformer[Token, MibModule]):
     # ------------------------------------------------------------------
 
     def object_identity_assignment(self, children: list[Any]) -> MibObject:
-        name = str(children[0])
+        name = self._validate_descriptor(children[0], kind="OBJECT-IDENTITY descriptor")
         oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children), self.warnings)
         return MibObject(
             name=name,
@@ -462,7 +463,7 @@ class MibTransformer(Transformer[Token, MibModule]):
     # ------------------------------------------------------------------
 
     def object_type_assignment(self, children: list[Any]) -> MibObject:
-        name = str(children[0])
+        name = self._validate_descriptor(children[0], kind="OBJECT-TYPE descriptor")
         oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children), self.warnings)
         index_info = next((c for c in children if isinstance(c, _IndexInfo)), None)
         augments_info = next((c for c in children if isinstance(c, _AugmentsInfo)), None)
@@ -545,9 +546,9 @@ class MibTransformer(Transformer[Token, MibModule]):
         )
 
     def value_assignment(self, children: list[Any]) -> MibObject | None:
-        name = str(children[0])
         oid_list = self._oid(children)
         if oid_list:
+            name = self._validate_descriptor(children[0], kind="OBJECT IDENTIFIER descriptor")
             oid_str, oid_path, oid_parent = _resolve_oid(oid_list, self.warnings)
             return MibObject(
                 name=name,
@@ -777,9 +778,11 @@ class MibTransformer(Transformer[Token, MibModule]):
         return children
 
     def named_arc(self, children: list[Any]) -> Tree[Any]:
+        self._validate_descriptor(children[0], kind="OID arc label")
         return Tree("named_arc", children)
 
     def name_arc(self, children: list[Any]) -> Tree[Any]:
+        self._validate_descriptor(children[0], kind="OID reference")
         return Tree("name_arc", children)
 
     def number_arc(self, children: list[Any]) -> Tree[Any]:
@@ -880,7 +883,21 @@ class MibTransformer(Transformer[Token, MibModule]):
         c = next((x for x in children if isinstance(x, _ConstraintInfo)), None)
         return _SyntaxInfo("BITS", constraint=c)
 
-    def sequence_type(self, _: list[Any]) -> _SyntaxInfo:
+    def sequence_type(self, children: list[Any]) -> _SyntaxInfo:
+        tc = next((c for c in children if isinstance(c, _TrailingCommaInfo)), None)
+        if tc is not None:
+            if not self._permissive:
+                from trishul_smi.parser.diagnostics import build_sequence_trailing_comma_error
+
+                raise build_sequence_trailing_comma_error(
+                    line=tc.line if isinstance(tc.line, int) else None,
+                    column=tc.column,
+                    source=self._source,
+                    dialect=self._dialect,
+                )
+            self.warnings.append(
+                f"line {tc.line}: trailing comma in SEQUENCE definition — accepted in permissive mode"
+            )
         return _SyntaxInfo("SEQUENCE")
 
     def sequence_field(self, children: list[Any]) -> None:
@@ -1003,6 +1020,26 @@ class MibTransformer(Transformer[Token, MibModule]):
         except ValueError:
             return val
 
+    def _validate_descriptor(self, tok: Any, *, kind: str) -> str:
+        name = str(tok)
+        if isinstance(tok, Token) and tok.type == "UPPER_ID":
+            if not self._permissive:
+                from trishul_smi.parser.diagnostics import build_uppercase_descriptor_error
+
+                raise build_uppercase_descriptor_error(
+                    name,
+                    line=tok.line,
+                    column=tok.column,
+                    source=self._source,
+                    dialect=self._dialect,
+                )
+            line = tok.line if tok.line is not None else "?"
+            self.warnings.append(
+                f"line {line}: {kind} {name!r} starts with an uppercase "
+                f"letter (RFC 2578 §3.1) — accepted in permissive mode"
+            )
+        return name
+
     def _validate_enum_label(self, label_tok: Any, *, kind: str) -> str:
         label = str(label_tok)
         if isinstance(label_tok, Token) and label_tok.type == "UPPER_ID":
@@ -1024,7 +1061,11 @@ class MibTransformer(Transformer[Token, MibModule]):
         return label
 
     def trailing_comma(self, children: list[Any]) -> _TrailingCommaInfo:
-        return _TrailingCommaInfo(line=_token_line(children))
+        tok = children[0] if children and isinstance(children[0], Token) else None
+        return _TrailingCommaInfo(
+            line=tok.line if tok is not None and tok.line is not None else "?",
+            column=tok.column if tok is not None else None,
+        )
 
     def integer_enum(self, children: list[Any]) -> _ConstraintInfo:
         items = next((c for c in children if isinstance(c, list)), [])
