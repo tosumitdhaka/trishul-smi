@@ -14,9 +14,15 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   line/column coordinates, a formatted source excerpt with caret indicator, and actionable
   RFC 2578 hints (e.g. for uppercase-initial enum/BITS labels and malformed ASN.1 syntax).
 - **Opt-in permissive SMIv2 mode** (#65, #67): added `--permissive` on `tsmi compile` and
-  `tsmi lint` (and `CompilerConfig.permissive`) to accept non-strict SMIv2 constructs such as
-  uppercase-initial enumeration/BITS labels with non-fatal warnings instead of parse errors,
-  with strict/permissive cache-key isolation in `MibCache`.
+  `tsmi lint` (and `CompilerConfig.permissive`) to accept non-strict vendor SMI constructs —
+  uppercase-initial enumeration/BITS labels, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/
+  `MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID arc references, and trailing
+  commas in `SEQUENCE` definitions — with non-fatal line-numbered warnings instead of parse
+  errors, plus strict/permissive cache-key isolation in `MibCache` and enriched strict-mode
+  diagnostics (`HINT_UPPERCASE_DESCRIPTOR`, `HINT_SEQUENCE_TRAILING_COMMA`).
+- **Reproducible LibreNMS vendor corpus script**: added `scripts/test_vendor_corpus.py`
+  (shallow sparse checkout across standard + 9 vendor MIB corpora with strict vs permissive
+  comparison and rescued counts).
 - **SMIv2 lint conformance checks, profiles & SARIF 2.1.0 output** (#46, #48, #68):
   - Added `duplicate-enum-label` (`error`) to the default `core` profile.
   - Added the opt-in `--profile strict` SMIv2 conformance profile with
@@ -36,6 +42,12 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `trishul_smi.cli` exports), printing `trishul-smi <version>` directly from
   `trishul_smi.version.VERSION` without importing `typer`, `click`, `rich`, `asyncio`, `ssl`,
   or `importlib.metadata`.
+
+### Fixed
+
+- **Hidden-dotfile skipping in `--mib-dir` auto-discovery**: `tsmi compile` and `tsmi lint`
+  now skip hidden dotfiles (such as `.gitkeep` and `.DS_Store`) when discovering MIBs from
+  `--mib-dir`, matching `watch.py`.
 
 ---
 
