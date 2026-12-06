@@ -7,9 +7,113 @@ import sys
 
 import pytest
 
+from trishul_smi.version import VERSION
+
 
 class TestCliStartupLaziness:
     """CLI startup avoids eagerly importing rich/asyncio/ssl on lightweight invocations."""
+
+    @pytest.mark.parametrize("args", [["--version"], ["-V"], ["version"]])
+    def test_entrypoint_version_fast_path_zero_framework_imports(self, args: list[str]) -> None:
+        code = (
+            "import sys\n"
+            f"sys.argv = ['trishul-smi', *{args!r}]\n"
+            "from trishul_smi.cli.entrypoint import main\n"
+            "main()\n"
+            "forbidden = ('typer', 'click', 'rich', 'asyncio', 'ssl', 'importlib.metadata')\n"
+            "loaded = [\n"
+            "    m for m in sys.modules\n"
+            "    if any(m == pkg or m.startswith(f'{pkg}.') for pkg in forbidden)\n"
+            "]\n"
+            "assert not loaded, f'framework/heavy modules imported eagerly: {loaded}'\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert proc.stdout == f"trishul-smi {VERSION}\n"
+
+    @pytest.mark.parametrize(
+        ("args", "expected_snippet"),
+        [
+            (["--help"], "Compile SNMP MIB definitions to portable JSON."),
+            (["version", "--help"], "Print the installed trishul-smi version."),
+        ],
+    )
+    def test_entrypoint_delegates_non_version_invocations(
+        self, args: list[str], expected_snippet: str
+    ) -> None:
+        code = (
+            "import sys\n"
+            f"sys.argv = ['trishul-smi', *{args!r}]\n"
+            "from trishul_smi.cli.entrypoint import main\n"
+            "try:\n"
+            "    main()\n"
+            "except SystemExit as exc:\n"
+            "    assert exc.code == 0, exc.code\n"
+            "assert 'typer' in sys.modules\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert expected_snippet in proc.stdout
+
+    def test_entrypoint_in_process_fast_path_and_delegation(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from trishul_smi.cli import entrypoint
+
+        for flag in ("--version", "-V", "version"):
+            monkeypatch.setattr(sys, "argv", ["trishul-smi", flag])
+            entrypoint.main()
+            assert capsys.readouterr().out == f"trishul-smi {VERSION}\n"
+
+        called: list[bool] = []
+        monkeypatch.setattr(sys, "argv", ["trishul-smi", "--help"])
+        monkeypatch.setattr("trishul_smi.cli.main.app", lambda: called.append(True))
+        entrypoint.main()
+        assert called == [True]
+
+    def test_cli_package_lazy_app_export(self) -> None:
+        code = (
+            "import sys\n"
+            "import trishul_smi.cli as cli_pkg\n"
+            "assert 'app' in dir(cli_pkg)\n"
+            "assert 'typer' not in sys.modules\n"
+            "from trishul_smi.cli.main import app as main_app\n"
+            "assert cli_pkg.app is main_app\n"
+            "print('ok')\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert proc.stdout.strip().splitlines()[-1] == "ok"
+
+        import trishul_smi.cli as cli_pkg
+        from trishul_smi.cli.main import app as main_app
+
+        assert "app" in dir(cli_pkg)
+        assert cli_pkg.app is main_app
+        missing = "does_not_exist_attr"
+        with pytest.raises(AttributeError):
+            getattr(cli_pkg, missing)
 
     @pytest.mark.parametrize("args", [["--version"], ["--help"]])
     def test_lightweight_invocations_do_not_import_heavy_modules(self, args: list[str]) -> None:

@@ -14,7 +14,7 @@ Compile one or more MIBs and all their transitive dependencies.
 
 | Argument | Description |
 |---|---|
-| `MIB ...` | One or more MIB names (e.g. `IF-MIB IP-MIB`). Omit to auto-discover every MIB file found in `--mib-dir` directories. |
+| `MIB ...` | One or more MIB names (e.g. `IF-MIB IP-MIB`). Omit to auto-discover every MIB file found in `--mib-dir` directories (hidden dotfiles such as `.gitkeep` and `.DS_Store` are skipped). |
 
 **Options**
 
@@ -34,6 +34,7 @@ Compile one or more MIBs and all their transitive dependencies.
 | `--retries` | `3` | HTTP retry count on transient failure. |
 | `--no-texts` | off | Omit description, organization, and contact text from output for leaner files. Structural metadata (OIDs, dates, types) is always preserved. |
 | `--reproducible` | off | Pin `generated_at` to a fixed epoch so repeated compiles of the same source produce byte-identical output files. |
+| `--permissive` | off | Accept non-strict vendor SMI constructs (uppercase-initial enumeration/BITS labels, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, and trailing commas in `SEQUENCE` definitions) and emit warnings instead of parse errors. Uses an isolated cache key. |
 | `--list-formats` | — | Print built-in and discovered plugin output formats and exit 0. No MIB names or `--mib-dir` required. |
 | `-v` / `--verbose` | — | Show output file paths per module. |
 | `--watch` | off | Watch MIB source files for changes and recompile only the changed module and its dependents. Requires explicit MIB names or at least one `--mib-dir`. |
@@ -73,6 +74,9 @@ tsmi compile IF-MIB --online --no-texts
 
 # Watch a local MIB directory and recompile on every change
 tsmi compile IF-MIB -d /usr/share/snmp/mibs --watch
+
+# Accept non-strict vendor SMIv2 enum/BITS labels with warnings
+tsmi compile VENDOR-MIB -d /usr/share/snmp/mibs --permissive
 ```
 
 **Sample output**
@@ -175,7 +179,7 @@ tsmi lint [MIB ...] [OPTIONS]
 ```
 
 Validate one or more MIBs and all their transitive dependencies against the
-v1 lint check set (plus the two v0.5.1 additions below). Runs the same
+`core` (default) or `strict` SMIv2 lint profile (see [smilint Conformance](smilint-conformance.md)). Runs the same
 resolve pipeline as `compile` (fetch → parse → cache → OID resolution) and
 reports findings; **no output files are written** unless `--fix` is given.
 When no `MIB` names are given, the whole `--mib-dir` discovery set is linted
@@ -187,17 +191,22 @@ source files** for the two fixable check kinds (see below); all other
 findings are report-only. `--fix --diff` is a dry-run: it prints the
 planned unified diffs and writes nothing.
 
-**Check set (v1 + v0.5.1)**
+**Check set (`core` default + `strict` profile)**
 
-| Check | Severity | Meaning |
-|---|---|---|
-| `missing-import` | error / warning | A referenced symbol is neither imported nor defined in-module and is not a base type or well-known OID root. Error when the reference is in a TYPE position (SYNTAX / base type); warning when it is in a MEMBER/OID position (notification OBJECTS members, INDEX, AUGMENTS, OID parent, TRAP-TYPE ENTERPRISE) |
-| `undefined-type` | error | A SYNTAX/base-type reference has no TEXTUAL-CONVENTION or base type anywhere in the closure |
-| `unresolvable-oid` | error | An object's OID parent chain dead-ends |
-| `unused-import` | warning | An IMPORTS symbol is never referenced by the module |
-| `duplicate-oid-arc` | warning | Two or more objects resolve to the same absolute OID |
-| `missing-status` | warning | A construct whose SMI macro mandates a STATUS clause lacks one (SMIv2 macros with STATUS: OBJECT-TYPE, OBJECT-IDENTITY, NOTIFICATION-TYPE, OBJECT-GROUP, NOTIFICATION-GROUP, MODULE-COMPLIANCE, AGENT-CAPABILITIES; TEXTUAL-CONVENTION) |
-| `missing-description` | warning | A construct whose SMI macro carries a DESCRIPTION clause lacks one (the STATUS-bearing macros above plus TRAP-TYPE, and the module-level description of an SMIv2 module that declares actual object instances — OBJECT-TYPE assignments or notifications). Modules without object instances — TC-only modules (`SNMPv2-TC`, `IPV6-TC`) and OID-registry/root modules (`SNMPv2-SMI`, `JUNIPER-EXPERIMENT-MIB`) — conventionally carry no MODULE-IDENTITY and are not flagged at the module level |
+| Check | Profile | Severity | Meaning |
+|---|---|---|---|
+| `missing-import` | `core` | error / warning | A referenced symbol is neither imported nor defined in-module and is not a base type or well-known OID root. Error when the reference is in a TYPE position (SYNTAX / base type); warning when it is in a MEMBER/OID position (notification OBJECTS members, INDEX, AUGMENTS, OID parent, TRAP-TYPE ENTERPRISE) |
+| `undefined-type` | `core` | error | A SYNTAX/base-type reference has no TEXTUAL-CONVENTION or base type anywhere in the closure |
+| `unresolvable-oid` | `core` | error | An object's OID parent chain dead-ends |
+| `unused-import` | `core` | warning | An IMPORTS symbol is never referenced by the module |
+| `duplicate-oid-arc` | `core` | warning | Two or more objects resolve to the same absolute OID |
+| `missing-status` | `core` | warning | A construct whose SMI macro mandates a STATUS clause lacks one (SMIv2 macros with STATUS: OBJECT-TYPE, OBJECT-IDENTITY, NOTIFICATION-TYPE, OBJECT-GROUP, NOTIFICATION-GROUP, MODULE-COMPLIANCE, AGENT-CAPABILITIES; TEXTUAL-CONVENTION) |
+| `missing-description` | `core` | warning | A construct whose SMI macro carries a DESCRIPTION clause lacks one (the STATUS-bearing macros above plus TRAP-TYPE, and the module-level description of an SMIv2 module that declares actual object instances — OBJECT-TYPE assignments or notifications). Modules without object instances — TC-only modules (`SNMPv2-TC`, `IPV6-TC`) and OID-registry/root modules (`SNMPv2-SMI`, `JUNIPER-EXPERIMENT-MIB`) — conventionally carry no MODULE-IDENTITY and are not flagged at the module level |
+| `duplicate-enum-label` | `core` | error | Duplicate label inside an `INTEGER { ... }` or `BITS { ... }` definition (SMIv1 and SMIv2) |
+| `invalid-named-number-label` | `strict` | warning | Hyphenated or uppercase-initial `INTEGER`/`BITS` label in SMIv2 (RFC 2578 §7.1.1 / §7.1.4; skipped for SMIv1) |
+| `identifier-length` | `strict` | warning | Object descriptor, type name, or enum/BITS label exceeds 64 characters (RFC 2578 §3.1) |
+| `duplicate-enum-value` | `strict` | warning | Duplicate numeric value inside an `INTEGER { ... }` or `BITS { ... }` definition |
+| `invalid-index-reference` | `strict` | error | `INDEX { ... }` entry not defined/imported or referencing a non-`OBJECT-TYPE` construct |
 
 **Fix mode (`--fix`)**
 
@@ -246,13 +255,16 @@ Safety rules:
 
 | Argument | Description |
 |---|---|
-| `MIB ...` | One or more MIB names to lint (e.g. `IF-MIB IP-MIB`). Omit to lint every MIB discovered in `--mib-dir` directories. |
+| `MIB ...` | One or more MIB names to lint (e.g. `IF-MIB IP-MIB`). Omit to lint every MIB discovered in `--mib-dir` directories (hidden dotfiles such as `.gitkeep` and `.DS_Store` are skipped). |
 
 **Options**
 
 | Option | Default | Description |
 |---|---|---|
-| `-f` / `--format` | `text` | Output format: `text` (human-readable) or `json` (stable machine-readable document, for CI) |
+| `-f` / `--format` | `text` | Output format: `text` (human-readable), `json` (stable machine-readable document, for CI), or `sarif` (SARIF 2.1.0 for code scanning) |
+| `--profile` | `core` | Lint check profile: `core` (default) or `strict` (full SMIv2 conformance). |
+| `--select` | — | Run only the specified check ID(s) (comma-separated or repeatable). |
+| `--ignore` | — | Suppress the specified check ID(s) (comma-separated or repeatable). |
 | `--fail-level` | `all` | Exit-1 threshold: `all` (any finding or unresolved module) or `error` (only error-severity findings and unresolved modules; warnings report but exit 0) |
 | `--fix` | off | Apply mechanical fixes for the two fixable check kinds (above) to local `--mib-dir` source files |
 | `--diff` | off | Dry-run: print unified diffs of what `--fix` would change and write nothing. Requires `--fix` |
@@ -264,6 +276,7 @@ Safety rules:
 | `--max-mib-size` | `10485760` | Maximum MIB source size in bytes. |
 | `--timeout` | `30.0` | HTTP timeout in seconds. |
 | `--retries` | `3` | HTTP retry count on transient failure. |
+| `--permissive` | off | Accept non-strict vendor SMI constructs (uppercase-initial enumeration/BITS labels, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, and trailing commas in `SEQUENCE` definitions) and emit warnings instead of parse errors. |
 | `--help` | — | Show help and exit. |
 
 **Exit codes:** `0` no findings and no unresolved modules (with `--fail-level
@@ -314,6 +327,16 @@ tsmi lint -d /usr/share/snmp/mibs --fix
 
 # Dry-run: show the unified diffs the fix would make, write nothing
 tsmi lint -d /usr/share/snmp/mibs --fix --diff
+
+# Run the strict SMIv2 conformance profile
+tsmi lint -d /usr/share/snmp/mibs --profile strict
+
+# Filter checks with --select or --ignore (comma-separated or repeatable)
+tsmi lint -d /usr/share/snmp/mibs --profile strict --ignore invalid-named-number-label
+tsmi lint -d /usr/share/snmp/mibs --select duplicate-enum-label,identifier-length
+
+# Emit SARIF 2.1.0 for GitHub Code Scanning (with --permissive for vendor MIBs)
+tsmi lint -d /usr/share/snmp/mibs --permissive --profile strict --format sarif > trishul-smi.sarif
 ```
 
 **Sample text output**
@@ -376,6 +399,11 @@ maps each module that could not be fetched or parsed to its error message.
 `message` describes the fix or the reason it was left; empty on plain lint
 runs). `diffs` maps each local file the fixer would change to its unified
 diff — populated only in `--fix --diff` dry-run mode.
+Optional `line` and `column` integers are included on findings when source coordinates are available.
+
+**SARIF 2.1.0 output (`--format sarif`)**
+
+Emits a standards-compliant SARIF 2.1.0 JSON document (UTF-8, ANSI-free) suitable for GitHub Code Scanning and other static analysis consumers, including rule metadata, severity levels, and source file/line/column locations when available. See [smilint Conformance](smilint-conformance.md) for the full rule mapping.
 
 ---
 
@@ -424,7 +452,7 @@ tsmi --version
 tsmi -V
 ```
 
-Print the installed version and exit.
+Print the installed version and exit. Uses a zero-framework entry-point fast path that avoids importing `typer`, `click`, or `rich`.
 
 ---
 

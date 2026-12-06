@@ -45,8 +45,8 @@ dev = [
 ]
 
 [project.scripts]
-trishul-smi = "trishul_smi.cli.main:app"
-tsmi = "trishul_smi.cli.main:app"
+trishul-smi = "trishul_smi.cli.entrypoint:main"
+tsmi = "trishul_smi.cli.entrypoint:main"
 
 [project.urls]
 Homepage = "https://github.com/tosumitdhaka/trishul-smi"

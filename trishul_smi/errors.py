@@ -29,6 +29,25 @@ class MibSizeLimitError(TrishulError):
 class ParseError(TrishulError):
     """Grammar or syntax error encountered while parsing ASN.1 source."""
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        line: int | None = None,
+        column: int | None = None,
+        token: str | None = None,
+        expected: tuple[str, ...] = (),
+        hint: str | None = None,
+        excerpt: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.line = line
+        self.column = column
+        self.token = token
+        self.expected = expected
+        self.hint = hint
+        self.excerpt = excerpt
+
 
 class CircularDependencyError(TrishulError):
     """A circular import chain was detected during dependency resolution."""

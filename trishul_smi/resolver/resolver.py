@@ -82,9 +82,20 @@ def source_fingerprint(text: str) -> str:
 _source_fingerprint = source_fingerprint
 
 
+def _cache_fingerprint(fingerprint: str, permissive: bool) -> str:
+    """Namespace the disk-cache fingerprint when permissive mode is enabled.
+
+    Keeps the public 1-arg ``source_fingerprint(text)`` unchanged while
+    preventing a module parsed under ``permissive=True`` from leaking into a
+    strict (``permissive=False``) compile sharing the same ``cache_dir``.
+    """
+    return f"{fingerprint}:permissive" if permissive else fingerprint
+
+
 def _parse_wave_batch(
     parser: SmiParser,
     items: list[tuple[str, str]],
+    permissive: bool = False,
 ) -> dict[str, MibModule | Exception]:
     """Parse a wave's cache-missing MIBs sequentially on one worker thread.
 
@@ -96,7 +107,9 @@ def _parse_wave_batch(
     results: dict[str, MibModule | Exception] = {}
     for name, text in items:
         try:
-            results[name] = parser.parse(text)
+            results[name] = (
+                parser.parse(text, permissive=True) if permissive else parser.parse(text)
+            )
         except Exception as exc:  # noqa: BLE001
             results[name] = exc
     return results
@@ -186,6 +199,7 @@ class MibResolver:
         cache: MibCache | None = None,
         *,
         max_fetch_concurrency: int = _DEFAULT_MAX_FETCH_CONCURRENCY,
+        permissive: bool = False,
     ) -> None:
         if max_fetch_concurrency < 1:
             raise ValueError("max_fetch_concurrency must be >= 1")
@@ -193,6 +207,7 @@ class MibResolver:
         self._parser = parser
         self._cache = cache
         self._max_fetch_concurrency = max_fetch_concurrency
+        self._permissive = permissive
 
     def _record_module(
         self,
@@ -322,7 +337,9 @@ class MibResolver:
                         fp = source_fingerprint(text)
                         fingerprints[name] = fp
                         if self._cache is not None:
-                            cached_mod = self._cache.get(name, fp)
+                            cached_mod = self._cache.get(
+                                name, _cache_fingerprint(fp, self._permissive)
+                            )
                             if cached_mod is not None:
                                 cache_hits[name] = cached_mod
                                 continue
@@ -331,7 +348,11 @@ class MibResolver:
                 parsed_results: dict[str, MibModule | Exception] = {}
                 if to_parse:
                     parsed_results = await loop.run_in_executor(
-                        _PARSE_EXECUTOR, _parse_wave_batch, self._parser, to_parse
+                        _PARSE_EXECUTOR,
+                        _parse_wave_batch,
+                        self._parser,
+                        to_parse,
+                        self._permissive,
                     )
 
                 # Process results deterministically in sorted wave order.
@@ -364,9 +385,10 @@ class MibResolver:
                                     fresh_module = parsed
                                 fingerprint = fingerprints[name]
                                 if self._cache is not None and name not in cache_hits:
-                                    self._cache.put(fresh_module.name, fresh_module, fingerprint)
+                                    cache_fp = _cache_fingerprint(fingerprint, self._permissive)
+                                    self._cache.put(fresh_module.name, fresh_module, cache_fp)
                                     if fresh_module.name != name:
-                                        self._cache.put(name, fresh_module, fingerprint)
+                                        self._cache.put(name, fresh_module, cache_fp)
                                 self._record_module(
                                     fetched,
                                     declared_by,
@@ -399,7 +421,7 @@ class MibResolver:
                         raise result
                     elif isinstance(result, Exception):
                         if isinstance(result, MibNotFoundError) and self._cache is not None:
-                            cached_module = self._cache.get(name)
+                            cached_module = self._cache.get(name, allow_permissive=self._permissive)
                             if cached_module is not None:
                                 warning = f"serving cached {name!r}; source unavailable"
                                 if warning not in cached_module.warnings:
@@ -452,9 +474,10 @@ class MibResolver:
                         # collision or mismatch diagnostics so the disk cache
                         # is never poisoned across runs.
                         if self._cache is not None:
-                            self._cache.put(module.name, module, fingerprint)
+                            cache_fp = _cache_fingerprint(fingerprint, self._permissive)
+                            self._cache.put(module.name, module, cache_fp)
                             if module.name != name:
-                                self._cache.put(name, module, fingerprint)
+                                self._cache.put(name, module, cache_fp)
 
                         self._record_module(
                             fetched,

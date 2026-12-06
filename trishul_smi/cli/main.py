@@ -268,6 +268,8 @@ def _resolve_and_validate_mibs(
         seen: set[str] = set()
         for d in valid_mib_dirs:
             for f in sorted(d.iterdir()):
+                if f.name.startswith("."):
+                    continue
                 if f.is_file() and f.suffix.lower() in {"", ".mib", ".my", ".txt"}:
                     name = f.stem
                     if name not in seen:
@@ -418,6 +420,14 @@ def compile(  # noqa: A001
             "same source produce byte-identical output files.",
         ),
     ] = False,
+    permissive: Annotated[
+        bool,
+        typer.Option(
+            "--permissive",
+            help="Accept non-strict SMIv2 constructs (such as uppercase-initial "
+            "enumeration/BITS labels) and emit warnings instead of parse errors.",
+        ),
+    ] = False,
     verbose: Annotated[
         bool,
         typer.Option("--verbose", "-v", help="Show per-module output paths."),
@@ -473,6 +483,7 @@ def compile(  # noqa: A001
             emit_manifest=emit_manifest,
             emit_oid_index=emit_oid_index,
             reproducible=reproducible,
+            permissive=permissive,
             **extra,
         )
         compiler = MibCompiler(config)
@@ -587,13 +598,35 @@ def lint(
         ),
     ] = None,
     output_format: Annotated[
-        Literal["text", "json"],
+        Literal["text", "json", "sarif"],
         typer.Option(
             "--format",
             "-f",
-            help="Output format: text (default) or json (machine-readable, for CI).",
+            help="Output format: text (default), json (machine-readable, for CI), "
+            "or sarif (SARIF 2.1.0 for code scanning).",
         ),
     ] = "text",
+    profile: Annotated[
+        Literal["core", "strict"],
+        typer.Option(
+            "--profile",
+            help="Lint check profile: 'core' (default) or 'strict' (full SMIv2 conformance).",
+        ),
+    ] = "core",
+    select: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--select",
+            help="Run only the specified check ID(s) (comma-separated or repeatable).",
+        ),
+    ] = None,
+    ignore: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--ignore",
+            help="Suppress the specified check ID(s) (comma-separated or repeatable).",
+        ),
+    ] = None,
     fail_level: Annotated[
         Literal["error", "all"],
         typer.Option(
@@ -672,6 +705,14 @@ def lint(
         int,
         typer.Option("--retries", help="Number of HTTP retries on transient failure."),
     ] = 3,
+    permissive: Annotated[
+        bool,
+        typer.Option(
+            "--permissive",
+            help="Accept non-strict SMIv2 constructs (such as uppercase-initial "
+            "enumeration/BITS labels) and emit warnings instead of parse errors.",
+        ),
+    ] = False,
 ) -> None:
     """Validate one or more MIB definitions and their transitive dependencies.
 
@@ -704,11 +745,43 @@ def lint(
 
     from trishul_smi.config import CompilerConfig
     from trishul_smi.lint import (
+        VALID_CHECK_IDS,
+        CheckId,
         Severity,
+        format_lint_report_sarif,
         format_lint_report_text,
         lint_report_to_dict,
         run_lint,
     )
+
+    def _parse_check_ids(raw: list[str] | None, *, flag: str) -> set[CheckId] | None:
+        if not raw:
+            return None
+        parsed: set[CheckId] = set()
+        unknown: list[str] = []
+        for entry in raw:
+            for item in entry.split(","):
+                token = item.strip()
+                if not token:
+                    continue
+                if token not in VALID_CHECK_IDS:
+                    unknown.append(token)
+                else:
+                    parsed.add(CheckId(token))
+        if unknown:
+            valid_list = ", ".join(sorted(VALID_CHECK_IDS))
+            err.print(
+                f"[bold red]Error:[/bold red] Unknown check ID(s) for {flag}: "
+                f"{', '.join(unknown)}. Valid check IDs: {valid_list}"
+            )
+            raise typer.Exit(2)
+        if not parsed:
+            err.print(f"[bold red]Error:[/bold red] {flag} requires at least one check ID.")
+            raise typer.Exit(2)
+        return parsed
+
+    selected_checks = _parse_check_ids(select, flag="--select")
+    ignored_checks = _parse_check_ids(ignore, flag="--ignore")
 
     try:
         # dict[str, Any]: values are either list[str] or left absent entirely.
@@ -722,6 +795,7 @@ def lint(
             max_mib_size=max_mib_size,
             http_timeout=http_timeout,
             http_retries=http_retries,
+            permissive=permissive,
             **extra,
         )
     except ValueError as exc:
@@ -745,6 +819,10 @@ def lint(
                 use_http=use_http,
                 fix=fix,
                 diff=diff,
+                permissive=permissive,
+                profile=profile,
+                select=selected_checks,
+                ignore=ignored_checks,
             )
         )
     except KeyboardInterrupt:
@@ -767,6 +845,10 @@ def lint(
                 option=orjson.OPT_INDENT_2 | orjson.OPT_APPEND_NEWLINE,
             )
         )
+        sys.stdout.buffer.flush()
+    elif output_format == "sarif":
+        # Bypass rich.Console completely so SARIF 2.1.0 output stays pure JSON.
+        sys.stdout.buffer.write(format_lint_report_sarif(report).encode("utf-8"))
         sys.stdout.buffer.flush()
     else:
         # markup=False: finding messages may contain rich markup characters
@@ -969,6 +1051,7 @@ async def _watch_async(
 
 def _print_results(results: list[CompileResult], *, verbose: bool) -> None:
     from rich import box
+    from rich.markup import escape
     from rich.table import Table
 
     compiled = [r for r in results if r.status == "compiled"]
@@ -994,11 +1077,11 @@ def _print_results(results: list[CompileResult], *, verbose: bool) -> None:
             name_cell = f"[dim]{r.name}[/dim]" if r.is_dependency and not verbose else r.name
         elif r.status == "missing":
             icon = "[dim]–[/dim]"
-            detail = f"[dim]{r.error}[/dim]"
+            detail = f"[dim]{escape(r.error or '')}[/dim]"
             name_cell = f"[dim]{r.name}[/dim]"
         else:
             icon = "[red]❌[/red]"
-            detail = f"[red]{r.error}[/red]"
+            detail = f"[red]{escape(r.error or '')}[/red]"
             name_cell = r.name
         tbl.add_row(icon, name_cell, detail)
 
@@ -1015,7 +1098,6 @@ def _print_results(results: list[CompileResult], *, verbose: bool) -> None:
         parts.append(f"[yellow]{len(warned)} with warnings[/yellow]")
     console.print("  ".join(parts))
 
-    # Full warning details (kept out of the table for readability).
     if warned:
         console.print()
         for r in warned:

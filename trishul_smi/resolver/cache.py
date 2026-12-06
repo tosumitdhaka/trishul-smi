@@ -255,7 +255,13 @@ class MibCache:
             return True
         return age > self._ttl_seconds
 
-    def get(self, mib_name: str, fingerprint: str | None = None) -> MibModule | None:
+    def get(
+        self,
+        mib_name: str,
+        fingerprint: str | None = None,
+        *,
+        allow_permissive: bool = True,
+    ) -> MibModule | None:
         """Return cached MibModule or None if absent / stale / fingerprint-mismatched."""
         path = self._path(mib_name)
         if not path.is_file():
@@ -281,12 +287,22 @@ class MibCache:
             with contextlib.suppress(OSError):
                 path.unlink(missing_ok=True)
             return None
-        if fingerprint is not None and data.get("source_fingerprint") != fingerprint:
+        recorded_fp = data.get("source_fingerprint")
+        if fingerprint is not None and recorded_fp != fingerprint:
             # The raw source this entry was parsed from has changed since it
             # was cached — treat as miss (issue #12). Entries written before
             # fingerprinting (no recorded fingerprint) also miss.
             with contextlib.suppress(OSError):
                 path.unlink(missing_ok=True)
+            return None
+        if (
+            fingerprint is None
+            and not allow_permissive
+            and isinstance(recorded_fp, str)
+            and recorded_fp.endswith(":permissive")
+        ):
+            # Offline fallback in strict mode must never serve a permissive-only
+            # cache entry, while preserving the valid permissive entry on disk.
             return None
         return module
 
