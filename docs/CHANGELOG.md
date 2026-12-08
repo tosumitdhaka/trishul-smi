@@ -6,6 +6,34 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **Fast input MIB file validation & `tsmi check` CLI** (#71, #74):
+  - Added zero-Lark structural sniffers `is_mib_source()` and `is_mib_file()`, frozen
+    `ValidationResult`, and parse-only `validate_mib()` API lazily exported from `trishul_smi`.
+  - Added `tsmi check PATH... [--fast] [--permissive] [--format text|json]` for fast
+    pre-flight MIB validation without dependency resolution or disk writes.
+  - Added `HINT_NOT_A_MIB` diagnostic in `trishul_smi.parser.diagnostics` for explicit
+    non-MIB inputs while preserving `HINT_MISSING_END` and `HINT_UNDERSCORE_IDENTIFIER`.
+- **Permissive compile provenance in JSON IR & `manifest.json`** (#72):
+  - Emits additive `"compile_mode": "permissive"` and full deterministic parser
+    `"warnings"` on `<Module>.json` (and `"compile_mode"` + `"warning_count"` per module
+    in `manifest.json`) when compiled with `--permissive` (`CompilerConfig.permissive=True`).
+  - Strict compiles omit all provenance fields so strict JSON output stays byte-identical
+    to `v0.6.0`; transient resolver notices (e.g. offline-cache fallback) never leak into
+    `<Module>.json` or `manifest.json`.
+
+### Changed
+
+- **Smart `--mib-dir` non-MIB skipping** (#71, #74): `tsmi compile -d`, `tsmi lint -d`,
+  and watch-mode adoption now skip non-MIB files (`README.txt`, `LICENSE.txt`, HTML error
+  pages, binary files) during directory auto-discovery while explicit non-MIB requests still
+  fail loudly with `HINT_NOT_A_MIB`.
+
+---
+
 ## [0.6.0] — 2026-12-06
 
 ### Added
