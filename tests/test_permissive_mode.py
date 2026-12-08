@@ -777,3 +777,47 @@ END
         )
         assert lint_res.exit_code == 0, lint_res.output
         assert "1 module checked, 0 errors, 0 warnings" in lint_res.output
+
+
+@pytest.mark.asyncio
+async def test_json_provenance_is_stable_across_permissive_cache_hits(tmp_path: Path) -> None:
+    mibs = tmp_path / "mibs"
+    mibs.mkdir()
+    (mibs / "WIFI-SEC-MIB").write_text(SUITE44_INTEGER_MIB, encoding="utf-8")
+    cache = tmp_path / "cache"
+
+    async def compile_to(out: Path) -> tuple[str, bytes, bytes]:
+        compiler = MibCompiler(
+            CompilerConfig(
+                output_dir=out,
+                cache_dir=cache,
+                permissive=True,
+                formats=["json"],
+                emit_manifest=True,
+                reproducible=True,
+            ),
+        ).add_reader(FileReader(mibs))
+        results = await compiler.compile("WIFI-SEC-MIB")
+        return (
+            results[0].status,
+            (out / "WIFI-SEC-MIB.json").read_bytes(),
+            (out / "manifest.json").read_bytes(),
+        )
+
+    cold, module_bytes, manifest_bytes = await compile_to(tmp_path / "cold")
+    warm, warm_module, warm_manifest = await compile_to(tmp_path / "warm")
+    assert (cold, warm) == ("compiled", "cached")
+    assert (module_bytes, manifest_bytes) == (warm_module, warm_manifest)
+
+    module = json.loads(module_bytes)
+    assert module["compile_mode"] == "permissive"
+    assert module["warnings"]
+    manifest = json.loads(manifest_bytes)
+    assert manifest["modules"] == [
+        {
+            "module": "WIFI-SEC-MIB",
+            "file": "WIFI-SEC-MIB.json",
+            "compile_mode": "permissive",
+            "warning_count": len(module["warnings"]),
+        },
+    ]
