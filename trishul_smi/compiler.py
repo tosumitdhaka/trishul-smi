@@ -222,6 +222,7 @@ class MibCompiler:
                         artifact_metadata=json_artifact_metadata,
                         modules_by_name=modules_by_name,
                         aliases=resolve_result.aliases,
+                        permissive=self._config.permissive,
                     )
                     if type(formatter) is JsonFormatter
                     else formatter
@@ -313,6 +314,9 @@ class MibCompiler:
                                 module=module.name,
                                 file=out_path.name,
                                 module_data=module,
+                                permissive=(
+                                    type(formatter) is JsonFormatter and self._config.permissive
+                                ),
                             )
                         )
 

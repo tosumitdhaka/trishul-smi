@@ -38,6 +38,16 @@ Module JSON remains authoritative for object, type, notification, and module met
 
 ---
 
+## Permissive compile provenance
+
+For a permissive compile, the built-in JSON formatter includes
+`compile_mode: "permissive"` and a `warnings` array on each module, including an
+empty array when the module has no warnings. If a manifest is requested, each
+corresponding entry includes the same mode and a `warning_count`. These fields
+record the selected compile mode and warnings retained for the module, including
+on cache hits. They do not count output or formatter failures. Strict-mode
+output and custom formatters are unchanged.
+
 ## `manifest.json`
 
 - Optional bundle metadata emitted only when `CompilerConfig.emit_manifest=True`.

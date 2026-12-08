@@ -267,7 +267,9 @@ class JsonFormatter:
         *,
         modules_by_name: Mapping[str, MibModule] | None = None,
         aliases: Mapping[str, str] | None = None,
+        permissive: bool = False,
     ) -> None:
+        self._permissive = permissive
         self._no_texts = no_texts
         self._artifact_metadata = artifact_metadata or make_json_artifact_metadata()
         self._modules_by_name = modules_by_name
@@ -328,5 +330,8 @@ class JsonFormatter:
             for rev_out, rev_in in zip(meta["revisions"], module.revisions, strict=True):
                 rev_out["description"] = _norm_desc(rev_in.get("description"))
         payload["module_metadata"] = meta
+        if self._permissive:
+            payload["compile_mode"] = "permissive"
+            payload["warnings"] = module.warnings
 
         return _compact_int_arrays(orjson.dumps(payload, option=orjson.OPT_INDENT_2))

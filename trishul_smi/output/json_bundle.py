@@ -30,6 +30,7 @@ class JsonModuleArtifact:
     module: str
     file: str
     module_data: MibModule
+    permissive: bool = False
 
 
 def _final_artifacts(modules: list[JsonModuleArtifact]) -> list[JsonModuleArtifact]:
@@ -53,6 +54,13 @@ def build_manifest_bytes(
 ) -> bytes:
     """Return the deterministic ``manifest.json`` payload."""
     artifacts = _final_artifacts(modules)
+    module_entries: list[dict[str, Any]] = []
+    for artifact in artifacts:
+        entry: dict[str, Any] = {"module": artifact.module, "file": artifact.file}
+        if artifact.permissive:
+            entry["compile_mode"] = "permissive"
+            entry["warning_count"] = len(artifact.module_data.warnings)
+        module_entries.append(entry)
     sidecars: dict[str, str] = {}
     if oid_index_filename is not None:
         sidecars["oid_index"] = oid_index_filename
@@ -62,7 +70,7 @@ def build_manifest_bytes(
         "producer_version": artifact_metadata.producer_version,
         "generated_by": artifact_metadata.generated_by,
         "generated_at": artifact_metadata.generated_at,
-        "modules": [{"module": artifact.module, "file": artifact.file} for artifact in artifacts],
+        "modules": module_entries,
     }
     if sidecars:
         payload["sidecars"] = sidecars
