@@ -650,7 +650,9 @@ async def test_new_unparseable_file_failed_row_not_crash(tmp_path: Path):
     )
     await asyncio.wait_for(started.wait(), timeout=10)
 
-    (mib_dir / "BAD-MIB").write_text("this is not a MIB module", encoding="utf-8")
+    (mib_dir / "BAD-MIB").write_text(
+        "BAD-MIB DEFINITIONS ::= BEGIN\n  broken syntax !!!\nEND\n", encoding="utf-8"
+    )
     await asyncio.wait_for(adoption_done.wait(), timeout=10)
 
     bad = [r for r in cycle_results[2] if r.name == "BAD-MIB"]
@@ -1301,7 +1303,9 @@ class TestWatchGraphFallbacks:
         mib_dir = tmp_path / "mibs"
         (mib_dir / "sub").mkdir(parents=True)  # directory, not a file
         (mib_dir / "bad.py").write_text("x", encoding="utf-8")  # wrong suffix
-        (mib_dir / "NEW-MIB").write_text("x", encoding="utf-8")  # adoptable
+        (mib_dir / "NEW-MIB").write_text(
+            "NEW-MIB DEFINITIONS ::= BEGIN\nEND\n", encoding="utf-8"
+        )  # adoptable
         (mib_dir / "KNOWN-MIB").write_text("x", encoding="utf-8")  # already watched
 
         noticed: set[str] = set()

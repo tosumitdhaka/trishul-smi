@@ -50,6 +50,7 @@ def build_manifest_bytes(
     modules: list[JsonModuleArtifact],
     *,
     oid_index_filename: str | None = None,
+    permissive: bool = False,
 ) -> bytes:
     """Return the deterministic ``manifest.json`` payload."""
     artifacts = _final_artifacts(modules)
@@ -57,12 +58,20 @@ def build_manifest_bytes(
     if oid_index_filename is not None:
         sidecars["oid_index"] = oid_index_filename
 
+    manifest_modules: list[dict[str, Any]] = []
+    for artifact in artifacts:
+        entry: dict[str, Any] = {"module": artifact.module, "file": artifact.file}
+        if permissive:
+            entry["compile_mode"] = "permissive"
+            entry["warning_count"] = len(artifact.module_data.deterministic_parser_warnings())
+        manifest_modules.append(entry)
+
     payload: dict[str, Any] = {
         "schema_version": artifact_metadata.schema_version,
         "producer_version": artifact_metadata.producer_version,
         "generated_by": artifact_metadata.generated_by,
         "generated_at": artifact_metadata.generated_at,
-        "modules": [{"module": artifact.module, "file": artifact.file} for artifact in artifacts],
+        "modules": manifest_modules,
     }
     if sidecars:
         payload["sidecars"] = sidecars

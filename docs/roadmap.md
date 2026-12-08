@@ -309,7 +309,7 @@ JSON IR enum threading, circular-import resilience, and parser/CLI performance o
 
 ---
 
-## v0.6.0 — in progress
+## v0.6.0 — shipped 2026-12-06
 
 SMIv2 diagnostics, opt-in permissive mode, `smilint` conformance profiles + SARIF 2.1.0, and zero-framework CLI version fast path (details: `docs/plans/v0.6.0_plan.md`).
 
@@ -320,6 +320,17 @@ SMIv2 diagnostics, opt-in permissive mode, `smilint` conformance profiles + SARI
 | 3 | Opt-in permissive SMIv2 mode (`--permissive`) | done | Accepts uppercase-initial enum/BITS labels with warnings on `compile` & `lint`, with isolated cache keys. (#65, #67) |
 | 4 | SMIv2 lint conformance, profiles & SARIF 2.1.0 | done | `duplicate-enum-label` (`core`); `invalid-named-number-label`, `identifier-length`, `duplicate-enum-value`, `invalid-index-reference` (`strict`); `--profile`, `--select`, `--ignore`, `--format sarif`, and `docs/smilint-conformance.md`. (#46, #48, #68) |
 | 5 | Zero-framework `--version` fast path & docs sync | done | `trishul_smi.cli.entrypoint:main` + lazy `trishul_smi.cli` avoid `typer`/`click`/`rich`/`asyncio`/`ssl` on `--version`/`-V`/`version`; docs synced and regression benchmark verified. (#69) |
+
+---
+
+## v0.6.1 — in progress
+
+Pre-flight MIB input validation, smart `--mib-dir` auto-discovery, and permissive JSON compile provenance.
+
+| # | Item | Status | Notes |
+|---|------|--------|-------|
+| 1 | Fast MIB validation (`is_mib_file` / `validate_mib`), smart `--mib-dir` discovery & `tsmi check` | done | Zero-Lark structural sniffers, parse-only `validate_mib()`, `HINT_NOT_A_MIB`, non-MIB skipping in auto-discovery & watch mode, and `tsmi check` CLI. (#71, #74) |
+| 2 | Permissive compile provenance in JSON IR & `manifest.json` | done | Additive `compile_mode` + deterministic parser `warnings` on `<Module>.json` and `compile_mode` + `warning_count` on `manifest.json`; strict output stays byte-identical to `v0.6.0`. (#72) |
 
 ---
 
