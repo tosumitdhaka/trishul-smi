@@ -1166,7 +1166,9 @@ def check(
     targets: list[Path] = []
     for p in paths:
         if not p.exists():
-            err.print(f"[bold red]Error:[/bold red] Path does not exist: {p}")
+            from rich.markup import escape
+
+            err.print(f"[bold red]Error:[/bold red] Path does not exist: {escape(str(p))}")
             raise typer.Exit(2)
         if p.is_dir():
             for child in sorted(p.iterdir()):
@@ -1177,8 +1179,11 @@ def check(
         elif p.is_file():
             targets.append(p)
         else:
+            from rich.markup import escape
+
             err.print(
-                f"[bold red]Error:[/bold red] Path is neither a regular file nor a directory: {p}"
+                "[bold red]Error:[/bold red] Path is neither a regular file nor a directory: "
+                f"{escape(str(p))}"
             )
             raise typer.Exit(2)
 
