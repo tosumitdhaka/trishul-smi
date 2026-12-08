@@ -21,9 +21,10 @@ HINT_NOT_A_MIB = (
 # ASN.1 comment: starts with "--" and ends at the next "--" on the same line or at EOL.
 _ASN1_COMMENT_RE = re.compile(r"--(?:[^-\n]|-(?!-))*(?:--)?")
 
-# Standard SMI module header: <MODULE-NAME> DEFINITIONS ::= BEGIN
+# Standard SMI module header anchored at start (after optional whitespace/comments):
+# <MODULE-NAME> DEFINITIONS ::= BEGIN
 _MIB_HEADER_RE = re.compile(
-    r"(?<![A-Za-z0-9\-])[A-Za-z][A-Za-z0-9\-]*\s+DEFINITIONS\s*::=\s*BEGIN(?![A-Za-z0-9\-])"
+    r"\A\s*[A-Za-z][A-Za-z0-9\-]*\s+DEFINITIONS\s*::=\s*BEGIN(?![A-Za-z0-9\-])"
 )
 
 _DEFAULT_MAX_SCAN_BYTES = 65536
@@ -71,9 +72,9 @@ def is_mib_source(text: str, *, max_scan_chars: int = _DEFAULT_MAX_SCAN_BYTES) -
     """
     if not text or max_scan_chars <= 0 or "\x00" in text:
         return False
-    head = text[:max_scan_chars]
+    head = text[:max_scan_chars].lstrip("\ufeff")
     cleaned = _ASN1_COMMENT_RE.sub(" ", head)
-    return _MIB_HEADER_RE.search(cleaned) is not None
+    return _MIB_HEADER_RE.match(cleaned) is not None
 
 
 def _decode_bytes(raw: bytes) -> str:

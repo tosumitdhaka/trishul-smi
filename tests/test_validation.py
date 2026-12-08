@@ -13,7 +13,11 @@ from typer.testing import CliRunner
 from trishul_smi.cli.main import app
 from trishul_smi.errors import ParseError
 from trishul_smi.parser import SmiParser
-from trishul_smi.parser.diagnostics import HINT_MISSING_END, HINT_NOT_A_MIB
+from trishul_smi.parser.diagnostics import (
+    HINT_MISSING_END,
+    HINT_NOT_A_MIB,
+    HINT_UNDERSCORE_IDENTIFIER,
+)
 from trishul_smi.validation import (
     ValidationResult,
     is_mib_file,
@@ -81,6 +85,7 @@ class TestIsMibSource:
     def test_valid_smiv2_and_smiv1(self) -> None:
         assert is_mib_source(VALID_SMIV2) is True
         assert is_mib_source(VALID_SMIV1) is True
+        assert is_mib_source("\ufeff" + VALID_SMIV2) is True
 
     def test_long_200_line_license_header(self) -> None:
         header = "\n".join(f"-- License line {i}: Copyright (c) Vendor Corp." for i in range(200))
@@ -106,6 +111,9 @@ class TestIsMibSource:
             '{"name": "DEMO-MIB", "objects": {}}',
             "<?xml version='1.0'?><mib><name>DEMO-MIB</name></mib>",
             "DEMO-MIB DEFINITIONS ::= BEGIN\x00END\n",
+            '{"example": "FOO-MIB DEFINITIONS ::= BEGIN"}',
+            '"FOO-MIB DEFINITIONS ::= BEGIN"',
+            "README: Example MIB header\nFOO-MIB DEFINITIONS ::= BEGIN\nEND\n",
         ],
     )
     def test_rejects_non_mib_and_nul_payloads(self, payload: str) -> None:
@@ -272,6 +280,11 @@ class TestNotAMibDiagnostics:
         with pytest.raises(ParseError) as exc_info:
             SmiParser().parse(truncated)
         assert exc_info.value.hint == HINT_MISSING_END
+
+    def test_underscored_module_name_gets_underscore_hint_not_not_a_mib(self) -> None:
+        with pytest.raises(ParseError) as exc_info:
+            SmiParser().parse("MY_MIB DEFINITIONS ::= BEGIN\nEND\n")
+        assert exc_info.value.hint == HINT_UNDERSCORE_IDENTIFIER
 
 
 class TestMibDirSmartDiscovery:

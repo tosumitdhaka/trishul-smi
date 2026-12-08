@@ -58,6 +58,9 @@ _TOKEN_RE = re.compile(r"::=|\.\.|[A-Za-z][A-Za-z0-9\-]*|[0-9]+|[{}(),;\[\]]")
 _MODULE_BEGIN_RE = re.compile(
     r"(?<![A-Za-z0-9\-])DEFINITIONS(?![A-Za-z0-9\-])\s*::=\s*BEGIN(?![A-Za-z0-9\-])"
 )
+_UNDERSCORE_MODULE_HEADER_RE = re.compile(
+    r"\A\s*[A-Za-z0-9_\-]+\s+DEFINITIONS\s*::=\s*BEGIN(?![A-Za-z0-9\-])"
+)
 _WORD_BEGIN_RE = re.compile(r"(?<![A-Za-z0-9\-])BEGIN(?![A-Za-z0-9\-])")
 _WORD_END_RE = re.compile(r"(?<![A-Za-z0-9\-])END(?![A-Za-z0-9\-])")
 
@@ -302,7 +305,11 @@ def _classify_hint(
         return HINT_MISSING_END
 
     # 2. Non-MIB file/input (missing DEFINITIONS ::= BEGIN header).
-    if not is_mib_source(source):
+    #    Let an underscored module name (e.g. MY_MIB DEFINITIONS ::= BEGIN) fall
+    #    through to HINT_UNDERSCORE_IDENTIFIER instead of masking it as non-MIB.
+    if not is_mib_source(source) and not _UNDERSCORE_MODULE_HEADER_RE.match(
+        masked.lstrip("\ufeff")
+    ):
         return HINT_NOT_A_MIB
 
     # 3. Underscore adjacent to an identifier or label.
