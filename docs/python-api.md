@@ -24,9 +24,13 @@ from trishul_smi import (
     NetworkError,
     ParseError,
     TrishulError,
+    ValidationResult,
     WriterError,
     ZipReader,
     __version__,
+    is_mib_file,
+    is_mib_source,
+    validate_mib,
 )
 ```
 
@@ -100,6 +104,43 @@ Each result also carries `output_paths`, `warnings`, `error`, `is_dependency`,
   empty). Useful for pre-flight validation and `missing_dependencies` checks.
 - `CompilerConfig(reproducible=True)` pins `generated_at` to a fixed epoch across module
   JSON and sidecars so repeated runs over the same source produce byte-identical files.
+
+---
+
+## Pre-Flight MIB Validation
+
+For lightweight input validation (e.g. web uploads or filtering vendor directories without
+resolving dependencies or writing output files), `trishul_smi` lazily exports four helpers:
+
+```python
+from pathlib import Path
+from trishul_smi import ValidationResult, is_mib_file, is_mib_source, validate_mib
+
+# Zero-Lark structural header sniffers (fast; reject binary/HTML/README/empty files)
+assert is_mib_source("DEMO-MIB DEFINITIONS ::= BEGIN\nEND\n") is True
+assert is_mib_file(Path("/usr/share/snmp/mibs/README.txt")) is False
+
+# Parse-only validation (no dependency resolution or disk writes)
+result: ValidationResult = validate_mib(Path("./VENDOR-MIB.mib"), permissive=True)
+if result.valid:
+    print(result.module_name, result.dialect, result.warnings)
+else:
+    print(result.is_mib, result.error, result.line, result.column, result.hint)
+
+# JSON-serializable summary
+payload = result.to_dict()
+```
+
+- `is_mib_source(text, *, max_scan_chars=65536) -> bool`: strips leading UTF-8 BOM and ASN.1
+  `--` comments and checks for an anchored `<MODULE-NAME> DEFINITIONS ::= BEGIN` header
+  without importing Lark.
+- `is_mib_file(path, *, max_bytes=65536) -> bool`: checks that *path* is an existing non-empty
+  regular file without NUL bytes, decodes UTF-8 (with Latin-1 fallback), and delegates to
+  `is_mib_source()`.
+- `validate_mib(source_or_path, *, permissive=False, is_path=None, max_mib_size=10485760) -> ValidationResult`:
+  runs `is_mib_source()` first so non-MIB files fail fast with `is_mib=False` and
+  `HINT_NOT_A_MIB`, then parses valid-header inputs with `SmiParser` and returns a frozen
+  `ValidationResult`.
 
 ---
 

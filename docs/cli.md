@@ -14,7 +14,7 @@ Compile one or more MIBs and all their transitive dependencies.
 
 | Argument | Description |
 |---|---|
-| `MIB ...` | One or more MIB names (e.g. `IF-MIB IP-MIB`). Omit to auto-discover every MIB file found in `--mib-dir` directories (hidden dotfiles such as `.gitkeep` and `.DS_Store` are skipped). |
+| `MIB ...` | One or more MIB names (e.g. `IF-MIB IP-MIB`). Omit to auto-discover every MIB file found in `--mib-dir` directories (hidden dotfiles such as `.gitkeep`/`.DS_Store` and non-MIB files such as `README.txt`, `LICENSE.txt`, or binary payloads are automatically skipped; explicit MIB names still fail loudly with a clear diagnostic). |
 
 **Options**
 
@@ -404,6 +404,38 @@ Optional `line` and `column` integers are included on findings when source coord
 **SARIF 2.1.0 output (`--format sarif`)**
 
 Emits a standards-compliant SARIF 2.1.0 JSON document (UTF-8, ANSI-free) suitable for GitHub Code Scanning and other static analysis consumers, including rule metadata, severity levels, and source file/line/column locations when available. See [smilint Conformance](smilint-conformance.md) for the full rule mapping.
+
+---
+
+## `tsmi check` / `trishul-smi check`
+
+```
+tsmi check [OPTIONS] PATH ...
+```
+
+Validate one or more MIB files or directories without dependency resolution or writing
+output files. Directories are expanded to non-dotfile regular files in sorted order.
+
+**Options**
+
+| Option | Default | Description |
+|---|---|---|
+| `--fast` | off | Run fast structural MIB header sniffing only (`is_mib_file()`; skips full ASN.1 parsing and Lark import). |
+| `--permissive` | off | Accept non-strict vendor SMIv2 constructs and emit warnings instead of parse errors. |
+| `-f` / `--format` | `text` | Output format: `text` (default) or `json` (raw `orjson` to stdout without `rich`). |
+| `--help` | — | Show help and exit. |
+
+**Exit codes:** `0` all checked files are valid — `1` one or more files are invalid or not a MIB — `2` missing path, empty directory, or invalid option.
+
+**Examples**
+
+```bash
+# Fast structural header check across a directory (no Lark parse)
+tsmi check --fast /usr/share/snmp/mibs
+
+# Full parse-only validation in JSON format for CI or upload pre-flight
+tsmi check ./VENDOR-MIB.mib --permissive --format json
+```
 
 ---
 

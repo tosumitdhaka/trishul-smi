@@ -47,8 +47,36 @@ Module JSON remains authoritative for object, type, notification, and module met
 - Uses filenames rather than absolute paths so a bundle stays relocatable.
 - References `oid_index.json` in `sidecars` when both sidecars are emitted.
 - Emitted only when at least one JSON module artifact was successfully written.
+- When compiled with `CompilerConfig.permissive=True` (`--permissive`), each module entry
+  carries additive `"compile_mode": "permissive"` and `"warning_count"` (counting only the
+  deterministic per-module parser warnings emitted on `<Module>.json`). On strict compiles
+  both fields are omitted so strict `manifest.json` stays byte-identical.
 
 `manifest.json` improves deterministic discovery, but it is not required for correctness.
+
+---
+
+## Permissive Compile Provenance
+
+When a module is compiled in permissive mode (`CompilerConfig.permissive=True` /
+`--permissive`), `trishul-smi` records additive, optional provenance metadata on the
+emitted JSON artifacts while keeping `schema_version` backwards-compatible:
+
+- **Module JSON (`<Module>.json`)**:
+  - `"compile_mode": "permissive"` is always emitted.
+  - `"warnings": [...]` is emitted when the module produced one or more deterministic
+    per-module parser warnings (full, untruncated list from `MibModule.parser_warnings`,
+    preserved across `MibCache` hits and deterministic under `--reproducible`).
+  - Transient run-time/resolver notices (such as offline-cache fallback or alias-mismatch
+    notices) remain on `CompileResult.warnings` for that run and are never written into
+    `<Module>.json` or counted in `manifest.json`.
+- **Bundle Manifest (`manifest.json`)**:
+  - Each module entry includes `"compile_mode": "permissive"` and `"warning_count": <int>`
+    so downstream consumers can filter or flag permissively compiled modules without opening
+    every `<Module>.json`.
+- **Strict Compiles (`permissive=False`, default)**:
+  - All provenance fields (`compile_mode`, `warnings`, `warning_count`) are omitted so
+    strict JSON output stays byte-identical to `v0.6.0`.
 
 ---
 

@@ -63,7 +63,7 @@ def _make_formatter(fmt: str, config: CompilerConfig) -> FormatterProtocol:
     """
     formatter_cls = resolve_formatter(fmt)
     if formatter_cls is JsonFormatter:
-        return JsonFormatter(no_texts=config.no_texts)
+        return JsonFormatter(no_texts=config.no_texts, permissive=config.permissive)
     return formatter_cls()
 
 
@@ -222,6 +222,7 @@ class MibCompiler:
                         artifact_metadata=json_artifact_metadata,
                         modules_by_name=modules_by_name,
                         aliases=resolve_result.aliases,
+                        permissive=self._config.permissive,
                     )
                     if type(formatter) is JsonFormatter
                     else formatter
@@ -392,6 +393,7 @@ class MibCompiler:
                         json_artifact_metadata,
                         emitted_json_modules,
                         oid_index_filename=OID_INDEX_FILENAME if oid_index_written else None,
+                        permissive=self._config.permissive,
                     ),
                 )
             except OSError as _manifest_exc:

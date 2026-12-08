@@ -26,6 +26,10 @@ class MibModule:
     description: str | None = None
     # Non-fatal parser warnings (e.g. non-standard vendor syntax accepted leniently).
     warnings: list[str] = field(default_factory=list)
+    # Snapshot of deterministic per-module parser warnings (excluding transient
+    # run-time/resolver notices such as offline-cache fallback or collisions).
+    # Set by SmiParser / MibCache; None when constructed directly in unit tests.
+    parser_warnings: list[str] | None = None
     # Requested name -> declared name for this module when its file was
     # fetched under a different name (misnamed MIB files, issue #21).
     # Recorded by MibResolver._reconcile_name and consumed by
@@ -56,3 +60,9 @@ class MibModule:
     def import_reverse_map(self) -> dict[str, str]:
         """Return a reverse map: imported symbol name → source MIB module name."""
         return {sym: mod for mod, syms in self.imports.items() for sym in syms}
+
+    def deterministic_parser_warnings(self) -> list[str]:
+        """Return deterministic parser warnings (excluding transient resolver notices)."""
+        if self.parser_warnings is not None:
+            return list(self.parser_warnings)
+        return list(self.warnings)
