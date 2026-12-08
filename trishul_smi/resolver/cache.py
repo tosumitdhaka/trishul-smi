@@ -131,6 +131,7 @@ def _module_to_bytes(module: MibModule, source_fingerprint: str | None = None) -
         "revisions": module.revisions,
         "description": module.description,
         "warnings": module.warnings,
+        "parser_warnings": module.deterministic_parser_warnings(),
         "aliases": module.aliases,
         "macro_body_symbols": module.macro_body_symbols,
         "referenced_symbols": module.referenced_symbols,
@@ -187,6 +188,11 @@ def _module_from_dict(d: dict[str, Any]) -> MibModule:
         revisions=d.get("revisions") or [],
         description=d.get("description"),
         warnings=d.get("warnings") or [],
+        parser_warnings=(
+            list(d["parser_warnings"])
+            if "parser_warnings" in d and d["parser_warnings"] is not None
+            else list(d.get("warnings") or [])
+        ),
         aliases=d.get("aliases") or {},
         macro_body_symbols=d.get("macro_body_symbols") or [],
         referenced_symbols=d.get("referenced_symbols") or [],

@@ -471,6 +471,7 @@ class SmiParser:
             # Attach the macro-body token harvest (issue #37) — the lint
             # engine counts import-map-restricted tokens as symbol uses.
             module.macro_body_symbols = macro_body_symbols
+            module.parser_warnings = list(module.warnings)
             return module
 
         try:
@@ -485,6 +486,7 @@ class SmiParser:
                     inline_transformer.reset()
             if isinstance(parsed, MibModule):
                 parsed.macro_body_symbols = macro_body_symbols
+                parsed.parser_warnings = list(parsed.warnings)
                 return parsed
             return _finish(parsed)
         except UnexpectedInput:
