@@ -63,6 +63,7 @@ from pathlib import Path
 
 from trishul_smi.config import validate_mib_name
 from trishul_smi.models import CompileResult
+from trishul_smi.validation import is_mib_file
 
 # Mirror of FileReader's extension search order (reader/localfile.py). Keep in
 # sync if that list ever changes.
@@ -275,6 +276,8 @@ def _notice_new_files(
             if not f.is_file():
                 continue
             if f.suffix.lower() not in {"", ".mib", ".txt", ".my"}:
+                continue
+            if not is_mib_file(f):
                 continue
             stem = f.stem
             try:

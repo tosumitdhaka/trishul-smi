@@ -13,6 +13,7 @@ from trishul_smi.cli.main import app
 from trishul_smi.errors import ParseError
 from trishul_smi.parser.diagnostics import (
     HINT_MISSING_END,
+    HINT_NOT_A_MIB,
     HINT_UNDERSCORE_IDENTIFIER,
     HINT_UPPERCASE_DESCRIPTOR,
     HINT_UPPERCASE_NAMED_NUMBER,
@@ -547,7 +548,7 @@ class TestDiagnosticsHelperEdgeCases:
         exc = UnexpectedEOF(expected=["UPPER_ID"])
         err = build_parse_error(exc, "", "smiv1")
         assert err.token == "<EOF>"
-        assert err.hint is None
+        assert err.hint == HINT_NOT_A_MIB
         assert err.excerpt is None
 
     def test_unexpected_token_dollar_end_treated_as_eof(self) -> None:
