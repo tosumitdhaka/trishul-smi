@@ -22,6 +22,12 @@ if TYPE_CHECKING:
     from trishul_smi.reader.httpclient import HttpReader
     from trishul_smi.reader.localfile import FileReader
     from trishul_smi.reader.zipreader import ZipReader
+    from trishul_smi.validation import (
+        ValidationResult,
+        is_mib_file,
+        is_mib_source,
+        validate_mib,
+    )
 
 __version__ = VERSION
 
@@ -33,6 +39,10 @@ __all__ = [
     "FileReader",
     "HttpReader",
     "ZipReader",
+    "ValidationResult",
+    "is_mib_file",
+    "is_mib_source",
+    "validate_mib",
     "TrishulError",
     "MibNotFoundError",
     "MibSizeLimitError",
@@ -51,6 +61,10 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "FileReader": ("trishul_smi.reader.localfile", "FileReader"),
     "HttpReader": ("trishul_smi.reader.httpclient", "HttpReader"),
     "ZipReader": ("trishul_smi.reader.zipreader", "ZipReader"),
+    "ValidationResult": ("trishul_smi.validation", "ValidationResult"),
+    "is_mib_file": ("trishul_smi.validation", "is_mib_file"),
+    "is_mib_source": ("trishul_smi.validation", "is_mib_source"),
+    "validate_mib": ("trishul_smi.validation", "validate_mib"),
 }
 
 
