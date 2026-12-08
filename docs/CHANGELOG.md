@@ -6,7 +6,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [0.6.1] — 2026-12-08
 
 ### Added
 
@@ -17,7 +17,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     pre-flight MIB validation without dependency resolution or disk writes.
   - Added `HINT_NOT_A_MIB` diagnostic in `trishul_smi.parser.diagnostics` for explicit
     non-MIB inputs while preserving `HINT_MISSING_END` and `HINT_UNDERSCORE_IDENTIFIER`.
-- **Permissive compile provenance in JSON IR & `manifest.json`** (#72):
+- **Permissive compile provenance in JSON IR & `manifest.json`** (#72, #76):
   - Emits additive `"compile_mode": "permissive"` and full deterministic parser
     `"warnings"` on `<Module>.json` (and `"compile_mode"` + `"warning_count"` per module
     in `manifest.json`) when compiled with `--permissive` (`CompilerConfig.permissive=True`).
@@ -1038,3 +1038,4 @@ See [roadmap.md](roadmap.md) for the full list of planned v0.2.0 improvements.
 [0.5.4]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.5.4
 [0.5.5]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.5.5
 [0.6.0]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.0
+[0.6.1]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.1
