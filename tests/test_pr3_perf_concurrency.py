@@ -390,7 +390,9 @@ class TestWatchFixes:
         (mib_dir / ".DS_Store").write_text("x", encoding="utf-8")
         (mib_dir / ".hidden.mib").write_text("x", encoding="utf-8")
         (mib_dir / "bad name.mib").write_text("x", encoding="utf-8")
-        (mib_dir / "GOOD-MIB.mib").write_text("x", encoding="utf-8")
+        (mib_dir / "GOOD-MIB.mib").write_text(
+            "GOOD-MIB DEFINITIONS ::= BEGIN\nEND\n", encoding="utf-8"
+        )
 
         # Age directory mtime beyond the 2-second racy-mtime window.
         old_ns = time.time_ns() - 5_000_000_000
@@ -410,7 +412,7 @@ class TestWatchFixes:
     ):
         mib_dir = tmp_path / "mibs"
         mib_dir.mkdir()
-        (mib_dir / "A-MIB.mib").write_text("x", encoding="utf-8")
+        (mib_dir / "A-MIB.mib").write_text("A-MIB DEFINITIONS ::= BEGIN\nEND\n", encoding="utf-8")
 
         # 1. Fresh directory (within 2s racy window) must NOT be cached in dir_mtimes.
         noticed: set[str] = set()
@@ -419,13 +421,13 @@ class TestWatchFixes:
         assert mib_dir not in dir_mtimes
 
         # A second file created in the same tick is still discovered.
-        (mib_dir / "B-MIB.mib").write_text("x", encoding="utf-8")
+        (mib_dir / "B-MIB.mib").write_text("B-MIB DEFINITIONS ::= BEGIN\nEND\n", encoding="utf-8")
         assert _notice_new_files([mib_dir], set(), noticed, None, dir_mtimes) == ["B-MIB"]
 
         # 2. Transient OSError on iterdir() must NOT cache dir_mtimes, so the next scan retries.
         old_ns = time.time_ns() - 5_000_000_000
         os.utime(mib_dir, ns=(old_ns, old_ns))
-        (mib_dir / "C-MIB.mib").write_text("x", encoding="utf-8")
+        (mib_dir / "C-MIB.mib").write_text("C-MIB DEFINITIONS ::= BEGIN\nEND\n", encoding="utf-8")
         os.utime(mib_dir, ns=(old_ns, old_ns))
 
         with patch.object(Path, "iterdir", side_effect=OSError("transient")):

@@ -478,7 +478,9 @@ class TestMibNameValidation:
         """A --mib-dir stem outside the allowlist is a clear error, not a crash."""
         mib_dir = tmp_path / "mibs"
         mib_dir.mkdir()
-        (mib_dir / "weird name.my").write_text("", encoding="utf-8")
+        (mib_dir / "weird name.my").write_text(
+            "WEIRD DEFINITIONS ::= BEGIN\nEND\n", encoding="utf-8"
+        )
 
         result = _invoke(["compile", "-d", str(mib_dir)])
 

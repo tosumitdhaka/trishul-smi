@@ -4,6 +4,7 @@ Commands
 --------
 trishul-smi compile [MIB ...]       Fetch, parse, and write MIB output files.
 trishul-smi lint [MIB ...]          Validate MIBs against the v1 lint check set.
+trishul-smi check PATH ...          Validate MIB files without compiling.
 trishul-smi convert FILE.py         Convert a compiled PySNMP .py MIB to JSON.
 trishul-smi version                 Print the installed package version.
 
@@ -265,12 +266,16 @@ def _resolve_and_validate_mibs(
                 "[bold red]Error:[/bold red] No MIB names given and no --mib-dir to discover from."
             )
             raise typer.Exit(2)
+        from trishul_smi.validation import is_mib_file
+
         seen: set[str] = set()
         for d in valid_mib_dirs:
             for f in sorted(d.iterdir()):
                 if f.name.startswith("."):
                     continue
                 if f.is_file() and f.suffix.lower() in {"", ".mib", ".my", ".txt"}:
+                    if not is_mib_file(f):
+                        continue
                     name = f.stem
                     if name not in seen:
                         seen.add(name)
@@ -1104,6 +1109,147 @@ def _print_results(results: list[CompileResult], *, verbose: bool) -> None:
             console.print(f"[cyan]{r.name}[/cyan] [yellow]({len(r.warnings)} warning(s)):[/yellow]")
             for w in r.warnings:
                 console.print(f"  [yellow]•[/yellow] {w}")
+
+
+# ---------------------------------------------------------------------------
+# check
+# ---------------------------------------------------------------------------
+
+
+@app.command()
+def check(
+    paths: Annotated[
+        list[Path],
+        typer.Argument(
+            help="One or more MIB files or directories to validate.",
+        ),
+    ],
+    permissive: Annotated[
+        bool,
+        typer.Option(
+            "--permissive",
+            help="Accept non-strict SMIv2 constructs (such as uppercase-initial "
+            "enumeration/BITS labels) and emit warnings instead of parse errors.",
+        ),
+    ] = False,
+    fast: Annotated[
+        bool,
+        typer.Option(
+            "--fast",
+            help="Run fast structural MIB header sniffing only (skip full ASN.1 parse).",
+        ),
+    ] = False,
+    output_format: Annotated[
+        Literal["text", "json"],
+        typer.Option(
+            "--format",
+            "-f",
+            help="Output format: text (default) or json.",
+        ),
+    ] = "text",
+) -> None:
+    """Validate MIB files without dependency resolution or writing output.
+
+    Accepts one or more files or directories (directories are expanded to
+    non-dotfile regular files in sorted order).
+
+    Exits 0 when all checked files are valid, 1 when any file is invalid or
+    not a MIB, and 2 on missing paths or invalid CLI options.
+    """
+    from trishul_smi.validation import (
+        HINT_NOT_A_MIB,
+        ValidationResult,
+        is_mib_file,
+        validate_mib,
+    )
+
+    targets: list[Path] = []
+    for p in paths:
+        if not p.exists():
+            from rich.markup import escape
+
+            err.print(f"[bold red]Error:[/bold red] Path does not exist: {escape(str(p))}")
+            raise typer.Exit(2)
+        if p.is_dir():
+            for child in sorted(p.iterdir()):
+                if child.name.startswith("."):
+                    continue
+                if child.is_file():
+                    targets.append(child)
+        elif p.is_file():
+            targets.append(p)
+        else:
+            from rich.markup import escape
+
+            err.print(
+                "[bold red]Error:[/bold red] Path is neither a regular file nor a directory: "
+                f"{escape(str(p))}"
+            )
+            raise typer.Exit(2)
+
+    if not targets:
+        err.print("[bold red]Error:[/bold red] No files found to check.")
+        raise typer.Exit(2)
+
+    results: list[ValidationResult] = []
+    for target in targets:
+        if fast:
+            ok = is_mib_file(target)
+            results.append(
+                ValidationResult(
+                    valid=ok,
+                    is_mib=ok,
+                    path=target,
+                    error=None if ok else HINT_NOT_A_MIB,
+                    hint=None if ok else HINT_NOT_A_MIB,
+                )
+            )
+        else:
+            results.append(validate_mib(target, permissive=permissive))
+
+    passed = sum(1 for r in results if r.valid)
+    failed = len(results) - passed
+    all_valid = failed == 0
+
+    if output_format == "json":
+        import orjson
+
+        payload = {
+            "valid": all_valid,
+            "fast": fast,
+            "permissive": permissive,
+            "checked": len(results),
+            "passed": passed,
+            "failed": failed,
+            "results": [r.to_dict() for r in results],
+        }
+        sys.stdout.buffer.write(
+            orjson.dumps(payload, option=orjson.OPT_INDENT_2 | orjson.OPT_APPEND_NEWLINE)
+        )
+        sys.stdout.buffer.flush()
+    else:
+        for r in results:
+            if r.valid:
+                if fast:
+                    detail = "MIB header detected"
+                else:
+                    detail = f"{r.module_name}, {r.dialect}"
+                    if r.warnings:
+                        detail += f", {len(r.warnings)} warning(s)"
+                console.print(f"OK   {r.path} ({detail})", markup=False)
+                for w in r.warnings:
+                    console.print(f"  warning: {w}", markup=False)
+            else:
+                console.print(f"FAIL {r.path}: {r.error}", markup=False)
+                if r.hint and r.hint not in (r.error or ""):
+                    console.print(f"  Hint: {r.hint}", markup=False)
+        console.print(
+            f"Checked {len(results)} file(s): {passed} valid, {failed} invalid.",
+            markup=False,
+        )
+
+    if not all_valid:
+        raise typer.Exit(1)
 
 
 # ---------------------------------------------------------------------------
