@@ -198,7 +198,7 @@ See the full [CLI Reference](docs/cli.md) for all flags, exit codes, and output 
 
 ## Benchmarks & PySMI Comparison
 
-`trishul-smi v0.6.0` outperforms `pysmi 2.0.0` across every apples-to-apples metric — CLI startup and memory footprint, Python API (cold, warm, and disk-cached), and end-to-end CLI compilation under offline `texts=ON` parity.
+`trishul-smi v0.6.0` outperforms `pysmi 2.0.0` across every apples-to-apples synthetic metric — CLI startup and memory footprint, Python API (cold, warm, and disk-cached), and end-to-end CLI compilation under offline `texts=ON` parity.
 
 | Workload (5-run median, offline, `texts=ON`) | `trishul-smi v0.6.0` | `pysmi 2.0.0` | Speedup vs PySMI |
 |---|---:|---:|---:|
@@ -212,9 +212,24 @@ See the full [CLI Reference](docs/cli.md) for all flags, exit codes, and output 
 | CLI — Cold Large (50 MIBs) | **490.7 ms** | 806.3 ms | **1.64×** |
 | CLI — Warm-Cache Large (50 MIBs) | **266.2 ms** | 660.7 ms | **2.48×** |
 
-On real-world vendor MIBs (`scripts/test_vendor_corpus.py`), `--permissive` rescues **+233** LibreNMS vendor MIBs (`629 → 862 / 878`).
+### Real-World LibreNMS Corpus (4,822 MIBs — `v0.6.1` vs `pysmi 2.0.1`)
 
-See [Benchmarks](docs/benchmarks.md) for the full methodology, stage profiling baseline, and optimization architecture.
+100% offline, cold cache, JSON output with `texts=ON` against `librenms/librenms` (418 vendor directories, 4,822 unique MIBs):
+
+| Workload / Mode | Coverage / Emitted JSONs | Wall Time | Speedup vs `pysmi` | Peak RSS |
+|---|---:|---:|---:|---:|
+| **API (4,822 MIBs)** — `trishul-smi 0.6.1` (strict) | **4,185 (86.79%)** | **502.09 s** | **1.25×** wall / **1.29×** per-OK | 2,366.6 MB |
+| **API (4,822 MIBs)** — `trishul-smi 0.6.1` (`--permissive`) | **4,598 (95.35%)** | 654.21 s | 0.96× wall / **1.09×** per-OK | 3,503.9 MB |
+| **API (4,822 MIBs)** — `pysmi 2.0.1` | 4,048 (83.95%) | 627.52 s | 1.00× baseline | **551.2 MB** |
+| **CLI (1,000 MIBs)** — `tsmi compile` (strict) | **920 JSONs** | **49.91 s** | **1.94×** | 858.8 MB |
+| **CLI (1,000 MIBs)** — `tsmi compile --permissive` | **948 JSONs** | **85.52 s** | **1.13×** | 1,696.6 MB |
+| **CLI (1,000 MIBs)** — `mibdump` (`pysmi 2.0.1`) | 880 JSONs | 96.59 s | 1.00× baseline | **476.7 MB** |
+
+- **Coverage & `--permissive` rescue**: `trishul-smi --permissive` compiles **95.35%** of LibreNMS vs **83.95%** for `pysmi 2.0.1` — rescuing **+413** MIBs over strict mode (`0` regressions) and compiling **625** unique MIBs that `pysmi` fails vs **75** `pysmi`-only passes.
+- **Failure breakdown**: `trishul-smi --permissive` cuts failures from **774** (`pysmi`) to **224** — remaining misses are 146 vendor syntax quirks (e.g., SMIv2 `STATUS current` in SMIv1, missing enum commas), 76 missing transitive imports, and 2 >10 MB files (`AX-SMC-MIB`, `METASWITCH-MIB`), whereas `pysmi` hits 357 missing imports, 195 syntax errors, 110 unknown parent OIDs, and 51 duplicate symbols.
+- **Memory trade-off**: `pysmi` uses less Peak RSS (**551.2 MB** API / **476.7 MB** CLI) because it drops parse trees after codegen, whereas `trishul-smi` holds active batch ASTs in memory (**2,366.6 MB** strict / **3,503.9 MB** permissive on 500-MIB chunks).
+
+See the full [Real-World LibreNMS Corpus Benchmark](docs/benchmarks.md#real-world-librenms-corpus-benchmark-v061-vs-pysmi-201-4822-mibs) in [Benchmarks](docs/benchmarks.md) for methodology, overlap matrices, failure tables, and stage profiling.
 
 ---
 
@@ -256,7 +271,7 @@ If you need a standalone native binary, maximum throughput on large MIB corpora,
 - [JSON Bundle Contract](docs/json-bundles.md) — atomic module JSON, optional sidecars, and runtime guarantees
 - [smilint Conformance Matrix](docs/smilint-conformance.md) — smilint levels 1–9 mapping, profiles, and SARIF
 - [Architecture](docs/architecture.md) — package structure, data flow, and design principles
-- [Benchmarks](docs/benchmarks.md) — apples-to-apples PySMI comparison, stage profiling baseline, and optimization notes
+- [Benchmarks](docs/benchmarks.md) — real-world 4,822-MIB LibreNMS & synthetic PySMI comparisons, stage profiling, and optimization notes
 - [Roadmap](docs/roadmap.md) — planned features and known limitations
 - [Changelog](docs/CHANGELOG.md) — version history
 
