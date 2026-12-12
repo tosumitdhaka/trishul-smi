@@ -107,7 +107,7 @@ mibdump --mib-source=file://<dir1> ... --mib-borrower=file://<empty_dir> --desti
 
 ### Engineering Trade-Offs & Notes
 
-- **Peak RSS memory profile**: `pysmi 2.0.1` is significantly leaner in memory (**551.2 MB** API / **476.7 MB** CLI) because it drops parse trees after codegen. `trishul-smi 0.6.1` retains the active batch's Pydantic ASTs in memory (**2,366.6 MB** strict / **3,503.9 MB** permissive across 500-MIB chunks; a single-shot 4,822-MIB batch exceeds 7.8 GiB RAM). For multi-thousand-MIB corpora on constrained hosts, chunking into 500-MIB batches with a shared cache directory keeps RSS bounded.
+- **Peak RSS memory profile**: `pysmi 2.0.1` is significantly leaner in memory (**551.2 MB** API / **476.7 MB** CLI) because it drops parse trees after codegen. `trishul-smi 0.6.1` retains the active batch's parsed dataclass ASTs in memory (**2,366.6 MB** strict / **3,503.9 MB** permissive across 500-MIB chunks; a single-shot 4,822-MIB batch exceeds 7.8 GiB RAM). For multi-thousand-MIB corpora on constrained hosts, chunking into 500-MIB batches with a shared cache directory keeps RSS bounded.
 - **`pysmi`-only cluster (75 MIBs)**: Nearly all 75 MIBs that pass in `pysmi 2.0.1` but fail in `trishul-smi --permissive` cluster into two vendor quirks: SMIv2 `STATUS current` inside SMIv1 modules (`A4400-RTM-MIB`, `PNETMOD-MIB`, `ROOMALERT3E-MIB`) and missing commas between enumeration entries (`AH-SMI-MIB`, `E7-TC`, `NMS-CHASSIS`).
 - **10 MB default size limit**: Both compilers enforce a 10 MB default MIB size limit (`AX-SMC-MIB` at 11.19 MB and `METASWITCH-MIB` at 45.73 MB). In `trishul-smi 0.6.1`, `MibSizeLimitError` propagates out of a batch `compile()` call unless oversized files are excluded or `--max-mib-size` is raised.
 
