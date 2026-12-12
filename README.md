@@ -1,43 +1,29 @@
 <div align="center">
 
-<h1>trishul-smi</h1>
+# trishul-smi
 
-<p>
-  <strong>Fast pure-Python SNMP MIB compiler, validator, linter, and SARIF analyzer</strong><br/>
-  Up to 7× faster than PySMI, with permissive vendor mode and versioned JSON IR v1.1 bundles.
-</p>
+**Fast pure-Python SNMP MIB compiler, validator, linter, and SARIF analyzer.**
 
-<p>
-  <a href="https://pypi.org/project/trishul-smi/"><img src="https://img.shields.io/pypi/v/trishul-smi?style=flat-square" alt="PyPI version" /></a>
-  <a href="https://pypistats.org/packages/trishul-smi"><img src="https://img.shields.io/pypi/dm/trishul-smi?style=flat-square&label=downloads" alt="PyPI monthly downloads" /></a>
-  <a href="https://pepy.tech/projects/trishul-smi"><img src="https://img.shields.io/pepy/dt/trishul-smi?style=flat-square&label=total%20downloads" alt="Total PyPI downloads" /></a>
-  <a href="https://pypi.org/project/trishul-smi/"><img src="https://img.shields.io/pypi/pyversions/trishul-smi?style=flat-square" alt="Python versions" /></a>
-  <a href="https://pypi.org/project/trishul-smi/"><img src="https://img.shields.io/pypi/wheel/trishul-smi?style=flat-square" alt="Wheel" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="MIT License" /></a>
-</p>
+[![PyPI version](https://img.shields.io/pypi/v/trishul-smi?style=flat&color=E8792A)](https://pypi.org/project/trishul-smi/)
+[![Python versions](https://img.shields.io/pypi/pyversions/trishul-smi?style=flat&color=2563EB)](https://pypi.org/project/trishul-smi/)
+[![CI](https://img.shields.io/github/actions/workflow/status/tosumitdhaka/trishul-smi/ci.yml?branch=main&style=flat)](https://github.com/tosumitdhaka/trishul-smi/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/pypi/l/trishul-smi?style=flat&color=16A34A)](LICENSE)<br/>
+[![Monthly Downloads](https://img.shields.io/pypi/dm/trishul-smi?style=flat&label=monthly%20downloads&color=0EA5E9)](https://pypistats.org/packages/trishul-smi)
+[![Total Downloads](https://img.shields.io/pepy/dt/trishul-smi?style=flat&label=total%20downloads&color=0EA5E9)](https://pepy.tech/projects/trishul-smi)
+[![GitHub Stars](https://img.shields.io/github/stars/tosumitdhaka/trishul-smi?style=flat&logo=github&color=F59E0B)](https://github.com/tosumitdhaka/trishul-smi/stargazers)
 
-<p>
-  <a href="https://github.com/tosumitdhaka/trishul-smi/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/tosumitdhaka/trishul-smi/ci.yml?style=flat-square&label=CI" alt="CI" /></a>
-  <a href="https://github.com/tosumitdhaka/trishul-smi/stargazers"><img src="https://img.shields.io/github/stars/tosumitdhaka/trishul-smi?style=flat-square" alt="GitHub Stars" /></a>
-  <a href="https://github.com/tosumitdhaka/trishul-smi/forks"><img src="https://img.shields.io/github/forks/tosumitdhaka/trishul-smi?style=flat-square" alt="GitHub Forks" /></a>
-  <a href="https://github.com/tosumitdhaka/trishul-smi/issues"><img src="https://img.shields.io/github/issues/tosumitdhaka/trishul-smi?style=flat-square" alt="GitHub Issues" /></a>
-</p>
+**Up to 7× faster** than PySMI · **95.35%** LibreNMS coverage · **JSON IR v1.1** bundles · **SARIF 2.1.0** linting
 
-<p>
-  <a href="#features">Features</a> ·
-  <a href="#quick-start">Quick Start</a> ·
-  <a href="#cli-commands">CLI</a> ·
-  <a href="#benchmarks--pysmi-comparison">Benchmarks</a> ·
-  <a href="#rust-alternative-trishul-smi-rust--trishul-ecosystem">Rust Alternative</a> ·
-  <a href="#documentation">Docs</a>
-</p>
+[Features](#features) · [Quick Start](#quick-start) · [CLI](#cli-commands) · [Benchmarks](#benchmarks--pysmi-comparison) · [Docs](#documentation) · [Rust Port](https://github.com/tosumitdhaka/trishul-smi-rust)
+
+<sub>Part of the <a href="https://www.trishul-dev.com">Trishul Ecosystem</a> · Live stats: <a href="https://pypistats.org/packages/trishul-smi">PyPI Stats</a> · <a href="https://pepy.tech/projects/trishul-smi">PePy</a></sub>
 
 </div>
 
 `trishul-smi` fetches, parses, validates, lints, and compiles SNMP MIB definitions (SMIv1 and SMIv2) into portable **JSON IR v1.1** module files plus optional `manifest.json` and `oid_index.json` bundle sidecars. It resolves transitive imports automatically, caches compiled modules on disk, and ships both a lean CLI and an async Python API with no external SNMP toolchain required.
 
 > [!TIP]
-> **Looking for a native Rust implementation?** See [**trishul-smi-rust**](https://github.com/tosumitdhaka/trishul-smi-rust) — a pure-Rust (`#![forbid(unsafe_code)]`) port with drop-in JSON IR v1.1 bundle compatibility and optional PyO3 bindings (`trishul-smi-rs`).
+> **Looking for a native Rust implementation?** See [**trishul-smi-rust**](https://github.com/tosumitdhaka/trishul-smi-rust) — a pure-Rust (`#![forbid(unsafe_code)]`) port with drop-in JSON IR v1.1 bundle compatibility and optional PyO3 bindings (`trishul-smi-rust`).
 
 > [!NOTE]
 > **Need custom integration, MIB/telemetry workflows, or production deployment support?** Fixed-scope engineering sprints and 48-hour fixes: [trishul-dev.com/hire](https://www.trishul-dev.com/hire)
@@ -240,7 +226,7 @@ If you need a standalone native binary, maximum throughput on large MIB corpora,
 | Dimension | `trishul-smi` (Python) | [`trishul-smi-rust`](https://github.com/tosumitdhaka/trishul-smi-rust) (Rust) |
 |---|---|---|
 | **Language / Runtime** | Pure Python (≥ 3.10), Lark parser, `asyncio` + `orjson` | Pure Rust, `#![forbid(unsafe_code)]`, hand-written lexer/parser |
-| **Distribution / Install** | Published on PyPI (`pip install trishul-smi`) | Rust source repo / crate (not yet on crates.io), with optional PyO3 bindings (`trishul-smi-rs`) |
+| **Distribution / Install** | Published on PyPI (`pip install trishul-smi`) | Rust source repo / crate (not yet on crates.io), with optional PyO3 bindings (`trishul-smi-rust`) |
 | **JSON IR Contract** | Emits JSON IR v1.1 + `manifest.json` + `oid_index.json` | Drop-in compatible JSON IR v1.1 + `manifest.json` + `oid_index.json` |
 | **Unique Strengths** | Zero-build `pip install`, async Python API, `tsmi convert` (PySNMP `.py` → JSON), `trishul_smi.formatters` plugin entry points | Standalone native binary, `#![forbid(unsafe_code)]`, `rayon` parallel parsing, `postcard` binary cache, direct pairing with `trishul-snmp-rust` |
 
