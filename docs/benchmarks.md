@@ -1,14 +1,121 @@
 # Benchmarks & Performance Reference
 
-This document records the apples-to-apples performance benchmarks comparing `trishul-smi v0.5.5`, `trishul-smi v0.5.4`, and `pysmi 2.0.0`, along with the stage profiling baseline, the `v0.5.5` optimization breakdown, and concrete levers for future `v0.6+` work.
+This document records both the **real-world 4,822-MIB LibreNMS corpus benchmark** (`trishul-smi 0.6.1` vs `pysmi 2.0.1`) and the **synthetic corpus benchmarks** (`trishul-smi v0.5.5`, `trishul-smi v0.5.4`, and `pysmi 2.0.0`), along with the stage profiling baseline, the `v0.5.5` optimization breakdown, and concrete levers for future work.
 
-`trishul-smi v0.5.5` outperforms `pysmi 2.0.0` across every apples-to-apples metric — CLI startup latency and RSS, Python API (cold, warm, and disk-cached), and CLI end-to-end compilation (cold, warm-cache, and incremental) — under both `texts=ON` and `texts=OFF` parity.
+---
+
+## Real-World LibreNMS Corpus Benchmark (`v0.6.1` vs `pysmi 2.0.1`, 4,822 MIBs)
+
+### Environment, Corpus & Parity Contract
+
+- **Environment**: Debian GNU/Linux 12 (`Linux 6.12.105+ x86_64`), Intel Xeon Platinum 8481C (2 vCPUs), 7.8 GiB RAM, Python `3.11.2`, `trishul-smi 0.6.1`, `pysmi 2.0.1`.
+- **Corpus**: `librenms/librenms` @ `511b1b61a75a7b485be817f888434a9ac23a628b` (`2026-12-11`) — **418 directories** (`mibs/` + 417 vendor subdirectories), 4,984 total files → 4,984 valid MIBs → **4,822 unique deduplicated target MIBs** (162 duplicate stems).
+- **Parity Contract**: 100% offline (local `FileReader` only), cold empty cache and output directory, JSON output, `texts=ON` (`no_texts=False` / `genTexts=True`).
+
+### Python API POV (Full 4,822 MIBs)
+
+Executed across 10 deterministic 500-MIB chunks with cache and output directory reuse across chunks:
+
+| Compiler | Wall Time | Throughput | Per-OK Latency | Peak RSS | Compiled OK | Failed | Speedup vs `pysmi 2.0.1` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `trishul-smi 0.6.1` (strict) | **502.09 s** | **9.60 MIBs/s** | **120.0 ms/OK** | 2,366.6 MB | **4,185 (86.79%)** | 637 (13.21%) | **1.25×** wall / **1.29×** per-OK |
+| `trishul-smi 0.6.1` (`--permissive`) | 654.21 s | 7.37 MIBs/s | **142.3 ms/OK** | 3,503.9 MB | **4,598 (95.35%)** | **224 (4.65%)** | 0.96× wall / **1.09×** per-OK |
+| `pysmi 2.0.1` | 627.52 s | 7.68 MIBs/s | 155.0 ms/OK | **551.2 MB** | 4,048 (83.95%) | 774 (16.05%) | 1.00× baseline |
+
+### CLI POV (First 1,000 Deterministic LibreNMS MIBs)
+
+Single cold offline invocation over the first 1,000 deterministic LibreNMS MIBs (excluding the 2 >10 MB MIBs):
+
+```bash
+# trishul-smi 0.6.1 (strict)
+tsmi compile <1000_MIBS...> --mib-dir <dir1> ... --cache-dir <empty_cache> -o <empty_out>
+
+# trishul-smi 0.6.1 (permissive)
+tsmi compile <1000_MIBS...> --mib-dir <dir1> ... --permissive --cache-dir <empty_cache> -o <empty_out>
+
+# pysmi 2.0.1 (true offline parity via empty local borrower)
+mibdump --mib-source=file://<dir1> ... --mib-borrower=file://<empty_dir> --destination-format=json --destination-directory=<empty_out> --generate-mib-texts <1000_MIBS...>
+```
+
+| CLI Invocation | Wall Time | Throughput | Peak RSS | JSONs Emitted | Speedup vs `mibdump` |
+|---|---:|---:|---:|---:|---:|
+| `tsmi compile` (strict) | **49.91 s** | **20.04 MIBs/s** | 858.8 MB | **920** | **1.94×** |
+| `tsmi compile --permissive` | **85.52 s** | **11.69 MIBs/s** | 1,696.6 MB | **948** | **1.13×** |
+| `mibdump` (`pysmi 2.0.1`) | 96.59 s | 10.35 MIBs/s | **476.7 MB** | 880 | 1.00× baseline |
+
+### Coverage, Overlap & Output Quality (Full 4,822 MIBs)
+
+- **Permissive rescue**: `--permissive` rescues **+413 MIBs** (`4,185 → 4,598`) with **0 regressions**, delivering **+550 more compiled MIBs** than `pysmi 2.0.1` (`4,598` vs `4,048`).
+
+#### 2×2 Overlap: `trishul-smi 0.6.1` (strict) vs `pysmi 2.0.1`
+
+| Outcome | Count | Share |
+|---|---:|---:|
+| Both OK | 3,893 | 80.73% |
+| `trishul-smi` strict only | 292 | 6.06% |
+| `pysmi 2.0.1` only | 155 | 3.21% |
+| Both failed | 482 | 10.00% |
+
+#### 2×2 Overlap: `trishul-smi 0.6.1` (`--permissive`) vs `pysmi 2.0.1`
+
+| Outcome | Count | Share |
+|---|---:|---:|
+| Both OK | 3,973 | 82.39% |
+| `trishul-smi --permissive` only | **625** | **12.96%** |
+| `pysmi 2.0.1` only | **75** | **1.56%** |
+| Both failed | 149 | 3.09% |
+
+#### Output Quality Verification
+
+| Compiler | Emitted JSON Files | Valid JSON | Non-Empty OID/Object Definitions | Provenance & Warnings |
+|---|---:|---:|---:|---|
+| `trishul-smi 0.6.1` (strict) | 4,185 | 100% | 99.4%–99.6% | Strict JSON IR v1.1 (no provenance fields) |
+| `trishul-smi 0.6.1` (`--permissive`) | 4,598 | 100% | 99.4%–99.6% | `compile_mode: "permissive"` on all 4,598 files; 9,073 structured warnings across 190 vendor MIBs |
+| `pysmi 2.0.1` | 4,044 (+4 untouched stub base MIBs) | 100% | 99.4%–99.6% | PySMI JSON output |
+
+### Categorized Failure Breakdown (Full 4,822 MIBs)
+
+#### `trishul-smi 0.6.1` — strict (637 failures)
+
+| Failure Category | Count | Representative MIBs |
+|---|---:|---|
+| Missing / unresolved transitive imports | 342 | `ADIC-MANAGEMENT-MIB`, `AH-SYSTEM-MIB` |
+| Syntax / parse errors | 293 | `A10-AX-MIB` (trailing comma), `A4400-RTM-MIB` (SMIv2 `STATUS current` in SMIv1), `ADIC-INTELLIGENT-STORAGE-MIB` (uppercase enum label) |
+| >10 MB size limit | 2 | `AX-SMC-MIB` (11.19 MB), `METASWITCH-MIB` (45.73 MB) |
+
+#### `trishul-smi 0.6.1` — `--permissive` (224 failures)
+
+| Failure Category | Count | Representative MIBs |
+|---|---:|---|
+| Syntax / parse errors | 146 | `A4400-RTM-MIB` (SMIv2 `STATUS current` in SMIv1), `AH-SMI-MIB` (missing enum comma), `AH_TRAP_MIB` (underscores) |
+| Missing / unresolved transitive imports | 76 | `AH-SYSTEM-MIB`, `APRISAXE-MIB-4RF` |
+| >10 MB size limit | 2 | `AX-SMC-MIB` (11.19 MB), `METASWITCH-MIB` (45.73 MB) |
+
+#### `pysmi 2.0.1` (774 failures)
+
+| Failure Category | Count | Representative MIBs |
+|---|---:|---|
+| Missing transitive imports | 357 | `AX7700R-TRAP`, `AX7800R-TRAP` |
+| Syntax / grammar errors | 195 | `RFC-1212`, `AH_TRAP_MIB`, `APRISAXE-TC-4RF` |
+| Unknown parent OID | 110 | `ALGPWR-PDU-MIB`, `LSI-MegaRAID-SAS-MIB` |
+| Duplicate symbols | 51 | `AtiEdgeSwitch-MIB`, `DEV-ID-MIB` |
+| Missing imported symbols | 46 | `ARRIS-D5-DVB-PSIG-MIB` |
+| Other semantic / codegen errors | 6 | — |
+| Not returned (case / name mismatch) | 4 | `Juniper-Experiment` |
+| Lexer errors | 3 | `AC-CONTROL-MIB` |
+| >10 MB size limit | 2 | `AX-SMC-MIB` (11.19 MB), `METASWITCH-MIB` (45.73 MB) |
+
+### Engineering Trade-Offs & Notes
+
+- **Peak RSS memory profile**: `pysmi 2.0.1` is significantly leaner in memory (**551.2 MB** API / **476.7 MB** CLI) because it drops parse trees after codegen. `trishul-smi 0.6.1` retains the active batch's parsed dataclass ASTs in memory (**2,366.6 MB** strict / **3,503.9 MB** permissive across 500-MIB chunks; a single-shot 4,822-MIB batch exceeds 7.8 GiB RAM). For multi-thousand-MIB corpora on constrained hosts, chunking into 500-MIB batches with a shared cache directory keeps RSS bounded.
+- **`pysmi`-only cluster (75 MIBs)**: Nearly all 75 MIBs that pass in `pysmi 2.0.1` but fail in `trishul-smi --permissive` cluster into two vendor quirks: SMIv2 `STATUS current` inside SMIv1 modules (`A4400-RTM-MIB`, `PNETMOD-MIB`, `ROOMALERT3E-MIB`) and missing commas between enumeration entries (`AH-SMI-MIB`, `E7-TC`, `NMS-CHASSIS`).
+- **10 MB default size limit**: Both compilers enforce a 10 MB default MIB size limit (`AX-SMC-MIB` at 11.19 MB and `METASWITCH-MIB` at 45.73 MB). In `trishul-smi 0.6.1`, `MibSizeLimitError` propagates out of a batch `compile()` call unless oversized files are excluded or `--max-mib-size` is raised.
 
 ---
 
 ## 1. Methodology & Fairness Contract
 
-Every benchmark measurement adheres to a strict fairness contract:
+Every synthetic benchmark measurement below adheres to a strict fairness contract:
 
 - **Statistics**: **5-run medians** per workload to eliminate single-run jitter while preserving realistic variance.
 - **Process isolation**: Each target runs inside an **isolated virtualenv** with `PYTHONPATH` unset so no editable source paths or stray site-packages leak across implementations.
