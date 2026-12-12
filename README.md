@@ -1,24 +1,57 @@
-# trishul-smi
+<div align="center">
 
-> Fast pure-Python SNMP MIB compiler, validator, linter, and SARIF analyzer — up to 7× faster than PySMI, with permissive vendor mode and versioned JSON IR v1.1 bundles.
+<h1>trishul-smi</h1>
 
-[![CI](https://github.com/tosumitdhaka/trishul-smi/actions/workflows/ci.yml/badge.svg)](https://github.com/tosumitdhaka/trishul-smi/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/trishul-smi)](https://pypi.org/project/trishul-smi/)
-[![Python](https://img.shields.io/pypi/pyversions/trishul-smi)](https://pypi.org/project/trishul-smi/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![GitHub Stars](https://img.shields.io/github/stars/tosumitdhaka/trishul-smi?style=flat)](https://github.com/tosumitdhaka/trishul-smi/stargazers)
-[![GitHub Forks](https://img.shields.io/github/forks/tosumitdhaka/trishul-smi?style=flat)](https://github.com/tosumitdhaka/trishul-smi/forks)
-[![GitHub Issues](https://img.shields.io/github/issues/tosumitdhaka/trishul-smi)](https://github.com/tosumitdhaka/trishul-smi/issues)
+<p>
+  <strong>Fast pure-Python SNMP MIB compiler, validator, linter, and SARIF analyzer</strong><br/>
+  Up to 7× faster than PySMI, with permissive vendor mode and versioned JSON IR v1.1 bundles.
+</p>
+
+<p>
+  <a href="https://pypi.org/project/trishul-smi/"><img src="https://img.shields.io/pypi/v/trishul-smi?style=flat-square" alt="PyPI version" /></a>
+  <a href="https://pypistats.org/packages/trishul-smi"><img src="https://img.shields.io/pypi/dm/trishul-smi?style=flat-square&label=downloads" alt="PyPI monthly downloads" /></a>
+  <a href="https://pepy.tech/projects/trishul-smi"><img src="https://img.shields.io/pepy/dt/trishul-smi?style=flat-square&label=total%20downloads" alt="Total PyPI downloads" /></a>
+  <a href="https://pypi.org/project/trishul-smi/"><img src="https://img.shields.io/pypi/pyversions/trishul-smi?style=flat-square" alt="Python versions" /></a>
+  <a href="https://pypi.org/project/trishul-smi/"><img src="https://img.shields.io/pypi/wheel/trishul-smi?style=flat-square" alt="Wheel" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="MIT License" /></a>
+</p>
+
+<p>
+  <a href="https://github.com/tosumitdhaka/trishul-smi/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/tosumitdhaka/trishul-smi/ci.yml?style=flat-square&label=CI" alt="CI" /></a>
+  <a href="https://github.com/tosumitdhaka/trishul-smi/stargazers"><img src="https://img.shields.io/github/stars/tosumitdhaka/trishul-smi?style=flat-square" alt="GitHub Stars" /></a>
+  <a href="https://github.com/tosumitdhaka/trishul-smi/forks"><img src="https://img.shields.io/github/forks/tosumitdhaka/trishul-smi?style=flat-square" alt="GitHub Forks" /></a>
+  <a href="https://github.com/tosumitdhaka/trishul-smi/issues"><img src="https://img.shields.io/github/issues/tosumitdhaka/trishul-smi?style=flat-square" alt="GitHub Issues" /></a>
+</p>
+
+<p>
+  <a href="#features">Features</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#cli-commands">CLI</a> ·
+  <a href="#benchmarks--pysmi-comparison">Benchmarks</a> ·
+  <a href="#rust-alternative-trishul-smi-rust--trishul-ecosystem">Rust Alternative</a> ·
+  <a href="#documentation">Docs</a>
+</p>
+
+</div>
 
 `trishul-smi` fetches, parses, validates, lints, and compiles SNMP MIB definitions (SMIv1 and SMIv2) into portable **JSON IR v1.1** module files plus optional `manifest.json` and `oid_index.json` bundle sidecars. It resolves transitive imports automatically, caches compiled modules on disk, and ships both a lean CLI and an async Python API with no external SNMP toolchain required.
 
+> [!TIP]
 > **Looking for a native Rust implementation?** See [**trishul-smi-rust**](https://github.com/tosumitdhaka/trishul-smi-rust) — a pure-Rust (`#![forbid(unsafe_code)]`) port with drop-in JSON IR v1.1 bundle compatibility and optional PyO3 bindings (`trishul-smi-rs`).
 
+> [!NOTE]
 > **Need custom integration, MIB/telemetry workflows, or production deployment support?** Fixed-scope engineering sprints and 48-hour fixes: [trishul-dev.com/hire](https://www.trishul-dev.com/hire)
 
 ---
 
-## Key Features
+## Features
+
+```mermaid
+flowchart LR
+  A["Sources (Local / HTTP / ZIP)"] --> B["SMIv1/v2 Parser & Fast Validator"]
+  B --> C["Dependency + OID Resolver & SHA-256 Cache"]
+  C --> D["JSON IR v1.1 + Sidecars / Lint & SARIF 2.1.0 / Plugins"]
+```
 
 ### Fast Compiler & JSON IR v1.1 Bundles
 
@@ -149,7 +182,7 @@ if is_mib_file(path):
 
 ---
 
-## CLI Commands Overview
+## CLI Commands
 
 | Command | Purpose | Key Flags |
 |---|---|---|
