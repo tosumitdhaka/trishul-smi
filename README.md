@@ -1,15 +1,26 @@
+<div align="center">
+
 # trishul-smi
 
 **Compile vendor SNMP MIBs into JSON your monitoring tools can load.**
 
 [![PyPI version](https://img.shields.io/pypi/v/trishul-smi?style=flat&color=E8792A)](https://pypi.org/project/trishul-smi/)
 [![Python versions](https://img.shields.io/pypi/pyversions/trishul-smi?style=flat&color=2563EB)](https://pypi.org/project/trishul-smi/)
-[![CI](https://img.shields.io/github/actions/workflow/status/tosumitdhaka/trishul-smi/ci.yml?branch=main&style=flat)](https://github.com/tosumitdhaka/trishul-smi/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/pypi/l/trishul-smi?style=flat&color=16A34A)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/tosumitdhaka/trishul-smi/ci.yml?branch=main&style=flat&label=CI)](https://github.com/tosumitdhaka/trishul-smi/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/tosumitdhaka/trishul-smi?style=flat&color=16A34A)](LICENSE)
+
+[![PyPI monthly downloads](https://img.shields.io/pypi/dm/trishul-smi?style=flat&label=monthly%20downloads&color=0EA5E9)](https://pypistats.org/packages/trishul-smi)
+[![GitHub Stars](https://img.shields.io/github/stars/tosumitdhaka/trishul-smi?style=flat&logo=github&color=F59E0B)](https://github.com/tosumitdhaka/trishul-smi/stargazers)
+
+**[4,822 LibreNMS targets](docs/benchmarks.md)** · **86.79%** strict · **95.35%** permissive (v0.6.1)
+
+[Quick start](#quick-start) · [Python API](#python-api) · [Benchmarks](#benchmarks--pysmi-comparison) · [Docs](#documentation)
+
+<sub>Part of the <a href="https://www.trishul-dev.com/">Trishul Ecosystem</a></sub>
+
+</div>
 
 Use the `tsmi` CLI or the async Python API to resolve SMIv1 and SMIv2 imports, map object names to numeric OIDs and write JSON IR v1.1 bundles. Check a file locally or export lint findings as SARIF for CI. You don't need a running SNMP agent.
-
-[Quick start](#quick-start) · [CLI](#cli-commands) · [Python API](#python-api) · [Benchmarks](#benchmarks--pysmi-comparison) · [Documentation](#documentation)
 
 ## Installation
 
