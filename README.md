@@ -6,27 +6,27 @@
 
 [![PyPI version](https://img.shields.io/pypi/v/trishul-smi?style=flat&color=E8792A)](https://pypi.org/project/trishul-smi/)
 [![Python versions](https://img.shields.io/pypi/pyversions/trishul-smi?style=flat&color=2563EB)](https://pypi.org/project/trishul-smi/)
-[![CI](https://img.shields.io/github/actions/workflow/status/tosumitdhaka/trishul-smi/ci.yml?branch=main&style=flat)](https://github.com/tosumitdhaka/trishul-smi/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/pypi/l/trishul-smi?style=flat&color=16A34A)](LICENSE)<br/>
+[![CI](https://img.shields.io/github/actions/workflow/status/tosumitdhaka/trishul-smi/ci.yml?branch=main&style=flat&label=CI)](https://github.com/tosumitdhaka/trishul-smi/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/tosumitdhaka/trishul-smi?style=flat&color=16A34A)](LICENSE)<br/>
 [![Monthly Downloads](https://img.shields.io/pypi/dm/trishul-smi?style=flat&label=monthly%20downloads&color=0EA5E9)](https://pypistats.org/packages/trishul-smi)
 [![Total Downloads](https://img.shields.io/pepy/dt/trishul-smi?style=flat&label=total%20downloads&color=0EA5E9)](https://pepy.tech/projects/trishul-smi)
 [![GitHub Stars](https://img.shields.io/github/stars/tosumitdhaka/trishul-smi?style=flat&logo=github&color=F59E0B)](https://github.com/tosumitdhaka/trishul-smi/stargazers)
 
-**Up to 7× faster** than PySMI · **95.35%** LibreNMS coverage · **JSON IR v1.1** bundles · **SARIF 2.1.0** linting
+**Up to 15× faster CLI & 11× cached** · **95.35%** LibreNMS coverage · **JSON IR v1.1** bundles · **SARIF 2.1.0** linting
 
-[Features](#features) · [Quick Start](#quick-start) · [CLI](#cli-commands) · [Benchmarks](#benchmarks--pysmi-comparison) · [Docs](#documentation) · [Rust Port](https://github.com/tosumitdhaka/trishul-smi-rust)
+[Features](#features) · [Quick Start](#quick-start) · [CLI](#cli-commands) · [Python API](#python-api) · [Benchmarks](#benchmarks--pysmi-comparison) · [Docs](#documentation)
 
 <sub>Part of the <a href="https://www.trishul-dev.com">Trishul Ecosystem</a> · Live stats: <a href="https://pypistats.org/packages/trishul-smi">PyPI Stats</a> · <a href="https://pepy.tech/projects/trishul-smi">PePy</a></sub>
 
 </div>
 
-`trishul-smi` fetches, parses, validates, lints, and compiles SNMP MIB definitions (SMIv1 and SMIv2) into portable **JSON IR v1.1** module files plus optional `manifest.json` and `oid_index.json` bundle sidecars. It resolves transitive imports automatically, caches compiled modules on disk, and ships both a lean CLI and an async Python API with no external SNMP toolchain required.
+`trishul-smi` fetches, validates, lints, and compiles SNMP MIB definitions (SMIv1 and SMIv2) into portable **JSON IR v1.1** module files with optional `manifest.json` and `oid_index.json` bundle sidecars. It resolves transitive imports automatically, caches compiled modules on disk via SHA-256 fingerprints, and ships both a lean CLI (`tsmi`) and an async Python API — with zero external SNMP toolchain required.
 
 > [!TIP]
-> **Looking for a native Rust implementation?** See [**trishul-smi-rust**](https://github.com/tosumitdhaka/trishul-smi-rust) — a pure-Rust (`#![forbid(unsafe_code)]`) port with drop-in JSON IR v1.1 bundle compatibility and optional PyO3 bindings (`trishul-smi-rust`).
+> **Need a standalone native binary?** See [**trishul-smi-rust**](https://github.com/tosumitdhaka/trishul-smi-rust) — a pure-Rust (`#![forbid(unsafe_code)]`) port with drop-in JSON IR v1.1 bundle compatibility and optional PyO3 bindings.
 
 > [!NOTE]
-> **Need custom integration, MIB/telemetry workflows, or production deployment support?** Fixed-scope engineering sprints and 48-hour fixes: [trishul-dev.com/hire](https://www.trishul-dev.com/hire)
+> **Need custom vendor MIB onboarding, CI/CD lint pipelines, or telemetry integration?** Fixed-scope engineering sprints and 48-hour fixes: [trishul-dev.com/hire](https://www.trishul-dev.com/hire)
 
 ---
 
@@ -34,41 +34,21 @@
 
 ```mermaid
 flowchart LR
-  A["Sources (Local / HTTP / ZIP)"] --> B["SMIv1/v2 Parser & Fast Validator"]
-  B --> C["Dependency + OID Resolver & SHA-256 Cache"]
-  C --> D["JSON IR v1.1 + Sidecars / Lint & SARIF 2.1.0 / Plugins"]
+  A["Sources<br/>File · HTTP · ZIP"] --> B["Pre-Flight Validator<br/>& SMIv1/v2 Parser"]
+  B --> C["Transitive Resolver<br/>OID Tree · SHA-256 Cache"]
+  C --> D["JSON IR v1.1 + Sidecars<br/>manifest · oid_index"]
+  C --> E["12-Rule Linter<br/>Auto-Fix · SARIF 2.1.0"]
+  C --> F["Plugin Formatters<br/>trishul_smi.formatters"]
 ```
 
-### Fast Compiler & JSON IR v1.1 Bundles
-
-- **SMIv1 + SMIv2 auto-detection** — separate Lark grammars with full transitive import closure, Tarjan SCC cycle-tolerant ordering, and absolute numeric OID resolution.
-- **Versioned JSON IR v1.1 + deterministic sidecars** — atomic `<Module>.json` artifacts (`schema_version`, `producer_version`, `generated_by`, `generated_at`) with optional `--emit-manifest` (`manifest.json`) and `--emit-oid-index` (`oid_index.json`).
-- **Fingerprinted disk cache & reproducibility** — SHA-256 content-fingerprinted cache with atomic writes, `--reproducible` byte-identical artifacts, and `tsmi convert FILE.py` reverse conversion (compiled PySNMP `.py` → JSON).
-
-### Fast MIB Validation (`v0.6.1`)
-
-- **Pre-flight `tsmi check` CLI** — validate MIB files or directories without dependency resolution or disk writes using `--fast` (zero-Lark header sniffing), full ASN.1/SMI parse validation, `--permissive`, and `--format text|json`.
-- **Lightweight Python validation API** — `is_mib_source`, `is_mib_file`, `validate_mib`, and `ValidationResult` lazily exported from `trishul_smi` to separate non-MIB files from genuine SMI syntax errors.
-- **Smart `--mib-dir` auto-discovery** — `tsmi compile -d`, `tsmi lint -d`, and watch mode automatically skip non-MIB files (`README.txt`, `LICENSE.txt`, HTML pages, binaries) while explicit non-MIB requests still fail loudly with actionable hints.
-
-### Real-World Vendor Compatibility
-
-- **Contextual RFC 2578 parse diagnostics** — strict-mode parse errors report exact line/column coordinates, a formatted source excerpt with caret indicator, and actionable RFC 2578 hints.
-- **Opt-in `--permissive` mode (`CompilerConfig(permissive=True)`)** — accepts uppercase-initial enum/BITS labels, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, and trailing commas in `SEQUENCE` blocks with line-numbered warnings and strict/permissive cache isolation.
-- **Permissive JSON provenance (`v0.6.1`)** — permissive compiles record `"compile_mode": "permissive"` and deterministic parser `"warnings"` in `<Module>.json`, plus `"compile_mode"` and `"warning_count"` per module in `manifest.json` (strict compiles remain byte-identical to `v0.6.0`).
-- **Vendor grammar coverage** — handles wrapped inline comment continuations, `SNMPv2-PDU` forms, tagged ASN.1 base types, Juniper `ACCESS not-implemented` variations, and lowercase local type references.
-
-### SMIv2 Linting, Auto-Fix & SARIF 2.1.0
-
-- **12 checks across two profiles** — `--profile core` (default, 8 checks including `duplicate-enum-label`) and `--profile strict` (+4 conformance checks: `invalid-named-number-label`, `identifier-length`, `duplicate-enum-value`, `invalid-index-reference`), with `--select`, `--ignore`, and `--fail-level error|all`.
-- **Mechanical local auto-remediation** — `--fix` repairs uniquely resolvable type-role `missing-import` and `unused-import` findings atomically in local `--mib-dir` files; `--fix --diff` previews unified diffs without writing.
-- **CI & Code Scanning native** — `line`/`column` locations on `LintFinding` and `--format sarif` emitting SARIF 2.1.0 for GitHub Code Scanning.
-
-### Lean CLI, Watch Mode & Extensibility
-
-- **Zero-framework version fast path** — `tsmi --version`, `tsmi -V`, and `tsmi version` run in **17.9 ms / 9.7 MB RSS** without importing `typer`, `click`, or `rich`.
-- **Incremental watch mode** — `tsmi compile --watch` debounces edits, recompiles only the changed module and its transitive dependents, and auto-adopts new MIB files added to `--mib-dir`.
-- **Pluggable readers & formatters** — composable `FileReader`, `HttpReader`, `ZipReader`, and `ReaderChain`, plus third-party output backends via the `trishul_smi.formatters` entry-point group.
+| Capability | Highlights |
+|---|---|
+| **SMIv1 & SMIv2 Compiler** | Auto-detecting Lark LALR grammars, full transitive import closure, Tarjan SCC cycle-tolerant ordering, and absolute numeric OID resolution |
+| **JSON IR v1.1 Bundles** | Atomic `<Module>.json` artifacts (`schema_version`, `producer_version`, `generated_by`, `generated_at`), optional `manifest.json` & `oid_index.json`, and `--reproducible` byte-identical builds |
+| **Fast Pre-Flight Validation** | `tsmi check` CLI (`--fast` zero-Lark header sniffing or full ASN.1 parse, `--format text\|json`) plus lazy `is_mib_source`, `is_mib_file`, and `validate_mib` Python API |
+| **Vendor MIB Compatibility** | Contextual RFC 2578 diagnostics with source excerpts, opt-in `--permissive` mode with line-numbered warnings, strict/permissive cache isolation, and permissive JSON provenance |
+| **Linter, Auto-Fix & SARIF** | 12 checks across `core` (8) and `strict` (+4 conformance) profiles, atomic local `--fix` / `--fix --diff` import remediation, and native SARIF 2.1.0 output for GitHub Code Scanning |
+| **Lean CLI & Extensibility** | Zero-framework `tsmi --version` fast path (14.6 ms / 9.2 MB RSS), incremental `--watch` mode, `tsmi convert` (PySNMP `.py` → JSON), and pluggable `trishul_smi.formatters` |
 
 ---
 
@@ -78,13 +58,7 @@ flowchart LR
 pip install trishul-smi
 ```
 
-Requires **Python ≥ 3.10** on Linux, macOS, or Windows.
-
-Installing the package exposes three equivalent CLI entry points:
-
-- `tsmi`
-- `trishul-smi`
-- `python -m trishul_smi`
+Requires **Python ≥ 3.10** on Linux, macOS, or Windows. Installing the package provides three equivalent CLI entry points: `tsmi`, `trishul-smi`, and `python -m trishul_smi`.
 
 For local development (tests, `mypy`, `ruff`):
 
@@ -96,74 +70,58 @@ pip install -e ".[dev]"
 
 ## Quick Start
 
-### CLI
+### Try It Offline (Zero Dependencies)
+
+Save these three lines as **`DEMO-MIB.mib`** in an empty directory — no external MIB collection required:
+
+```asn1
+DEMO-MIB DEFINITIONS ::= BEGIN
+demoRoot OBJECT IDENTIFIER ::= { iso 3 6 1 4 1 99999 }
+END
+```
+
+Validate syntax and compile to a JSON IR v1.1 bundle with sidecars:
 
 ```bash
-# Compile from a local MIB directory
-tsmi compile IF-MIB --mib-dir /usr/share/snmp/mibs
+tsmi check DEMO-MIB.mib
+tsmi compile -d . -o out --emit-manifest --emit-oid-index
+```
 
-# Fetch from the internet and emit JSON IR v1.1 + bundle sidecars
-tsmi compile IF-MIB IP-MIB --online --emit-manifest --emit-oid-index -o ./out
+This writes `out/DEMO-MIB.json`, `out/manifest.json`, and `out/oid_index.json`.
 
-# Compile non-strict vendor MIBs with warnings and JSON provenance
+### Real-World Workflows
+
+```bash
+# Compile vendor MIBs from a local directory (auto-skips non-MIB files like README/LICENSE)
+tsmi compile IF-MIB --mib-dir /usr/share/snmp/mibs -o ./out
+
+# Fetch missing dependencies online and emit deterministic bundle sidecars
+tsmi compile IF-MIB IP-MIB --online --emit-manifest --emit-oid-index --reproducible -o ./out
+
+# Compile non-strict vendor MIBs with structured warnings and JSON provenance
 tsmi compile VENDOR-MIB --mib-dir /usr/share/snmp/mibs --permissive
 
-# Fast pre-flight MIB validation (header sniff vs full parse)
+# Fast pre-flight directory scan (header sniff vs full ASN.1 parse)
 tsmi check /usr/share/snmp/mibs --fast
 tsmi check /usr/share/snmp/mibs/IF-MIB.txt --permissive --format json
 
-# Run strict SMIv2 lint and emit SARIF 2.1.0 for GitHub Code Scanning
+# Run strict SMIv2 conformance linting and export SARIF 2.1.0 for GitHub Code Scanning
 tsmi lint --mib-dir /usr/share/snmp/mibs --profile strict --format sarif > trishul-smi.sarif
 
-# Preview mechanical import fixes without modifying files
+# Preview mechanical import auto-fixes without modifying files
 tsmi lint --mib-dir /usr/share/snmp/mibs --fix --diff
 
-# Reverse-convert a compiled PySNMP .py MIB to JSON IR
+# Reverse-convert a compiled PySNMP .py MIB module to JSON IR
 tsmi convert IF_MIB.py -o ./out
 ```
 
-Contextual RFC 2578 parse diagnostic (strict default):
+When strict mode rejects a vendor syntax error, `tsmi` pinpoints the exact location and RFC rule:
 
 ```text
 Failed to parse MIB (smiv2). Line 9, col 9 (token 'Indeterminate').
 Hint: Named-number label must start with a lowercase letter (RFC 2578 §7.1.4).
 9 |         Indeterminate(2),
   |         ^
-```
-
-### Python API
-
-Async compilation with `MibCompiler`:
-
-```python
-import asyncio
-from pathlib import Path
-from trishul_smi import CompilerConfig, FileReader, MibCompiler
-
-async def main() -> None:
-    config = CompilerConfig(
-        output_dir=Path("./out"),
-        emit_manifest=True,
-        emit_oid_index=True,
-    )
-    compiler = MibCompiler(config).add_reader(FileReader("/usr/share/snmp/mibs"))
-    results = await compiler.compile("IF-MIB", "IP-MIB")
-    for result in results:
-        print(result.name, result.status, result.output_paths)
-
-asyncio.run(main())
-```
-
-Fast pre-flight validation without resolving dependencies:
-
-```python
-from pathlib import Path
-from trishul_smi import is_mib_file, validate_mib
-
-path = Path("/usr/share/snmp/mibs/IF-MIB.txt")
-if is_mib_file(path):
-    res = validate_mib(path, permissive=False)
-    print(res.valid, res.module_name, res.dialect, res.warnings)
 ```
 
 ---
@@ -182,69 +140,115 @@ See the full [CLI Reference](docs/cli.md) for all flags, exit codes, and output 
 
 ---
 
+## Python API
+
+### Async Compilation
+
+```python
+import asyncio
+from pathlib import Path
+from trishul_smi import CompilerConfig, FileReader, MibCompiler
+
+async def main() -> None:
+    config = CompilerConfig(
+        output_dir=Path("./out"),
+        emit_manifest=True,
+        emit_oid_index=True,
+    )
+    compiler = MibCompiler(config).add_reader(FileReader("."))
+    for result in await compiler.compile("DEMO-MIB"):
+        print(result.name, result.status, result.output_paths)
+
+asyncio.run(main())
+```
+
+### Lightweight Pre-Flight Validation
+
+Validate files without resolving transitive imports or writing to disk:
+
+```python
+from pathlib import Path
+from trishul_smi import is_mib_file, validate_mib
+
+path = Path("DEMO-MIB.mib")
+if is_mib_file(path):
+    res = validate_mib(path, permissive=False)
+    print(res.valid, res.module_name, res.dialect, res.warnings)
+```
+
+See the [Python API guide](docs/python-api.md) for `HttpReader`, `ZipReader`, `ReaderChain`, permissive provenance, and custom formatter plugins.
+
+---
+
 ## Benchmarks & PySMI Comparison
 
-`trishul-smi v0.6.0` outperforms `pysmi 2.0.0` across every apples-to-apples synthetic metric — CLI startup and memory footprint, Python API (cold, warm, and disk-cached), and end-to-end CLI compilation under offline `texts=ON` parity.
+All benchmarks below follow an apples-to-apples Python ecosystem contract: **pre-sprint baseline (`trishul-smi 0.5.3`, 2026-09-29)** vs **current release (`trishul-smi 0.6.1`)** vs **Python ecosystem flagbearer (`pysmi 2.0.1`)**, 100% offline (`texts=ON`, JSON output, isolated virtualenvs, `PYTHONPATH` unset).
 
-| Workload (5-run median, offline, `texts=ON`) | `trishul-smi v0.6.0` | `pysmi 2.0.0` | Speedup vs PySMI |
-|---|---:|---:|---:|
-| CLI `--version` (latency / peak RSS) | **17.9 ms** / **9.7 MB** | 135.8 ms / 31.1 MB | **7.59×** (-69% RSS) |
-| CLI `--help` (latency / peak RSS) | **61.8 ms** / **15.8 MB** | 135.2 ms / 30.9 MB | **2.19×** (-49% RSS) |
-| Python API — Cold Small (1 MIB) | **30.7 ms** | 215.3 ms | **7.02×** |
-| Python API — Cold Medium (10 MIBs) | **51.9 ms** | 267.3 ms | **5.15×** |
-| Python API — Cold Large (50 MIBs, 2,500 objs) | **260.4 ms** | 618.3 ms | **2.37×** |
-| Python API — Warm Large (50 MIBs) | **228.0 ms** | 403.6 ms | **1.77×** |
-| Python API — Cached Large (50 MIBs) | **38.0 ms** | 294.1 ms | **7.74×** |
-| CLI — Cold Large (50 MIBs) | **490.7 ms** | 806.3 ms | **1.64×** |
-| CLI — Warm-Cache Large (50 MIBs) | **266.2 ms** | 660.7 ms | **2.48×** |
+### CLI Startup, Pre-Flight Check & Synthetic Compilation (`v0.5.3` vs `v0.6.1` vs `pysmi 2.0.1`)
+
+Measured on Linux x86_64 (Intel Xeon 6985P-C, 2 vCPUs, 7.8 GiB RAM, Python 3.13.18), **5-run medians** with 100% compiled-module count verification:
+
+| Workload | v0.5.3 (Pre-Sprint) | v0.6.1 (Current) | pysmi 2.0.1 | vs v0.5.3 | vs pysmi |
+|---|---:|---:|---:|---:|---:|
+| CLI `--version`¹ | 483.3 ms | **14.6 ms** | 228.9 ms | **33.2×** | **15.7×** |
+| CLI `--help` | 313.1 ms | **69.9 ms** | 167.4 ms | **4.48×** | **2.40×** |
+| Python API — Cold Small (1 MIB, 25 objs) | 309.0 ms | **121.8 ms** | 567.4 ms | **2.54×** | **4.66×** |
+| Python API — Cold Medium (10 MIBs, 250 objs) | 480.1 ms | **146.9 ms** | 704.3 ms | **3.27×** | **4.79×** |
+| Python API — Cold Large (50 MIBs, 2,500 objs) | 2,127 ms | **713.6 ms** | 1,528 ms | **2.98×** | **2.14×** |
+| Python API — Warm Large (50 MIBs) | 1,817 ms | **298.2 ms** | 573.2 ms | **6.09×** | **1.92×** |
+| Python API — Cached Large (50 MIBs) | 40.8 ms | **43.2 ms** | 487.9 ms | 0.94× | **11.3×** |
+| CLI — Cold Large (50 MIBs) | 932.8 ms | **625.6 ms** | 1,450 ms | **1.49×** | **2.32×** |
+| CLI — Warm-Cache Large (50 MIBs) | 465.3 ms | **494.5 ms** | 1,143 ms | 0.94× | **2.31×** |
+| CLI — `tsmi check --fast` (53 files)² | — | **170.4 ms** | — | New | **2.66×** |
+
+<sub>¹ 5-run medians, offline, `texts=ON`. Pre-sprint `v0.5.3` uses `tsmi version` (`--version` fast path added in `v0.6.1`). Peak RSS: `--version` **9.2 MB** vs 36.5 MB in `v0.5.3` (−75%) and 29.7 MB in `pysmi` (−69%); `--help` **17.2 MB** vs 31.3 MB (−45%) and 29.7 MB (−42%). ² `tsmi check --fast` (28.0 MB RSS) speedup is measured against full `tsmi check` (453.1 ms).</sub>
 
 ### Real-World LibreNMS Corpus (4,822 MIBs — `v0.6.1` vs `pysmi 2.0.1`)
 
-100% offline, cold cache, JSON output with `texts=ON` against `librenms/librenms` (418 vendor directories, 4,822 unique MIBs):
+100% offline, cold cache, JSON output with `texts=ON` against `librenms/librenms` (`2026-12-11` snapshot: 418 vendor directories, 4,822 unique deduplicated MIBs) on Debian 12 x86_64 (Intel Xeon Platinum 8481C, 2 vCPUs, 7.8 GiB RAM, Python 3.11.2):
 
-| Workload / Mode | Coverage / Emitted JSONs | Wall Time | Speedup vs `pysmi` | Peak RSS |
+| Workload / Mode | Compiled JSONs | Wall Time | vs pysmi | Peak RSS |
 |---|---:|---:|---:|---:|
-| **API (4,822 MIBs)** — `trishul-smi 0.6.1` (strict) | **4,185 (86.79%)** | **502.09 s** | **1.25×** wall / **1.29×** per-OK | 2,366.6 MB |
-| **API (4,822 MIBs)** — `trishul-smi 0.6.1` (`--permissive`) | **4,598 (95.35%)** | 654.21 s | 0.96× wall / **1.09×** per-OK | 3,503.9 MB |
-| **API (4,822 MIBs)** — `pysmi 2.0.1` | 4,048 (83.95%) | 627.52 s | 1.00× baseline | **551.2 MB** |
-| **CLI (1,000 MIBs)** — `tsmi compile` (strict) | **920 JSONs** | **49.91 s** | **1.94×** | 858.8 MB |
-| **CLI (1,000 MIBs)** — `tsmi compile --permissive` | **948 JSONs** | **85.52 s** | **1.13×** | 1,696.6 MB |
-| **CLI (1,000 MIBs)** — `mibdump` (`pysmi 2.0.1`) | 880 JSONs | 96.59 s | 1.00× baseline | **476.7 MB** |
+| API (4,822 MIBs) — `trishul-smi 0.6.1` (strict) | **4,185 (86.8%)** | **502.1 s** | **1.25×** | 2,367 MB |
+| API (4,822 MIBs) — `trishul-smi 0.6.1` (`--permissive`) | **4,598 (95.4%)** | **654.2 s** | 0.96× | 3,504 MB |
+| API (4,822 MIBs) — `pysmi 2.0.1` | 4,048 (84.0%) | 627.5 s | 1.00× | 551.2 MB |
+| CLI (1,000 MIBs) — `tsmi compile` (strict) | **920** | **49.9 s** | **1.94×** | 858.8 MB |
+| CLI (1,000 MIBs) — `tsmi compile --permissive` | **948** | **85.5 s** | **1.13×** | 1,697 MB |
+| CLI (1,000 MIBs) — `mibdump` (`pysmi 2.0.1`) | 880 | 96.6 s | 1.00× | 476.7 MB |
 
-- **Coverage & `--permissive` rescue**: `trishul-smi --permissive` compiles **95.35%** of LibreNMS vs **83.95%** for `pysmi 2.0.1` — rescuing **+413** MIBs over strict mode (`0` regressions) and compiling **625** unique MIBs that `pysmi` fails vs **75** `pysmi`-only passes.
-- **Failure breakdown**: `trishul-smi --permissive` cuts failures from **774** (`pysmi`) to **224** — remaining misses are 146 vendor syntax quirks (e.g., SMIv2 `STATUS current` in SMIv1, missing enum commas), 76 missing transitive imports, and 2 >10 MB files (`AX-SMC-MIB`, `METASWITCH-MIB`), whereas `pysmi` hits 357 missing imports, 195 syntax errors, 110 unknown parent OIDs, and 51 duplicate symbols.
-- **Memory trade-off**: `pysmi` uses less Peak RSS (**551.2 MB** API / **476.7 MB** CLI) because it drops parse trees after codegen, whereas `trishul-smi` holds active batch ASTs in memory (**2,366.6 MB** strict / **3,503.9 MB** permissive on 500-MIB chunks).
+- **Vendor coverage & `--permissive` rescue**: `trishul-smi --permissive` compiles **95.35%** of LibreNMS vs **83.95%** for `pysmi 2.0.1` — rescuing **+413 MIBs** over strict mode (`0` regressions) and compiling **625** unique MIBs that `pysmi` fails (vs **75** `pysmi`-only passes).
+- **Failure reduction**: Cuts total failures from **774** (`pysmi`) to **224** (`trishul-smi --permissive`: 146 vendor syntax quirks, 76 missing transitive imports, and 2 >10 MB files).
+- **Memory trade-off**: `pysmi` uses lower Peak RSS (**551.2 MB** API / **476.7 MB** CLI) because it drops parse trees after codegen, whereas `trishul-smi` holds active batch ASTs in memory (**2,366.6 MB** strict / **3,503.9 MB** permissive across 500-MIB chunks). For multi-thousand-MIB corpora on constrained hosts, chunk into 500-MIB batches with a shared cache directory.
 
-See the full [Real-World LibreNMS Corpus Benchmark](docs/benchmarks.md#real-world-librenms-corpus-benchmark-v061-vs-pysmi-201-4822-mibs) in [Benchmarks](docs/benchmarks.md) for methodology, overlap matrices, failure tables, and stage profiling.
+See [docs/benchmarks.md](docs/benchmarks.md) for the pinned commit, 2×2 overlap matrices, failure breakdowns, and stage profiling.
 
 ---
 
 ## Rust Alternative (`trishul-smi-rust`) & Trishul Ecosystem
 
-If you need a standalone native binary, maximum throughput on large MIB corpora, or direct pairing with a Rust SNMP runtime, use [**trishul-smi-rust**](https://github.com/tosumitdhaka/trishul-smi-rust). Choose Python `trishul-smi` when you want zero-build `pip install`, an async Python API, PySNMP `.py` reverse conversion, or Python formatter plugins.
-
 | Dimension | `trishul-smi` (Python) | [`trishul-smi-rust`](https://github.com/tosumitdhaka/trishul-smi-rust) (Rust) |
 |---|---|---|
-| **Language / Runtime** | Pure Python (≥ 3.10), Lark parser, `asyncio` + `orjson` | Pure Rust, `#![forbid(unsafe_code)]`, hand-written lexer/parser |
-| **Distribution / Install** | Published on PyPI (`pip install trishul-smi`) | Rust source repo / crate (not yet on crates.io), with optional PyO3 bindings (`trishul-smi-rust`) |
-| **JSON IR Contract** | Emits JSON IR v1.1 + `manifest.json` + `oid_index.json` | Drop-in compatible JSON IR v1.1 + `manifest.json` + `oid_index.json` |
-| **Unique Strengths** | Zero-build `pip install`, async Python API, `tsmi convert` (PySNMP `.py` → JSON), `trishul_smi.formatters` plugin entry points | Standalone native binary, `#![forbid(unsafe_code)]`, `rayon` parallel parsing, `postcard` binary cache, direct pairing with `trishul-snmp-rust` |
+| **Runtime** | Pure Python (≥ 3.10), Lark LALR parser, `asyncio` + `orjson` | Pure Rust, `#![forbid(unsafe_code)]`, hand-written lexer/parser |
+| **Install** | PyPI (`pip install trishul-smi`) | Rust source repo / crate, with optional PyO3 bindings |
+| **JSON IR Contract** | JSON IR v1.1 + `manifest.json` + `oid_index.json` | Drop-in compatible JSON IR v1.1 + `manifest.json` + `oid_index.json` |
+| **Best For** | Zero-build `pip install`, async Python API, PySNMP `.py` conversion, Python formatter plugins | Standalone native binary, `rayon` parallel parsing, `postcard` binary cache, pairing with `trishul-snmp-rust` |
 
 ### Trishul SNMP & MIB Ecosystem
 
 - [trishul-smi-rust](https://github.com/tosumitdhaka/trishul-smi-rust) — pure-Rust SMIv1/SMIv2 MIB compiler, validator, and linter emitting drop-in JSON IR v1.1 bundles
+- [trishul-smi-plugins](https://github.com/tosumitdhaka/trishul-smi-plugins) — community and reference formatter plugins for `trishul-smi`
 - [trishul-snmp](https://github.com/tosumitdhaka/trishul-snmp) — async Python SNMP client consuming `trishul-smi` JSON MIB bundles
 - [trishul-snmp-rust](https://github.com/tosumitdhaka/trishul-snmp-rust) — native Rust SNMP engine paired with `trishul-smi-rust` JSON IR v1.1
-- [trishul-snmp-suite](https://github.com/tosumitdhaka/trishul-snmp-suite) — integrated SNMP & MIB tooling suite across the Trishul ecosystem
+- [trishul-snmp-suite](https://github.com/tosumitdhaka/trishul-snmp-suite) — containerized SNMP & MIB web workbench across the Trishul ecosystem
 
 ---
 
 ## Security & Reliability Guarantees
 
-- **Strict MIB name allowlist** — all readers and cache keys enforce `^[A-Za-z0-9][A-Za-z0-9._-]*$` (max 250 characters) to prevent path traversal and injection.
-- **Symlink containment & bounded local reads** — `FileReader` resolves symlinks against the configured root (`is_relative_to`) and enforces `max_mib_size` before reading full files.
-- **SSRF & redirect protection** — `HttpReader` restricts schemes to `http`/`https`, blocks non-public and multicast IP targets, and validates every redirect hop against scheme downgrades and SSRF targets.
-- **Zip-bomb DoS budgets** — `ZipReader` caps per-entry decompressed size, nested-archive count, and aggregate nested-archive bytes in memory without writing temporary files.
+- **Strict MIB name allowlist** — all readers and cache keys enforce `^[A-Za-z0-9][A-Za-z0-9._-]*$` (max 250 chars) to prevent path traversal and injection.
+- **Symlink containment & bounded reads** — `FileReader` resolves symlinks against the configured root (`is_relative_to`) and enforces `max_mib_size` before reading full files.
+- **SSRF & redirect protection** — `HttpReader` restricts schemes to `http`/`https`, blocks non-public and multicast IP targets, and validates every redirect hop.
+- **Zip-bomb DoS budgets** — `ZipReader` caps per-entry decompressed size, nested-archive count, and aggregate nested-archive bytes in memory without temp files.
 - **Atomic SHA-256 disk cache** — `MibCache` serializes exclusively with `orjson` (no `pickle`), keys entries by content fingerprint and strict/permissive mode, and commits via temp-file rename.
 
 ---
@@ -270,7 +274,7 @@ If you need a standalone native binary, maximum throughput on large MIB corpora,
 
 ---
 
-## Commercial Support & Custom Work
+## Commercial Support & Consulting
 
 - **Vendor MIB corpus onboarding & conformance** — bulk compilation of proprietary vendor MIBs, custom `--permissive` / `--profile strict` validation profiles, and parse-diagnostic remediation
 - **Custom formatter plugins & CI/CD lint pipelines** — bespoke `trishul_smi.formatters` output backends and automated `tsmi lint --format sarif` code-scanning gates
@@ -283,3 +287,7 @@ Book a fixed-scope sprint or 48-hour fix at [trishul-dev.com/hire](https://www.t
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+<div align="center">
+<sub>Built by <a href="https://www.trishul-dev.com">Sumit Dhaka</a> · Part of the <a href="https://www.trishul-dev.com">Trishul Ecosystem</a></sub>
+</div>
