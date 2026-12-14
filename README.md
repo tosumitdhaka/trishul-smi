@@ -188,33 +188,33 @@ All benchmarks below follow an apples-to-apples Python ecosystem contract: **pre
 
 Measured on Linux x86_64 (Intel Xeon 6985P-C, 2 vCPUs, 7.8 GiB RAM, Python 3.13.18), **5-run medians** with 100% compiled-module count verification:
 
-| Workload (5-run median, offline, `texts=ON`) | `trishul-smi 0.5.3` *(pre-sprint)* | `trishul-smi 0.6.1` *(current)* | `pysmi 2.0.1` | `v0.6.1` vs `v0.5.3` | `v0.6.1` vs `pysmi` |
+| Workload | v0.5.3 (Pre-Sprint) | v0.6.1 (Current) | pysmi 2.0.1 | vs v0.5.3 | vs pysmi |
 |---|---:|---:|---:|---:|---:|
-| CLI `--version`¹ (latency / peak RSS) | 483.3 ms / 36.5 MB | **14.6 ms** / **9.2 MB** | 228.9 ms / 29.7 MB | **33.18×** (-75% RSS) | **15.72×** (-69% RSS) |
-| CLI `--help` (latency / peak RSS) | 313.1 ms / 31.3 MB | **69.9 ms** / **17.2 MB** | 167.4 ms / 29.7 MB | **4.48×** (-45% RSS) | **2.40×** (-42% RSS) |
+| CLI `--version`¹ | 483.3 ms | **14.6 ms** | 228.9 ms | **33.2×** | **15.7×** |
+| CLI `--help` | 313.1 ms | **69.9 ms** | 167.4 ms | **4.48×** | **2.40×** |
 | Python API — Cold Small (1 MIB, 25 objs) | 309.0 ms | **121.8 ms** | 567.4 ms | **2.54×** | **4.66×** |
 | Python API — Cold Medium (10 MIBs, 250 objs) | 480.1 ms | **146.9 ms** | 704.3 ms | **3.27×** | **4.79×** |
-| Python API — Cold Large (50 MIBs, 2,500 objs) | 2,127.3 ms | **713.6 ms** | 1,527.6 ms | **2.98×** | **2.14×** |
-| Python API — Warm Large (50 MIBs) | 1,817.3 ms | **298.2 ms** | 573.2 ms | **6.09×** | **1.92×** |
-| Python API — Cached Large (50 MIBs) | **40.8 ms** | **43.2 ms** | 487.9 ms | 0.94× *(parity)* | **11.28×** |
-| CLI — Cold Large (50 MIBs) | 932.8 ms | **625.6 ms** | 1,449.6 ms | **1.49×** | **2.32×** |
-| CLI — Warm-Cache Large (50 MIBs) | **465.3 ms** | **494.5 ms** | 1,143.0 ms | 0.94× *(parity)* | **2.31×** |
-| CLI — `tsmi check --fast` (53 files) | N/A | **170.4 ms** / **28.0 MB** | N/A | *(new in v0.6.1)* | **2.66×** vs full check *(453.1 ms)* |
+| Python API — Cold Large (50 MIBs, 2,500 objs) | 2,127 ms | **713.6 ms** | 1,528 ms | **2.98×** | **2.14×** |
+| Python API — Warm Large (50 MIBs) | 1,817 ms | **298.2 ms** | 573.2 ms | **6.09×** | **1.92×** |
+| Python API — Cached Large (50 MIBs) | 40.8 ms | **43.2 ms** | 487.9 ms | 0.94× | **11.3×** |
+| CLI — Cold Large (50 MIBs) | 932.8 ms | **625.6 ms** | 1,450 ms | **1.49×** | **2.32×** |
+| CLI — Warm-Cache Large (50 MIBs) | 465.3 ms | **494.5 ms** | 1,143 ms | 0.94× | **2.31×** |
+| CLI — `tsmi check --fast` (53 files)² | — | **170.4 ms** | — | New | **2.66×** |
 
-<sub>¹ Pre-sprint `v0.5.3` uses `tsmi version` (`--version` flag and zero-framework fast path were introduced in `v0.6.1`).</sub>
+<sub>¹ 5-run medians, offline, `texts=ON`. Pre-sprint `v0.5.3` uses `tsmi version` (`--version` fast path added in `v0.6.1`). Peak RSS: `--version` **9.2 MB** vs 36.5 MB in `v0.5.3` (−75%) and 29.7 MB in `pysmi` (−69%); `--help` **17.2 MB** vs 31.3 MB (−45%) and 29.7 MB (−42%). ² `tsmi check --fast` (28.0 MB RSS) speedup is measured against full `tsmi check` (453.1 ms).</sub>
 
 ### Real-World LibreNMS Corpus (4,822 MIBs — `v0.6.1` vs `pysmi 2.0.1`)
 
 100% offline, cold cache, JSON output with `texts=ON` against `librenms/librenms` (`2026-12-11` snapshot: 418 vendor directories, 4,822 unique deduplicated MIBs) on Debian 12 x86_64 (Intel Xeon Platinum 8481C, 2 vCPUs, 7.8 GiB RAM, Python 3.11.2):
 
-| Workload / Mode | Compiled / Emitted JSONs | Wall Time | Speedup vs `pysmi` | Peak RSS |
+| Workload / Mode | Compiled JSONs | Wall Time | vs pysmi | Peak RSS |
 |---|---:|---:|---:|---:|
-| **API (4,822 MIBs)** — `trishul-smi 0.6.1` (strict) | **4,185 (86.79%)** | **502.09 s** | **1.25×** wall / **1.29×** per-OK | 2,366.6 MB |
-| **API (4,822 MIBs)** — `trishul-smi 0.6.1` (`--permissive`) | **4,598 (95.35%)** | 654.21 s | 0.96× wall / **1.09×** per-OK | 3,503.9 MB |
-| **API (4,822 MIBs)** — `pysmi 2.0.1` | 4,048 (83.95%) | 627.52 s | 1.00× baseline | **551.2 MB** |
-| **CLI (1,000 MIBs)** — `tsmi compile` (strict) | **920 JSONs** | **49.91 s** | **1.94×** | 858.8 MB |
-| **CLI (1,000 MIBs)** — `tsmi compile --permissive` | **948 JSONs** | **85.52 s** | **1.13×** | 1,696.6 MB |
-| **CLI (1,000 MIBs)** — `mibdump` (`pysmi 2.0.1`) | 880 JSONs | 96.59 s | 1.00× baseline | **476.7 MB** |
+| API (4,822 MIBs) — `trishul-smi 0.6.1` (strict) | **4,185 (86.8%)** | **502.1 s** | **1.25×** | 2,367 MB |
+| API (4,822 MIBs) — `trishul-smi 0.6.1` (`--permissive`) | **4,598 (95.4%)** | **654.2 s** | 0.96× | 3,504 MB |
+| API (4,822 MIBs) — `pysmi 2.0.1` | 4,048 (84.0%) | 627.5 s | 1.00× | 551.2 MB |
+| CLI (1,000 MIBs) — `tsmi compile` (strict) | **920** | **49.9 s** | **1.94×** | 858.8 MB |
+| CLI (1,000 MIBs) — `tsmi compile --permissive` | **948** | **85.5 s** | **1.13×** | 1,697 MB |
+| CLI (1,000 MIBs) — `mibdump` (`pysmi 2.0.1`) | 880 | 96.6 s | 1.00× | 476.7 MB |
 
 - **Vendor coverage & `--permissive` rescue**: `trishul-smi --permissive` compiles **95.35%** of LibreNMS vs **83.95%** for `pysmi 2.0.1` — rescuing **+413 MIBs** over strict mode (`0` regressions) and compiling **625** unique MIBs that `pysmi` fails (vs **75** `pysmi`-only passes).
 - **Failure reduction**: Cuts total failures from **774** (`pysmi`) to **224** (`trishul-smi --permissive`: 146 vendor syntax quirks, 76 missing transitive imports, and 2 >10 MB files).
