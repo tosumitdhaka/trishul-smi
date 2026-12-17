@@ -548,6 +548,41 @@ class TestAliasEdgeCases:
         )
 
 
+class TestCollisionCacheProvenance:
+    """Issue #82 — content and cache status must stay together on collisions."""
+
+    @pytest.mark.asyncio
+    async def test_fresh_collision_winner_clears_cached_marker(self, tmp_path: Path):
+        """Warming only the losing source must not mark the freshly parsed
+        winning module as cached when both are resolved together."""
+        text_a = MINIMAL_V2.replace("TEST-MIB", "SHARED-MIB").replace("testMIB", "sharedMIB")
+        text_b = text_a.replace('LAST-UPDATED "200001010000Z"', 'LAST-UPDATED "200101010000Z"')
+        cache = MibCache(tmp_path, ttl_days=7)
+        parser = SmiParser()
+
+        # Warm only the losing source "A" (sorted first, replaced by "B").
+        warm = MibResolver(MockReader({"A": text_a}), parser, cache=cache)
+        first = await warm.resolve(["A"])
+        assert first.cached == set()
+
+        # A is a cache hit, B is parsed fresh and wins the collision.
+        resolver = MibResolver(MockReader({"A": text_a, "B": text_b}), parser, cache=cache)
+        result = await resolver.resolve(["A", "B"])
+
+        assert result.ok
+        assert [m.name for m in result.modules] == ["SHARED-MIB"]
+        module = result.modules[0]
+        assert module.lastupdated == "200101010000Z"
+        assert result.cached == set()
+
+        # Rerunning unchanged serves the winning content from the cache.
+        rerun = await MibResolver(
+            MockReader({"A": text_a, "B": text_b}), parser, cache=cache
+        ).resolve(["A", "B"])
+        assert rerun.cached == {"SHARED-MIB"}
+        assert rerun.modules[0].lastupdated == "200101010000Z"
+
+
 class TestOfflineCacheFallback:
     """v0.4.9-review M1: a warm cache must serve a compile when the source is
     unreachable, without weakening freshness when the source is reachable."""
