@@ -20,6 +20,14 @@
 
 </div>
 
+<div align="center">
+
+![Trishul SMI flags an uppercase MIB label in strict mode, then compiles with a warning and preserves Critical = 2 in JSON.](docs/media/trishul-smi-permissive.gif)
+
+[**Download the full walkthrough (MP4, 60 seconds)**](docs/media/trishul-smi-fan-state.mp4?raw=true)
+
+</div>
+
 `trishul-smi` fetches, validates, lints, and compiles SNMP MIB definitions (SMIv1 and SMIv2) into portable **JSON IR v1.1** module files with optional `manifest.json` and `oid_index.json` bundle sidecars. It resolves transitive imports automatically, caches compiled modules on disk via SHA-256 fingerprints, and ships both a lean CLI (`tsmi`) and an async Python API — with zero external SNMP toolchain required.
 
 > [!TIP]
