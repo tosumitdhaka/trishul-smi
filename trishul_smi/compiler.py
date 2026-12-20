@@ -269,16 +269,14 @@ class MibCompiler:
                 if target in resolve_result.errors or target not in resolved_names:
                     unresolved.append(dep)
                 else:
-                    raw_import_by_target.setdefault(target, {}).setdefault(
-                        module.name, []
-                    ).append(dep)
+                    raw_import_by_target.setdefault(target, {}).setdefault(module.name, []).append(
+                        dep
+                    )
             if unresolved:
                 blocked[module.name] = sorted(unresolved)
                 queue.append(module.name)
 
-        blocked_deps: dict[str, set[str]] = {
-            name: set(deps) for name, deps in blocked.items()
-        }
+        blocked_deps: dict[str, set[str]] = {name: set(deps) for name, deps in blocked.items()}
 
         while queue:
             bad = queue.popleft()

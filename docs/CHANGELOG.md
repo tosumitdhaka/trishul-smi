@@ -11,12 +11,12 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Security
 
 - **DNS rebinding / TOCTOU SSRF pinning in `HttpReader`** (#88): Resolve DNS once per URL/redirect hop, validate every returned IP against blocked/private ranges, and pin the validated IP on the outbound connection while preserving the `Host` header and TLS `sni_hostname`.
-- **Single-open TOCTOU-free size check in `validate_mib()`** (#92): Open files once with `open("rb")`, verify `stat.S_ISREG(os.fstat(fh.fileno()).st_mode)`, handle `IsADirectoryError`, and read at most `max_mib_size + 1` bytes.
+- **Single-open TOCTOU-free size check in `validate_mib()`** (#92): Open files once with `os.open(..., os.O_RDONLY | O_NONBLOCK)`, verify `stat.S_ISREG(os.fstat(fd).st_mode)`, wrap with `os.fdopen(fd, "rb")`, handle `IsADirectoryError`, and read at most `max_mib_size + 1` bytes.
 - **Symlink containment in `_locate_local_source_path()` fallback loop** (#93): Verify `_is_within_local_dirs(candidate, (directory,))` before accepting fallback matches.
 
 ### Fixed
 
-- **Paired ASN.1 inline comment (`-- text --`) handling** (#89): Unified comment regex `--(?:[^-\r\n]|-(?!-))*(?:--)?` across `smiv1.lark`, `smiv2.lark`, `smi_parser.py`, and `lint._FIX_TOKEN_RE` to match `validation.py` and `lint._LOC_TOKEN_RE`.
+- **Paired ASN.1 inline comment (`-- text --`) handling** (#89): Unified comment regex `--[^-\r\n]*(?:-(?!-)[^-\r\n]*)*(?:--)?` across `smiv1.lark`, `smiv2.lark`, `smi_parser.py`, `diagnostics.py`, and `lint._FIX_TOKEN_RE` to match `validation.py` and `lint._LOC_TOKEN_RE`.
 - **Bounded forward scan in `_find_finding_location()`** (#90): Constrained enum/BITS and `INDEX` scans to the current definition block boundary, falling back to the owner header when absent.
 - **Iterative Tarjan SCC & condensation DAG ordering** (#91): Replaced recursive Tarjan SCC with an iterative implementation (preventing `RecursionError` on >1,000-node cycles) and topologically sorted chained cycles in `topological_sort_with_cycles()`.
 - **Low-severity CLI & lint write hardening** (#95): Added Windows `PermissionError` retry in `lint._atomic_write()` (using `os.replace`) and offloaded it via `asyncio.to_thread`; guarded `iterdir()` with `OSError` handling in CLI `compile` discovery and `check`; switched CLI `convert` to atomic writes.
