@@ -961,9 +961,7 @@ def _run_reference_checks(
         import_maps[module.name] = rev
         _check_missing_imports(module, findings, import_map=rev)
         _check_unused_imports(module, findings, import_map=rev)
-    _check_undefined_types(
-        modules, modules_by_name, findings, aliases, import_maps=import_maps
-    )
+    _check_undefined_types(modules, modules_by_name, findings, aliases, import_maps=import_maps)
     return findings
 
 
@@ -1569,9 +1567,7 @@ def _attach_locations(
     """Populate ``line`` and ``column`` on findings whose module source is available."""
     if not findings or not sources:
         return findings
-    scanned: dict[
-        str, tuple[list[tuple[str, int, int]], tuple[int, int], _ModuleTokenIndex]
-    ] = {}
+    scanned: dict[str, tuple[list[tuple[str, int, int]], tuple[int, int], _ModuleTokenIndex]] = {}
     counts: dict[tuple[str, CheckId, str | None], int] = {}
     located: list[LintFinding] = []
     for finding in findings:
@@ -1591,9 +1587,7 @@ def _attach_locations(
         key = (finding.module, finding.check, finding.symbol)
         occ = counts.get(key, 0)
         counts[key] = occ + 1
-        line, col = _find_finding_location(
-            cached[0], cached[1], finding, occ, index=cached[2]
-        )
+        line, col = _find_finding_location(cached[0], cached[1], finding, occ, index=cached[2])
         if line is not None:
             located.append(replace(finding, line=line, column=col))
         else:
