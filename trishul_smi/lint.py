@@ -466,7 +466,10 @@ def _syntax_symbols(syntax: str | None) -> list[str]:
     return [stripped]
 
 
-def _iter_references(module: MibModule) -> Iterator[tuple[str, str]]:
+def _iter_references(
+    module: MibModule,
+    import_map: dict[str, str] | None = None,
+) -> Iterator[tuple[str, str]]:
     """Yield every structural symbol reference in *module* as ``(symbol, role)``.
 
     Roles: ``type``, ``oid-parent``, ``index``, ``augments``, ``member``,
@@ -483,7 +486,7 @@ def _iter_references(module: MibModule) -> Iterator[tuple[str, str]]:
     ``missing-import`` check blind to macro-body tokens (they are all
     imported by construction).
     """
-    imported_symbols = set(module.import_reverse_map())
+    imported_symbols = set(import_map if import_map is not None else module.import_reverse_map())
     for symbol in module.macro_body_symbols:
         if symbol in imported_symbols:
             yield symbol, "macro-body"
@@ -520,7 +523,11 @@ def _defined_in_module(symbol: str, module: MibModule) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def _check_missing_imports(module: MibModule, findings: list[LintFinding]) -> None:
+def _check_missing_imports(
+    module: MibModule,
+    findings: list[LintFinding],
+    import_map: dict[str, str] | None = None,
+) -> None:
     """Check (a): symbol referenced but never imported and not defined in-module.
 
     Severity is role-dependent: a TYPE-position reference (SYNTAX / base
@@ -529,9 +536,15 @@ def _check_missing_imports(module: MibModule, findings: list[LintFinding]) -> No
     AUGMENTS, OID parent, TRAP-TYPE ENTERPRISE) is a ``warning`` — those are
     OID references, legal in SMI without an import.
     """
-    imported = set(module.import_reverse_map())
+    resolved_map = import_map if import_map is not None else module.import_reverse_map()
+    imported = set(resolved_map)
     missing_roles: dict[str, list[str]] = {}
-    for symbol, role in _iter_references(module):
+    refs = (
+        _iter_references(module, import_map=resolved_map)
+        if import_map is not None
+        else _iter_references(module)
+    )
+    for symbol, role in refs:
         if role in ("macro", "macro-body", "reference"):
             continue  # grammar-validated keyword or already-imported reference
         if _defined_in_module(symbol, module) or symbol in imported:
@@ -570,6 +583,9 @@ def _resolve_base_type(
     modules_by_name: dict[str, MibModule],
     visited: set[tuple[str, str]],
     aliases: dict[str, str] | None = None,
+    *,
+    memo: dict[tuple[str, str], bool] | None = None,
+    import_maps: dict[str, dict[str, str]] | None = None,
 ) -> bool:
     """True if *symbol* (referenced from module *ctx*) bottoms out in a base type.
 
@@ -582,33 +598,60 @@ def _resolve_base_type(
     if symbol in _BASE_TYPES or symbol in _WELL_KNOWN_NAMES:
         return True
     key = (ctx.name, symbol)
+    if memo is not None and key in memo:
+        return memo[key]
     if key in visited:
         return False  # circular chain — no base type anywhere
-    next_visited = visited | {key}
-
-    defining = ctx.types.get(symbol)
-    if defining is None:
-        provider = ctx.import_reverse_map().get(symbol)
-        if provider is None:
-            return False  # neither imported nor defined — missing-import owns this
-        if aliases:
-            provider = aliases.get(provider, provider)
-        if provider in BASE_MIBS:
-            return True  # trusted infrastructure module
-        source = modules_by_name.get(provider)
-        if source is None:
-            return False  # provider failed to resolve — no definition in the closure
-        defining = source.types.get(symbol)
+    visited.add(key)
+    try:
+        defining = ctx.types.get(symbol)
         if defining is None:
-            return False  # imported from a provider that does not define it
-        ctx = source
+            if import_maps is not None:
+                rev = import_maps.get(ctx.name)
+                if rev is None:
+                    rev = ctx.import_reverse_map()
+                    import_maps[ctx.name] = rev
+            else:
+                rev = ctx.import_reverse_map()
+            provider = rev.get(symbol)
+            if provider is None:
+                return False  # neither imported nor defined — missing-import owns this
+            if aliases:
+                provider = aliases.get(provider, provider)
+            if provider in BASE_MIBS:
+                result = True  # trusted infrastructure module
+                if memo is not None:
+                    memo[key] = result
+                return result
+            source = modules_by_name.get(provider)
+            if source is None:
+                return False  # provider failed to resolve — no definition in the closure
+            defining = source.types.get(symbol)
+            if defining is None:
+                return False  # imported from a provider that does not define it
+            ctx = source
 
-    base_symbols = _syntax_symbols(defining.base_type)
-    if not base_symbols:
-        return False  # empty base_type — no base at all
-    return all(
-        _resolve_base_type(b, ctx, modules_by_name, next_visited, aliases) for b in base_symbols
-    )
+        base_symbols = _syntax_symbols(defining.base_type)
+        if not base_symbols:
+            result = False  # empty base_type — no base at all
+        else:
+            result = all(
+                _resolve_base_type(
+                    b,
+                    ctx,
+                    modules_by_name,
+                    visited,
+                    aliases,
+                    memo=memo,
+                    import_maps=import_maps,
+                )
+                for b in base_symbols
+            )
+        if memo is not None:
+            memo[key] = result
+        return result
+    finally:
+        visited.discard(key)
 
 
 def _check_undefined_type_ref(
@@ -619,15 +662,33 @@ def _check_undefined_type_ref(
     modules_by_name: dict[str, MibModule],
     findings: list[LintFinding],
     aliases: dict[str, str] | None = None,
+    *,
+    memo: dict[tuple[str, str], bool] | None = None,
+    import_maps: dict[str, dict[str, str]] | None = None,
 ) -> None:
     """Report one SYNTAX/base-type reference if its closure walk dead-ends."""
     if symbol in _BASE_TYPES or symbol in _WELL_KNOWN_NAMES:
         return
+    if import_maps is not None:
+        rev = import_maps.get(module.name)
+        if rev is None:
+            rev = module.import_reverse_map()
+            import_maps[module.name] = rev
+    else:
+        rev = module.import_reverse_map()
     # A reference that is neither imported nor defined in-module is
     # reported by missing-import, not here (see module docstring).
-    if not (_defined_in_module(symbol, module) or symbol in module.import_reverse_map()):
+    if not (_defined_in_module(symbol, module) or symbol in rev):
         return
-    if _resolve_base_type(symbol, module, modules_by_name, set(), aliases):
+    if _resolve_base_type(
+        symbol,
+        module,
+        modules_by_name,
+        set(),
+        aliases,
+        memo=memo,
+        import_maps=import_maps,
+    ):
         return
     findings.append(
         LintFinding(
@@ -648,6 +709,8 @@ def _check_undefined_types(
     modules_by_name: dict[str, MibModule],
     findings: list[LintFinding],
     aliases: dict[str, str] | None = None,
+    *,
+    import_maps: dict[str, dict[str, str]] | None = None,
 ) -> None:
     """Check (b): a SYNTAX/import reference with no TC or base type in the closure."""
     effective_aliases: dict[str, str] = {}
@@ -655,6 +718,9 @@ def _check_undefined_types(
         effective_aliases.update(mod.aliases)
     if aliases:
         effective_aliases.update(aliases)
+    if import_maps is None:
+        import_maps = {}
+    memo: dict[tuple[str, str], bool] = {}
     for module in modules:
         reported: set[str] = set()
         for obj in (*module.objects.values(), *module.notifications.values()):
@@ -669,6 +735,8 @@ def _check_undefined_types(
                         modules_by_name,
                         findings,
                         effective_aliases,
+                        memo=memo,
+                        import_maps=import_maps,
                     )
         for typ in module.types.values():
             for symbol in _syntax_symbols(typ.base_type):
@@ -682,6 +750,8 @@ def _check_undefined_types(
                         modules_by_name,
                         findings,
                         effective_aliases,
+                        memo=memo,
+                        import_maps=import_maps,
                     )
 
 
@@ -707,7 +777,11 @@ def _check_unresolvable_oids(modules: list[MibModule], findings: list[LintFindin
             )
 
 
-def _check_unused_imports(module: MibModule, findings: list[LintFinding]) -> None:
+def _check_unused_imports(
+    module: MibModule,
+    findings: list[LintFinding],
+    import_map: dict[str, str] | None = None,
+) -> None:
     """Check (d): IMPORTS declared but never referenced by the module.
 
     Two issue-#37 use-counting extensions:
@@ -720,7 +794,7 @@ def _check_unused_imports(module: MibModule, findings: list[LintFinding]) -> Non
       ``_iter_references`` restricted to import-map symbols (the
       ``macro-body`` role).
     """
-    used: set[str] = {symbol for symbol, _ in _iter_references(module)}
+    used: set[str] = {symbol for symbol, _ in _iter_references(module, import_map=import_map)}
     if any(typ.is_textual_convention for typ in module.types.values()):
         used.add("TEXTUAL-CONVENTION")
     for source_module, symbols in module.imports.items():
@@ -881,10 +955,15 @@ def _run_reference_checks(
     checks could see them.
     """
     findings: list[LintFinding] = []
+    import_maps: dict[str, dict[str, str]] = {}
     for module in modules:
-        _check_missing_imports(module, findings)
-        _check_unused_imports(module, findings)
-    _check_undefined_types(modules, modules_by_name, findings, aliases)
+        rev = module.import_reverse_map()
+        import_maps[module.name] = rev
+        _check_missing_imports(module, findings, import_map=rev)
+        _check_unused_imports(module, findings, import_map=rev)
+    _check_undefined_types(
+        modules, modules_by_name, findings, aliases, import_maps=import_maps
+    )
     return findings
 
 
@@ -1273,8 +1352,75 @@ def _imports_token_range(tokens: list[tuple[str, int, int]]) -> tuple[int, int]:
     return start, min(idx + 1, len(tokens))
 
 
-def _find_decl_index(tokens: list[tuple[str, int, int]], name: str, start: int = 0) -> int | None:
+@dataclass(slots=True)
+class _ModuleTokenIndex:
+    """Precomputed token index for O(1) declaration and symbol lookups."""
+
+    decl_indices: dict[str, list[int]]
+    decl_positions: list[int]
+    import_symbol_loc: dict[str, tuple[int, int]]
+    first_body_loc: dict[str, tuple[int, int]]
+    definitions_loc: tuple[int, int] | None
+
+
+def _build_token_index(
+    tokens: list[tuple[str, int, int]],
+    imports_range: tuple[int, int],
+) -> _ModuleTokenIndex:
+    imp_start, imp_end = imports_range
+    decl_indices: dict[str, list[int]] = {}
+    decl_positions: list[int] = []
+    import_symbol_loc: dict[str, tuple[int, int]] = {}
+    first_body_loc: dict[str, tuple[int, int]] = {}
+    definitions_loc: tuple[int, int] | None = None
+
+    for i in range(imp_start, imp_end):
+        val, line, col = tokens[i]
+        import_symbol_loc.setdefault(val, (line, col))
+
+    limit = len(tokens) - 1
+    for i, (val, line, col) in enumerate(tokens):
+        if definitions_loc is None and val == "DEFINITIONS":
+            definitions_loc = (line, col)
+        if i >= imp_end:
+            first_body_loc.setdefault(val, (line, col))
+            if i < limit and tokens[i + 1][0] in _DECL_FOLLOWERS:
+                decl_indices.setdefault(val, []).append(i)
+                decl_positions.append(i)
+
+    return _ModuleTokenIndex(
+        decl_indices=decl_indices,
+        decl_positions=decl_positions,
+        import_symbol_loc=import_symbol_loc,
+        first_body_loc=first_body_loc,
+        definitions_loc=definitions_loc,
+    )
+
+
+def _next_decl_after(
+    decl_positions: list[int],
+    owner_idx: int,
+    fallback_end: int,
+) -> int:
+    pos = bisect.bisect_right(decl_positions, owner_idx)
+    if pos < len(decl_positions):
+        return decl_positions[pos]
+    return fallback_end
+
+
+def _find_decl_index(
+    tokens: list[tuple[str, int, int]],
+    name: str,
+    start: int = 0,
+    index: _ModuleTokenIndex | None = None,
+) -> int | None:
     """Find the token index where *name* is declared as an object or type."""
+    if index is not None:
+        positions = index.decl_indices.get(name)
+        if not positions:
+            return None
+        pos = bisect.bisect_left(positions, start)
+        return positions[pos] if pos < len(positions) else None
     limit = len(tokens) - 1
     for i in range(start, limit):
         if tokens[i][0] == name and tokens[i + 1][0] in _DECL_FOLLOWERS:
@@ -1287,6 +1433,7 @@ def _find_finding_location(
     imports_range: tuple[int, int],
     finding: LintFinding,
     occurrence_index: int = 0,
+    index: _ModuleTokenIndex | None = None,
 ) -> tuple[int | None, int | None]:
     """Locate ``(line, column)`` for *finding* in *tokens*."""
     if not tokens:
@@ -1295,6 +1442,8 @@ def _find_finding_location(
     sym = finding.symbol
 
     if finding.check is CheckId.UNUSED_IMPORT and sym:
+        if index is not None:
+            return index.import_symbol_loc.get(sym, (None, None))
         for i in range(imp_start, imp_end):
             if tokens[i][0] == sym:
                 return tokens[i][1], tokens[i][2]
@@ -1312,10 +1461,21 @@ def _find_finding_location(
         }
     ):
         owner, label = sym.split(".", 1)
-        owner_idx = _find_decl_index(tokens, owner, imp_end)
+        owner_idx = _find_decl_index(tokens, owner, imp_end, index=index)
         scan_start = owner_idx if owner_idx is not None else imp_end
+        if owner_idx is not None:
+            if index is not None:
+                scan_end = _next_decl_after(index.decl_positions, owner_idx, len(tokens))
+            else:
+                scan_end = len(tokens)
+                for k in range(owner_idx + 1, len(tokens) - 1):
+                    if tokens[k + 1][0] in _DECL_FOLLOWERS:
+                        scan_end = k
+                        break
+        else:
+            scan_end = len(tokens)
         matches: list[tuple[int, int]] = []
-        for i in range(scan_start, len(tokens) - 1):
+        for i in range(scan_start, min(scan_end, len(tokens) - 1)):
             if tokens[i][0] == label and tokens[i + 1][0] == "(":
                 matches.append((tokens[i][1], tokens[i][2]))
         if not matches:
@@ -1335,24 +1495,37 @@ def _find_finding_location(
 
     if finding.check is CheckId.INVALID_INDEX_REFERENCE and sym:
         scan_start = imp_end
+        scan_end = len(tokens)
         owner_match = _INDEX_OWNER_RE.search(finding.message)
+        owner_idx: int | None = None
         if owner_match:
-            owner_idx = _find_decl_index(tokens, owner_match.group(1), imp_end)
+            owner_idx = _find_decl_index(tokens, owner_match.group(1), imp_end, index=index)
             if owner_idx is not None:
                 scan_start = owner_idx
+                if index is not None:
+                    scan_end = _next_decl_after(index.decl_positions, owner_idx, len(tokens))
+                else:
+                    for k in range(owner_idx + 1, len(tokens) - 1):
+                        if tokens[k + 1][0] in _DECL_FOLLOWERS:
+                            scan_end = k
+                            break
         i = scan_start
-        while i < len(tokens):
+        while i < scan_end:
             if tokens[i][0] == "INDEX":
                 j = i + 1
-                while j < len(tokens) and tokens[j][0] != "{":
+                while j < scan_end and tokens[j][0] != "{":
                     j += 1
                 j += 1
-                while j < len(tokens) and tokens[j][0] != "}":
+                while j < scan_end and tokens[j][0] != "}":
                     if tokens[j][0] == sym:
                         return tokens[j][1], tokens[j][2]
                     j += 1
             i += 1
-        return None, None
+        return (
+            (tokens[owner_idx][1], tokens[owner_idx][2])
+            if owner_idx is not None
+            else (None, None)
+        )
 
     if finding.check in {
         CheckId.UNRESOLVABLE_OID,
@@ -1362,19 +1535,25 @@ def _find_finding_location(
         CheckId.IDENTIFIER_LENGTH,
     }:
         if sym is None:
+            if index is not None and index.definitions_loc is not None:
+                return index.definitions_loc
             for val, line, col in tokens:
                 if val == "DEFINITIONS":
                     return line, col
             return tokens[0][1], tokens[0][2]
-        decl_idx = _find_decl_index(tokens, sym, imp_end)
+        decl_idx = _find_decl_index(tokens, sym, imp_end, index=index)
         if decl_idx is not None:
             return tokens[decl_idx][1], tokens[decl_idx][2]
+        if index is not None:
+            return index.first_body_loc.get(sym, (None, None))
         for i in range(imp_end, len(tokens)):
             if tokens[i][0] == sym:
                 return tokens[i][1], tokens[i][2]
         return None, None
 
     if finding.check in {CheckId.MISSING_IMPORT, CheckId.UNDEFINED_TYPE} and sym:
+        if index is not None:
+            return index.first_body_loc.get(sym, (None, None))
         for i in range(imp_end, len(tokens)):
             if tokens[i][0] == sym:
                 return tokens[i][1], tokens[i][2]
@@ -1390,7 +1569,9 @@ def _attach_locations(
     """Populate ``line`` and ``column`` on findings whose module source is available."""
     if not findings or not sources:
         return findings
-    scanned: dict[str, tuple[list[tuple[str, int, int]], tuple[int, int]]] = {}
+    scanned: dict[
+        str, tuple[list[tuple[str, int, int]], tuple[int, int], _ModuleTokenIndex]
+    ] = {}
     counts: dict[tuple[str, CheckId, str | None], int] = {}
     located: list[LintFinding] = []
     for finding in findings:
@@ -1404,12 +1585,15 @@ def _attach_locations(
         cached = scanned.get(finding.module)
         if cached is None:
             tokens = _scan_source_tokens(source)
-            cached = (tokens, _imports_token_range(tokens))
+            imp_range = _imports_token_range(tokens)
+            cached = (tokens, imp_range, _build_token_index(tokens, imp_range))
             scanned[finding.module] = cached
         key = (finding.module, finding.check, finding.symbol)
         occ = counts.get(key, 0)
         counts[key] = occ + 1
-        line, col = _find_finding_location(cached[0], cached[1], finding, occ)
+        line, col = _find_finding_location(
+            cached[0], cached[1], finding, occ, index=cached[2]
+        )
         if line is not None:
             located.append(replace(finding, line=line, column=col))
         else:
@@ -1487,7 +1671,9 @@ def _order_findings(findings: list[LintFinding]) -> list[LintFinding]:
 # Token regex for locating and parsing the IMPORTS clause. Comments (``--``
 # ...) and quoted strings are consumed as single tokens so the words
 # BEGIN/IMPORTS and ``;``/``,`` inside them can never be misread as syntax.
-_FIX_TOKEN_RE = re.compile(r'--[^\n]*|"(?:[^"]|"")*"|[A-Za-z](?:[A-Za-z0-9]|-(?!-))*|[,;]')
+_FIX_TOKEN_RE = re.compile(
+    r'--(?:[^-\r\n]|-(?!-))*(?:--)?|"(?:[^"]|"")*"|[A-Za-z](?:[A-Za-z0-9]|-(?!-))*|[,;]'
+)
 
 
 def _tokenize(text: str) -> list[tuple[str, int, int]]:
@@ -2078,7 +2264,7 @@ def _locate_local_source_path(
     for directory in local_dirs:
         for ext in _EXTENSIONS:
             candidate = directory / f"{name}{ext}"
-            if candidate.is_file():
+            if candidate.is_file() and _is_within_local_dirs(candidate, (directory,)):
                 return candidate
     return None
 
@@ -2098,7 +2284,13 @@ def _read_local_source(path: Path) -> tuple[str, str]:
 
 
 def _atomic_write(path: Path, text: str, encoding: str) -> None:
-    """Write *text* to *path* atomically via temp-file rename (MibCache convention)."""
+    """Write *text* to *path* atomically via temp-file rename (MibCache convention).
+
+    Retries transient ``PermissionError`` on Windows where AV/indexer handles
+    can briefly block ``os.replace``.
+    """
+    import time
+
     fd: int | None = None
     tmp_name: str | None = None
     try:
@@ -2106,7 +2298,14 @@ def _atomic_write(path: Path, text: str, encoding: str) -> None:
         with os.fdopen(fd, "wb") as fh:
             fd = None  # fd is now owned by the buffered writer
             fh.write(text.encode(encoding))
-        Path(tmp_name).replace(path)  # atomic on POSIX
+        for attempt in range(5):
+            try:
+                os.replace(tmp_name, path)  # atomic on POSIX
+                break
+            except PermissionError:
+                if os.name != "nt" or attempt == 4:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
     except OSError:
         if fd is not None:
             os.close(fd)
@@ -2179,6 +2378,7 @@ async def _apply_fixes(
     source_fingerprints: dict[str, str] | None = None,
     source_paths: dict[str, Path] | None = None,
     permissive: bool = False,
+    cached_sources: dict[Path, tuple[str, str]] | None = None,
 ) -> tuple[list[LintFinding], list[FixedFinding], dict[str, str]]:
     """Run the ``--fix`` pass over the fixable findings.
 
@@ -2232,15 +2432,22 @@ async def _apply_fixes(
         if not editable:
             continue
 
-        try:
-            original, encoding = _read_local_source(path)
-        except OSError as exc:
-            remaining.extend(editable)
-            fixed.extend(
-                _left_finding(f, f"cannot read local source {path}: {exc}", str(path))
-                for f in editable
-            )
-            continue
+        resolved_path = path.resolve()
+        cached_entry = cached_sources.get(resolved_path) if cached_sources is not None else None
+        if cached_entry is not None:
+            original, encoding = cached_entry
+        else:
+            try:
+                original, encoding = _read_local_source(path)
+                if cached_sources is not None:
+                    cached_sources[resolved_path] = (original, encoding)
+            except OSError as exc:
+                remaining.extend(editable)
+                fixed.extend(
+                    _left_finding(f, f"cannot read local source {path}: {exc}", str(path))
+                    for f in editable
+                )
+                continue
 
         # Source-identity guard (issue #36): only edit a local file whose
         # decoded content is the exact source that produced the resolved
@@ -2320,13 +2527,15 @@ async def _apply_fixes(
                 diffs[str(path)] = diff_text
         else:
             try:
-                _atomic_write(path, new_text, encoding)
+                await asyncio.to_thread(_atomic_write, path, new_text, encoding)
             except OSError as exc:
                 remaining.extend(editable)
                 fixed.extend(
                     _left_finding(f, f"failed to write {path}: {exc}", str(path)) for f in editable
                 )
                 continue
+            if cached_sources is not None:
+                cached_sources[resolved_path] = (new_text, encoding)
 
         fixed.extend(_fixed_finding(f, str(path), plan.results[f]) for f in editable)
 
@@ -2471,6 +2680,7 @@ async def _lint_async(
         ignore=ignore,
     )
 
+    cached_sources: dict[Path, tuple[str, str]] = {}
     if findings:
         module_sources: dict[str, str] = {}
         for mod_name in {f.module for f in findings}:
@@ -2480,10 +2690,17 @@ async def _lint_async(
                     mod_name, local_dirs, resolve_result.source_paths
                 )
             if src_path is not None and src_path.is_file():
-                try:
-                    module_sources[mod_name], _ = _read_local_source(src_path)
-                except OSError:
-                    pass
+                resolved = src_path.resolve()
+                entry = cached_sources.get(resolved)
+                if entry is not None:
+                    module_sources[mod_name] = entry[0]
+                else:
+                    try:
+                        text, enc = _read_local_source(src_path)
+                        cached_sources[resolved] = (text, enc)
+                        module_sources[mod_name] = text
+                    except OSError:
+                        pass
         if module_sources:
             findings = _attach_locations(findings, module_sources)
             findings = _order_findings(findings)
@@ -2500,6 +2717,7 @@ async def _lint_async(
             source_fingerprints=resolve_result.source_fingerprints,
             source_paths=resolve_result.source_paths,
             permissive=permissive,
+            cached_sources=cached_sources,
         )
         if fix and not diff and findings:
             modified_modules = {e.module for e in fixed if e.status is FixStatus.FIXED}
@@ -2512,10 +2730,17 @@ async def _lint_async(
                             mod_name, local_dirs, resolve_result.source_paths
                         )
                     if src_path is not None and src_path.is_file():
-                        try:
-                            updated_sources[mod_name], _ = _read_local_source(src_path)
-                        except OSError:
-                            pass
+                        resolved = src_path.resolve()
+                        entry = cached_sources.get(resolved)
+                        if entry is not None:
+                            updated_sources[mod_name] = entry[0]
+                        else:
+                            try:
+                                text, enc = _read_local_source(src_path)
+                                cached_sources[resolved] = (text, enc)
+                                updated_sources[mod_name] = text
+                            except OSError:
+                                pass
                 if updated_sources:
                     findings = [
                         replace(f, line=None, column=None) if f.module in updated_sources else f
