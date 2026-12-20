@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import pickle
 import socket
+import sys
 import zipfile
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
@@ -22,14 +24,15 @@ from trishul_smi.lint import (
     LintFinding,
     Severity,
     _attach_locations,
-    _atomic_write as lint_atomic_write,
-    _find_finding_location,
     _locate_local_source_path,
     _resolve_base_type,
     _run_reference_checks,
     _scan_source_tokens,
     _tokenize,
     run_lint,
+)
+from trishul_smi.lint import (
+    _atomic_write as lint_atomic_write,
 )
 from trishul_smi.models.mib_module import MibModule
 from trishul_smi.models.mib_object import MibObject
@@ -38,6 +41,9 @@ from trishul_smi.models.result import CompileResult
 from trishul_smi.output.json_fmt import JsonFormatter
 from trishul_smi.output.json_ir import make_json_artifact_metadata
 from trishul_smi.parser import SmiParser
+from trishul_smi.parser.diagnostics import (
+    _mask_quotes_and_comments as diagnostics_mask_quotes_and_comments,
+)
 from trishul_smi.parser.smi_parser import _mask_quotes_and_comments
 from trishul_smi.reader.httpclient import HttpReader
 from trishul_smi.reader.localfile import FileReader
@@ -45,7 +51,6 @@ from trishul_smi.reader.zipreader import ZipReader
 from trishul_smi.resolver.dependency import topological_sort_with_cycles
 from trishul_smi.validation import is_mib_source, validate_mib
 from trishul_smi.watch import _imports_from_json
-
 
 # ---------------------------------------------------------------------------
 # #88: DNS rebinding / TOCTOU SSRF pinning in HttpReader
@@ -133,6 +138,11 @@ END
         assert "DEFINITIONS" in masked
         assert "inline comment" not in masked
 
+        diag_masked = diagnostics_mask_quotes_and_comments(mib)
+        assert "DEFINITIONS" in diag_masked
+        assert "inline comment" not in diag_masked
+        assert diag_masked == masked
+
         mod = SmiParser().parse(mib)
         assert mod.name == "INLINE-MIB"
         assert "scalarObj" in mod.objects
@@ -169,7 +179,7 @@ secondObj OBJECT-TYPE
     ::= { 1 2 }
 END
 """
-        tokens = _scan_source_tokens(src)
+        _scan_source_tokens(src)
         finding = LintFinding(
             check=CheckId.DUPLICATE_ENUM_VALUE,
             severity=Severity.ERROR,
@@ -358,7 +368,6 @@ class TestLintMemoization:
         )
         assert memo.get(("M", "MyInt")) is True
 
-        findings: list[LintFinding] = []
         with patch.object(MibModule, "import_reverse_map", wraps=mod.import_reverse_map) as spy:
             _run_reference_checks([mod], {"M": mod})
             assert spy.call_count == 1
@@ -405,6 +414,8 @@ class TestPerfIncrementalOptimizations:
         p = tmp_path / "A.json"
         p.write_text(json.dumps({"imports": {"SNMPv2-SMI": ["Integer32"]}}), encoding="utf-8")
         assert _imports_from_json(tmp_path, "A") == {"SNMPv2-SMI"}
+        with patch.dict(sys.modules, {"orjson": None}):
+            assert _imports_from_json(tmp_path, "A") == {"SNMPv2-SMI"}
 
     def test_json_formatter_compact_mode(self) -> None:
         mod = MibModule(
@@ -428,3 +439,11 @@ class TestPerfIncrementalOptimizations:
     def test_model_dataclasses_have_slots(self) -> None:
         for cls in (MibModule, MibObject, MibType, CompileResult):
             assert "__slots__" in cls.__dict__
+        instances = (
+            MibType(name="MyType", base_type="Integer32"),
+            MibObject(name="myObj", oid="1.3.6.1", oid_path=[1, 3, 6, 1]),
+            MibModule(name="MY-MIB", language="SMIv2"),
+            CompileResult(name="MY-MIB", status="compiled", output_paths=[]),
+        )
+        for inst in instances:
+            assert pickle.loads(pickle.dumps(inst)) == inst
