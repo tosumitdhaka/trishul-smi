@@ -147,10 +147,21 @@ def _imports_from_json(output_dir: Path, name: str) -> set[str] | None:
     if not path.is_file():
         return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        raw = path.read_bytes()
+    except OSError:
         return None
-    imports = data.get("imports")
+    try:
+        import orjson
+
+        data = orjson.loads(raw)
+    except ImportError:
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return None
+    except ValueError:
+        return None
+    imports = data.get("imports") if isinstance(data, dict) else None
     if isinstance(imports, dict):
         return set(imports)
     return None
