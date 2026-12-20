@@ -167,19 +167,22 @@ class HttpReader(AbstractReader):
             )
         return self._client
 
-    async def _check_host_dns(self, host: str, port: int) -> None:
-        """Resolve *host* and reject any non-public IP address."""
+    async def _check_host_dns(self, host: str, port: int) -> str:
+        """Resolve *host*, reject any non-public IP, and return the pinned IP."""
         loop = asyncio.get_running_loop()
         try:
             infos = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         except OSError as exc:
             raise httpx.ConnectError(f"DNS resolution failed for {host!r}: {exc}") from exc
+        if not infos:
+            raise httpx.ConnectError(f"DNS resolution returned no addresses for {host!r}")
         for info in infos:
             addr = str(info[4][0])
             if not _is_public_ip(addr):
                 raise NetworkError(
                     f"Refusing to connect to {host!r}: resolved to non-public IP {addr}"
                 )
+        return str(infos[0][4][0])
 
     async def _validate_url(
         self,
@@ -187,8 +190,12 @@ class HttpReader(AbstractReader):
         *,
         prev_scheme: str | None = None,
         check_dns: bool = False,
-    ) -> None:
-        """Validate URL scheme, redirect downgrade, and SSRF host rules."""
+    ) -> str | None:
+        """Validate URL scheme, redirect downgrade, and SSRF host rules.
+
+        Returns the validated IP string to pin on the outbound connection when
+        DNS resolution was performed, or ``None`` otherwise.
+        """
         parsed = urlparse(url)
         if parsed.scheme not in _ALLOWED_SCHEMES:
             raise NetworkError(f"Disallowed URL scheme {parsed.scheme!r} in {url}")
@@ -198,7 +205,7 @@ class HttpReader(AbstractReader):
         if not host:
             raise NetworkError(f"URL missing host: {url}")
         if self._allow_private_hosts:
-            return
+            return None
         try:
             ipaddress.ip_address(host)
         except ValueError:
@@ -208,13 +215,14 @@ class HttpReader(AbstractReader):
         if is_ip_literal:
             if not _is_public_ip(host):
                 raise NetworkError(f"Refusing to connect to non-public IP address: {host}")
-            return
+            return None
         host_norm = host.rstrip(".").lower()
         if host_norm == "localhost" or host_norm.endswith(".localhost"):
             raise NetworkError(f"Refusing to connect to local host: {host}")
         if check_dns:
             port = parsed.port or (443 if parsed.scheme == "https" else 80)
-            await self._check_host_dns(host, port)
+            return await self._check_host_dns(host, port)
+        return None
 
     async def fetch(self, mib_name: str) -> str:
         """Try each URL template in order; return the first success.
@@ -296,8 +304,28 @@ class HttpReader(AbstractReader):
         prev_scheme: str | None = None
 
         for redirect_count in range(self._max_redirects + 1):
-            await self._validate_url(current_url, prev_scheme=prev_scheme, check_dns=check_dns)
-            async with client.stream("GET", current_url) as response:
+            pinned_ip = await self._validate_url(
+                current_url, prev_scheme=prev_scheme, check_dns=check_dns
+            )
+            request_url = current_url
+            stream_kwargs: dict[str, Any] = {}
+            if pinned_ip is not None:
+                parsed = urlparse(current_url)
+                host = parsed.hostname or ""
+                ip_obj = ipaddress.ip_address(pinned_ip)
+                ip_host = f"[{pinned_ip}]" if ip_obj.version == 6 else pinned_ip
+                default_port = 443 if parsed.scheme == "https" else 80
+                if parsed.port is not None and parsed.port != default_port:
+                    netloc = f"{ip_host}:{parsed.port}"
+                    host_header = f"{host}:{parsed.port}"
+                else:
+                    netloc = ip_host
+                    host_header = host
+                request_url = parsed._replace(netloc=netloc).geturl()
+                stream_kwargs["headers"] = {"Host": host_header}
+                if parsed.scheme == "https":
+                    stream_kwargs["extensions"] = {"sni_hostname": host}
+            async with client.stream("GET", request_url, **stream_kwargs) as response:
                 if response.status_code in _REDIRECT_STATUSES:
                     location = response.headers.get("location")
                     if not location:
