@@ -248,3 +248,18 @@ With `v0.5.5` eliminating the major Python-level overhead (eager imports, interm
 4. **Regression-Tracking Guidance**:
    - Always run benchmarks in a fresh isolated virtualenv (`PYTHONPATH` unset, offline) using 5-run medians across all 4 corpora with both `texts=ON` and `texts=OFF`.
    - Assert 100% compiled module count parity and track `tests/test_cli_startup.py` import-isolation assertions so new dependencies do not silently regress CLI startup latency or peak RSS.
+
+---
+
+## 5. Issues #88–#98 Optimization A/B/C Snapshot
+
+Measured in an isolated offline Python 3.11.2 sandbox using a synthetic 500-object SMIv2 MIB (`BENCH-MIB`), 5-run medians (3-run median for `_attach_locations`), comparing (A) clean `main` baseline, (B) this PR branch, and (C) `pysmi 1.4.3` (`SmiV2Parser` AST parse only, no JSON emission).
+
+| Workload | Baseline (A) | PR Branch (B) | Speedup / Delta | pysmi 1.4.3 (C) |
+| --- | ---: | ---: | ---: | ---: |
+| `_attach_locations` (500 findings) | 50.05 ms | **10.53 ms** | **4.75× faster** | N/A |
+| `topological_sort_with_cycles` (900-node cycle) | 1.62 ms | **1.52 ms** | **1.07× faster** | N/A |
+| `MibObject` RAM (10,000 instances, `slots=True`) | 4.44 MB | **3.91 MB** | **11.9% smaller** | N/A |
+| Full parse + indented JSON emit (500 objects) | 42.23 ms | **45.78 ms** | **0.92×** | 25.68 ms (AST only) |
+| JSON payload size (indented vs `compact=True`) | 164,635 B | **118,904 B** | **27.8% smaller** | N/A |
+| Compact JSON serialization time (`compact=True`) | N/A | **0.88 ms** | **—** | N/A |
