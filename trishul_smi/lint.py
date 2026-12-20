@@ -1294,7 +1294,7 @@ def _run_conformance_checks(
 # ---------------------------------------------------------------------------
 
 _LOC_TOKEN_RE = re.compile(
-    r'--(?:[^-\n]|-(?!-))*(?:--)?|"(?:[^"]|"")*"|::=|[A-Za-z](?:[A-Za-z0-9]|-(?!-))*|[{}(),;]'
+    r'--[^-\n]*(?:-(?!-)[^-\n]*)*(?:--)?|"(?:[^"]|"")*"|::=|[A-Za-z](?:[A-Za-z0-9]|-(?!-))*|[{}(),;]'
 )
 
 _DECL_FOLLOWERS: frozenset[str] = frozenset(
@@ -1497,15 +1497,15 @@ def _find_finding_location(
         scan_start = imp_end
         scan_end = len(tokens)
         owner_match = _INDEX_OWNER_RE.search(finding.message)
-        owner_idx: int | None = None
+        idx_owner_idx: int | None = None
         if owner_match:
-            owner_idx = _find_decl_index(tokens, owner_match.group(1), imp_end, index=index)
-            if owner_idx is not None:
-                scan_start = owner_idx
+            idx_owner_idx = _find_decl_index(tokens, owner_match.group(1), imp_end, index=index)
+            if idx_owner_idx is not None:
+                scan_start = idx_owner_idx
                 if index is not None:
-                    scan_end = _next_decl_after(index.decl_positions, owner_idx, len(tokens))
+                    scan_end = _next_decl_after(index.decl_positions, idx_owner_idx, len(tokens))
                 else:
-                    for k in range(owner_idx + 1, len(tokens) - 1):
+                    for k in range(idx_owner_idx + 1, len(tokens) - 1):
                         if tokens[k + 1][0] in _DECL_FOLLOWERS:
                             scan_end = k
                             break
@@ -1522,8 +1522,8 @@ def _find_finding_location(
                     j += 1
             i += 1
         return (
-            (tokens[owner_idx][1], tokens[owner_idx][2])
-            if owner_idx is not None
+            (tokens[idx_owner_idx][1], tokens[idx_owner_idx][2])
+            if idx_owner_idx is not None
             else (None, None)
         )
 
@@ -1672,7 +1672,7 @@ def _order_findings(findings: list[LintFinding]) -> list[LintFinding]:
 # ...) and quoted strings are consumed as single tokens so the words
 # BEGIN/IMPORTS and ``;``/``,`` inside them can never be misread as syntax.
 _FIX_TOKEN_RE = re.compile(
-    r'--(?:[^-\r\n]|-(?!-))*(?:--)?|"(?:[^"]|"")*"|[A-Za-z](?:[A-Za-z0-9]|-(?!-))*|[,;]'
+    r'--[^-\r\n]*(?:-(?!-)[^-\r\n]*)*(?:--)?|"(?:[^"]|"")*"|[A-Za-z](?:[A-Za-z0-9]|-(?!-))*|[,;]'
 )
 
 
@@ -2264,7 +2264,7 @@ def _locate_local_source_path(
     for directory in local_dirs:
         for ext in _EXTENSIONS:
             candidate = directory / f"{name}{ext}"
-            if candidate.is_file() and _is_within_local_dirs(candidate, (directory,)):
+            if _is_within_local_dirs(candidate, (directory,)) and candidate.is_file():
                 return candidate
     return None
 
