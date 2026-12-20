@@ -127,38 +127,47 @@ def validate_mib(
     file_path: Path | None = None
 
     if treat_as_path:
+        import os
+
         file_path = Path(source_or_path)
         try:
-            st = file_path.stat()
-        except OSError as exc:
-            return ValidationResult(
-                valid=False,
-                is_mib=False,
-                path=file_path,
-                error=f"Cannot read file: {exc}",
-            )
-        if not stat.S_ISREG(st.st_mode):
+            with file_path.open("rb") as fh:
+                st = os.fstat(fh.fileno())
+                if not stat.S_ISREG(st.st_mode):
+                    return ValidationResult(
+                        valid=False,
+                        is_mib=False,
+                        path=file_path,
+                        error=f"Not a regular file: {file_path}",
+                    )
+                if st.st_size > max_mib_size:
+                    return ValidationResult(
+                        valid=False,
+                        is_mib=False,
+                        path=file_path,
+                        error=f"File exceeds maximum MIB size ({st.st_size} > {max_mib_size} bytes).",
+                    )
+                raw = fh.read(max_mib_size + 1)
+        except IsADirectoryError:
             return ValidationResult(
                 valid=False,
                 is_mib=False,
                 path=file_path,
                 error=f"Not a regular file: {file_path}",
             )
-        if st.st_size > max_mib_size:
-            return ValidationResult(
-                valid=False,
-                is_mib=False,
-                path=file_path,
-                error=f"File exceeds maximum MIB size ({st.st_size} > {max_mib_size} bytes).",
-            )
-        try:
-            raw = file_path.read_bytes()
         except OSError as exc:
             return ValidationResult(
                 valid=False,
                 is_mib=False,
                 path=file_path,
                 error=f"Cannot read file: {exc}",
+            )
+        if len(raw) > max_mib_size:
+            return ValidationResult(
+                valid=False,
+                is_mib=False,
+                path=file_path,
+                error=f"File exceeds maximum MIB size ({len(raw)} > {max_mib_size} bytes).",
             )
         if b"\x00" in raw:
             return ValidationResult(

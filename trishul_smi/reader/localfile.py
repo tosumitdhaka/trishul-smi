@@ -17,13 +17,13 @@ class FileReader(AbstractReader):
 
     def __init__(self, *dirs: str | Path, max_size: int = 10 * 1024 * 1024) -> None:
         self._dirs: list[Path] = [Path(d) for d in dirs]
+        self._resolved_dirs: list[Path] = [d.resolve() for d in self._dirs]
         self._max_size = max_size
 
     async def fetch_with_source(self, mib_name: str) -> tuple[str, Path | None]:
         """Read *mib_name* and return ``(text, path)`` atomically from one scan."""
         validate_mib_name(mib_name)
-        for directory in self._dirs:
-            resolved_dir = directory.resolve()
+        for directory, resolved_dir in zip(self._dirs, self._resolved_dirs, strict=True):
             for ext in _EXTENSIONS:
                 candidate = directory / f"{mib_name}{ext}"
                 if not candidate.is_file():
@@ -75,8 +75,7 @@ class FileReader(AbstractReader):
         name) is looked up by its requested name, i.e. by its real path.
         """
         validate_mib_name(mib_name)
-        for directory in self._dirs:
-            resolved_dir = directory.resolve()
+        for directory, resolved_dir in zip(self._dirs, self._resolved_dirs, strict=True):
             for ext in _EXTENSIONS:
                 candidate = directory / f"{mib_name}{ext}"
                 if not candidate.is_file():

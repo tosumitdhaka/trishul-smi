@@ -261,19 +261,29 @@ class ZipReader(AbstractReader):
         try:
             with self._index_lock:
                 cached = self._index_cache.get(zip_path)
-                if cached is not None and cached[0] == sig:
-                    index = cached[1]
-                else:
-                    with zipfile.ZipFile(zip_path) as zf:
-                        index = self._build_index(zf, source_label)
-                    self._index_cache[zip_path] = (sig, index)
+                cache_hit = cached is not None and cached[0] == sig
+                index = cached[1] if cache_hit else None
 
-            entry = index.mib_entries.get(mib_name)
-            if entry is None and not index.nested_zips:
-                return None
+            if cache_hit and index is not None:
+                entry = index.mib_entries.get(mib_name)
+                if entry is None and not index.nested_zips:
+                    return None
+                with zipfile.ZipFile(zip_path) as zf:
+                    if entry is not None:
+                        return self._read_mib_entry(zf, entry, source_label)
+                    return self._search_nested_entries(
+                        zf, index.nested_zips, source_label, mib_name, budget, _depth
+                    )
+
             with zipfile.ZipFile(zip_path) as zf:
+                index = self._build_index(zf, source_label)
+                with self._index_lock:
+                    self._index_cache[zip_path] = (sig, index)
+                entry = index.mib_entries.get(mib_name)
                 if entry is not None:
                     return self._read_mib_entry(zf, entry, source_label)
+                if not index.nested_zips:
+                    return None
                 return self._search_nested_entries(
                     zf, index.nested_zips, source_label, mib_name, budget, _depth
                 )

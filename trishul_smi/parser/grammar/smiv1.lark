@@ -207,7 +207,7 @@ BIN_STRING    : /\'[01]*\'[Bb]/
 QUOTED_STRING : /"(?:[^"]|"")*"/
 
 WS      : /[ \t\n\r]+/
-COMMENT : /--[^\n]*/
+COMMENT : /--(?:[^-\r\n]|-(?!-))*(?:--)?/
 
 %ignore WS
 %ignore COMMENT

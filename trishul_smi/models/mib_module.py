@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from trishul_smi.models.mib_type import MibType
 
 
-@dataclass
+@dataclass(slots=True)
 class MibModule:
     """Parsed representation of a single ASN.1 MIB module."""
 
