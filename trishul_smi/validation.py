@@ -19,7 +19,7 @@ HINT_NOT_A_MIB = (
 )
 
 # ASN.1 comment: starts with "--" and ends at the next "--" on the same line or at EOL.
-_ASN1_COMMENT_RE = re.compile(r"--(?:[^-\n]|-(?!-))*(?:--)?")
+_ASN1_COMMENT_RE = re.compile(r"--[^-\n]*(?:-(?!-)[^-\n]*)*(?:--)?")
 
 # Standard SMI module header anchored at start (after optional whitespace/comments):
 # <MODULE-NAME> DEFINITIONS ::= BEGIN
@@ -131,8 +131,10 @@ def validate_mib(
 
         file_path = Path(source_or_path)
         try:
-            with file_path.open("rb") as fh:
-                st = os.fstat(fh.fileno())
+            flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
+            fd = os.open(file_path, flags)
+            try:
+                st = os.fstat(fd)
                 if not stat.S_ISREG(st.st_mode):
                     return ValidationResult(
                         valid=False,
@@ -145,9 +147,16 @@ def validate_mib(
                         valid=False,
                         is_mib=False,
                         path=file_path,
-                        error=f"File exceeds maximum MIB size ({st.st_size} > {max_mib_size} bytes).",
+                        error=(
+                            f"File exceeds maximum MIB size ({st.st_size} > {max_mib_size} bytes)."
+                        ),
                     )
-                raw = fh.read(max_mib_size + 1)
+                with os.fdopen(fd, "rb") as fh:
+                    fd = -1
+                    raw = fh.read(max_mib_size + 1)
+            finally:
+                if fd >= 0:
+                    os.close(fd)
         except IsADirectoryError:
             return ValidationResult(
                 valid=False,

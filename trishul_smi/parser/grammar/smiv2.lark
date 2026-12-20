@@ -5,15 +5,11 @@
 //   embedded double quote as "", and treat backslashes as literal characters
 //   (so trailing backslashes like "C:\" close cleanly).
 //
-// Inline comment note (issue #9):
-//   Standard ASN.1 allows inline comments: -- text -- more_code
-//   where the comment ends at the closing --. The COMMENT terminal below
-//   handles the common -- text EOL form only. The rare closing-double-dash
-//   style is not used in practice in IETF/vendor MIBs, so we do not
-//   complicate the lexer for it. If needed, change:
-//     COMMENT : /--[^\n]*/
-//   to:
-//     COMMENT : /--(?:[^-]|-(?!-))*(?:--)?/
+// Inline comment note (issues #9, #89):
+//   Standard ASN.1 allows paired inline comments: -- text -- more_code
+//   where the comment ends at the closing -- (or EOL if unclosed). The
+//   COMMENT terminal below uses a greedy non-dash run for performance:
+//     COMMENT : /--[^-\r\n]*(?:-(?!-)[^-\r\n]*)*(?:--)?/
 
 // ---------------------------------------------------------------------------
 // Top-level
@@ -314,7 +310,7 @@ BIN_STRING    : /\'[01]*\'[Bb]/
 QUOTED_STRING : /"(?:[^"]|"")*"/
 
 WS      : /[ \t\n\r]+/
-COMMENT : /--(?:[^-\r\n]|-(?!-))*(?:--)?/
+COMMENT : /--[^-\r\n]*(?:-(?!-)[^-\r\n]*)*(?:--)?/
 
 %ignore WS
 %ignore COMMENT

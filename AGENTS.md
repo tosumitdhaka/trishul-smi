@@ -62,7 +62,7 @@ trishul_smi/
   compiler.py        MibCompiler — orchestrator, fluent reader API
   config.py          CompilerConfig dataclass (sources, cache, limits)
   errors.py          Flat exception hierarchy under TrishulError
-  lint.py            MIB lint engine — 7-check closure lint with --fix/--diff
+  lint.py            MIB lint engine — 12-check closure lint (core 8 + strict 4) with --fix/--diff
   version.py         producer version for emitted artifacts
   models/            MibModule, MibObject, MibType, CompileResult
   reader/            FileReader, HttpReader (httpx+tenacity), ZipReader, ReaderChain

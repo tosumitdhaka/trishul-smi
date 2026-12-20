@@ -261,10 +261,12 @@ class ZipReader(AbstractReader):
         try:
             with self._index_lock:
                 cached = self._index_cache.get(zip_path)
-                cache_hit = cached is not None and cached[0] == sig
-                index = cached[1] if cache_hit else None
+                if cached is not None and cached[0] == sig:
+                    index: _ZipIndex | None = cached[1]
+                else:
+                    index = None
 
-            if cache_hit and index is not None:
+            if index is not None:
                 entry = index.mib_entries.get(mib_name)
                 if entry is None and not index.nested_zips:
                     return None
