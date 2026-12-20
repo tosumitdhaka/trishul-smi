@@ -6,6 +6,36 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Security
+
+- **DNS rebinding / TOCTOU SSRF pinning in `HttpReader`** (#88): Resolve DNS once per URL/redirect hop, validate every returned IP against blocked/private ranges, and pin the validated IP on the outbound connection while preserving the `Host` header and TLS `sni_hostname`.
+- **Single-open TOCTOU-free size check in `validate_mib()`** (#92): Open files once with `open("rb")`, verify `stat.S_ISREG(os.fstat(fh.fileno()).st_mode)`, handle `IsADirectoryError`, and read at most `max_mib_size + 1` bytes.
+- **Symlink containment in `_locate_local_source_path()` fallback loop** (#93): Verify `_is_within_local_dirs(candidate, (directory,))` before accepting fallback matches.
+
+### Fixed
+
+- **Paired ASN.1 inline comment (`-- text --`) handling** (#89): Unified comment regex `--(?:[^-\r\n]|-(?!-))*(?:--)?` across `smiv1.lark`, `smiv2.lark`, `smi_parser.py`, and `lint._FIX_TOKEN_RE` to match `validation.py` and `lint._LOC_TOKEN_RE`.
+- **Bounded forward scan in `_find_finding_location()`** (#90): Constrained enum/BITS and `INDEX` scans to the current definition block boundary, falling back to the owner header when absent.
+- **Iterative Tarjan SCC & condensation DAG ordering** (#91): Replaced recursive Tarjan SCC with an iterative implementation (preventing `RecursionError` on >1,000-node cycles) and topologically sorted chained cycles in `topological_sort_with_cycles()`.
+- **Low-severity CLI & lint write hardening** (#95): Added Windows `PermissionError` retry in `lint._atomic_write()` (using `os.replace`) and offloaded it via `asyncio.to_thread`; guarded `iterdir()` with `OSError` handling in CLI `compile` discovery and `check`; switched CLI `convert` to atomic writes.
+
+### Performance
+
+- **Indexed token lookup & cached sources in `lint.py`** (#94): Added `_ModuleTokenIndex` in `_attach_locations()` (4.75× faster on 500 findings) and threaded `cached_sources` through `run_lint(fix=True)` to eliminate redundant disk reads.
+- **Cached `import_reverse_map()` & memoized `_resolve_base_type()`** (#96): Shared per-module reverse import maps across `_run_reference_checks()`, `_iter_references()`, `_check_missing_imports()`, `_check_unused_imports()`, and `_check_undefined_types()`, and memoized `_resolve_base_type()` with in-place backtracking.
+- **Queue-based blocking propagation, pre-resolved `FileReader` roots, single-open `ZipReader`** (#97): Replaced the fixed-point blocking loop in `compiler.py` with a `deque`-based reverse-dependency worklist; pre-resolved `FileReader` roots in `__init__`; avoided double-opening archives on cache miss in `ZipReader._search_zip()`.
+- **Incremental throughput & memory optimizations** (#98): Used `orjson.loads` with stdlib `json` fallback in `watch._imports_from_json()`; added `compact: bool = False` option to `JsonFormatter` (27.8% smaller output on 500-object MIB); added `slots=True` to `MibModule`, `MibObject`, `MibType`, and `CompileResult` (11.9% less memory for 10,000 `MibObject` instances).
+
+### Deferred
+
+- **Strict-mode trailing commas in INTEGER enums / BITS lists** (#87): Existing tests explicitly assert strict-mode backwards compatibility (`test_strict_lowercase_trailing_comma_remains_backwards_compatible`, `test_bits_trailing_comma_smiv2`).
+- **`CompilerConfig.__post_init__` `JsonFormatter` subclass check** (#95.1): `CompilerConfig.formats` holds string format names rather than formatter classes; validating plugin subclasses belongs in the formatter registry.
+- **`trap_type_assignment` calling `_validate_descriptor`** (#95.3): Existing strict-mode SMIv1 tests (`TestTrapType.test_trap_type_parsed`, `TestOptionalClauses.test_trap_with_variables_parsed`) use uppercase `TRAP-TYPE` descriptors (`LINK-DOWN`, `LINK-UP`).
+
+---
+
 ## [0.6.1] — 2026-12-08
 
 ### Added
