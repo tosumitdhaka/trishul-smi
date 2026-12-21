@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 # Source-controlled producer version used by emitted artifacts.
-VERSION = "0.6.1"
+VERSION = "0.6.2"
 
 
 def get_producer_version() -> str:
