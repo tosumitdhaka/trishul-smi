@@ -58,7 +58,7 @@ trishul_smi/
 ├── compiler.py            ← MibCompiler: pipeline orchestrator
 ├── config.py              ← CompilerConfig dataclass
 ├── errors.py              ← exception hierarchy
-├── lint.py                ← MIB lint engine — 7-check closure lint with optional --fix / --diff
+├── lint.py                ← MIB lint engine — 12-check closure lint (core 8 + strict 4) with optional --fix / --diff
 ├── version.py             ← producer version helpers for emitted JSON artifacts
 ├── watch.py               ← Watch-mode engine — debounced mtime polling + invalidation set + failure/stale tracking + dependency recovery
 │
@@ -85,7 +85,7 @@ trishul_smi/
 │
 ├── resolver/
 │   ├── resolver.py        ← MibResolver (BFS + asyncio.gather) + ResolveResult
-│   ├── dependency.py      ← build_dependency_graph, topological_sort (strict Kahn's), topological_sort_with_cycles (Tarjan SCC + Kahn's)
+│   ├── dependency.py      ← build_dependency_graph, topological_sort (strict Kahn's), topological_sort_with_cycles (iterative Tarjan SCC + condensation DAG)
 │   ├── oid_resolver.py    ← resolve_oids: module-scoped symbolic-parent lookup (own → imported provider → well-known → unique closure), rewrites oid/oid_path to absolute paths
 │   └── cache.py           ← MibCache (orjson disk cache, mtime TTL)
 │
@@ -309,7 +309,7 @@ class MibResolver:
 **Algorithm:**
 1. BFS over the import graph — each wave fetched concurrently via `asyncio.gather(return_exceptions=True)`
 2. Check the cache against the fetched text's sha256 fingerprint; parse cache-missing texts via `_parse_wave_batch` as a single batch per wave on the bounded `_PARSE_EXECUTOR` thread pool after each fetch wave completes
-3. Cycle-tolerant topological sort (`topological_sort_with_cycles()` in `resolver/dependency.py`) — import edges are mapped through the alias map first (#39), strongly connected components are condensed via Tarjan's algorithm so circular MIB imports compile gracefully with non-fatal cycle warnings, and Kahn's algorithm with `sorted()` produces deterministic output
+3. Cycle-tolerant topological sort (`topological_sort_with_cycles()` in `resolver/dependency.py`) — import edges are mapped through the alias map first (#39), strongly connected components are condensed via iterative Tarjan's algorithm into a condensation DAG so circular (including chained and deep >1,000-node) MIB imports compile gracefully with non-fatal cycle warnings, and Kahn's algorithm with `sorted()` produces deterministic output
 4. `topological_sort()` remains strict and backwards-compatible, raising `CircularDependencyError` (carrying the cycle members) on cycles
 5. `MibSizeLimitError` propagates immediately; per-module fetch/parse failures are collected in `ResolveResult.errors`
 
@@ -334,7 +334,7 @@ class FormatterProtocol(Protocol):
 
 | Class | Output | Method |
 |---|---|---|
-| `JsonFormatter` | `.json` | `orjson` serialization; shared artifact metadata; cached import maps + TC-derived `OBJECT-TYPE` `enums` (scalars & columns via `_resolve_tc_enums()`); descriptions normalized; compact `oid_path` |
+| `JsonFormatter` | `.json` | `orjson` serialization (`compact=True` option omits indentation for ~27.8% smaller output); shared artifact metadata; cached import maps + TC-derived `OBJECT-TYPE` `enums` (scalars & columns via `_resolve_tc_enums()`); descriptions normalized; compact `oid_path` |
 
 `json_ir.py` creates one shared metadata block per compile run, `json_contract.py`
 centralizes runtime-visible JSON `class` and `nodetype` semantics, and `json_bundle.py`
@@ -359,7 +359,7 @@ class MibCompiler:
 ```
 1. MibResolver.resolve(mib_names)
    → BFS + asyncio.gather(fetch) + off-loop _PARSE_EXECUTOR single-batch-per-wave parsing (_parse_wave_batch)
-   → topological_sort_with_cycles (Tarjan SCC + Kahn's) → ResolveResult
+   → topological_sort_with_cycles (iterative Tarjan SCC + condensation DAG) → ResolveResult
 2. if JSON output is enabled:
      create one shared JSON artifact metadata block for the compile run
 3. for each module in ResolveResult.modules:
@@ -431,7 +431,7 @@ trishul-smi version
 
 **compile:** constructs a `CompilerConfig` from flags → builds `MibCompiler` with `FileReader` (if `--mib-dir` given) and `HttpReader` (if `--online` or `--source` given) → optionally enables JSON sidecars via `--emit-manifest` / `--emit-oid-index` → calls `compile()` → displays results via Rich table. HTTP is opt-in; running without any source exits with code 2. MIB names may be omitted to auto-discover every MIB file in `--mib-dir` directories. Explicit and discovered names are validated against a safe-character allowlist (`^[A-Za-z0-9][A-Za-z0-9._-]*$`); invalid names exit with code 2 before any fetch. `--watch` keeps the compile running and recompiles only the changed module plus its transitive dependents on file changes (debounced); `--no-texts` suppresses description/organization/contact text for leaner output; `--reproducible` pins `generated_at` to a fixed epoch so repeated compiles emit byte-identical files; `--list-formats` prints built-in and discovered plugin output formats and exits 0.
 
-**lint:** runs the same resolve pipeline as compile (fetch → parse → cache → OID resolution) and reports the 7-check set; no output files are written unless `--fix` is given. `--fail-level {error,all}` sets the exit-1 threshold. `--fix` applies the two mechanical fixes (type-role missing imports, unused imports) to local `--mib-dir` source files only; `--fix --diff` is the dry-run that prints the planned diffs and writes nothing. Exit codes: 0 clean — 1 findings or unresolved modules remain — 2 usage/config errors.
+**lint:** runs the same resolve pipeline as compile (fetch → parse → cache → OID resolution) and reports the 12-check set (core 8 + strict 4); no output files are written unless `--fix` is given. `--fail-level {error,all}` sets the exit-1 threshold. `--fix` applies the two mechanical fixes (type-role missing imports, unused imports) to local `--mib-dir` source files only; `--fix --diff` is the dry-run that prints the planned diffs and writes nothing. Exit codes: 0 clean — 1 findings or unresolved modules remain — 2 usage/config errors.
 
 **convert:** reads a compiled PySNMP `.py` file via `PySNMPReader` → emits JSON via `JsonFormatter`. No network or grammar required.
 

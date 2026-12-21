@@ -49,7 +49,7 @@ _ENUM_KEYWORDS: frozenset[str] = frozenset({"INTEGER", "BITS", "Integer32"})
 
 # Same masking rules as SmiParser._mask_quotes_and_comments: blank out ASN.1
 # double-quoted strings and -- comments while preserving length and newlines.
-_MASK_QUOTES_COMMENTS_RE = re.compile(r'"(?:[^"]|"")*"?|--[^\r\n]*')
+_MASK_QUOTES_COMMENTS_RE = re.compile(r'"(?:[^"]|"")*"?|--[^-\r\n]*(?:-(?!-)[^-\r\n]*)*(?:--)?')
 _NON_NEWLINE_RE = re.compile(r"[^\r\n]+")
 
 _IDENT_AT_START_RE = re.compile(r"[A-Za-z](?:[A-Za-z0-9]|-(?!-))*")

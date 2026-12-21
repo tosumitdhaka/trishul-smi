@@ -270,7 +270,17 @@ def _resolve_and_validate_mibs(
 
         seen: set[str] = set()
         for d in valid_mib_dirs:
-            for f in sorted(d.iterdir()):
+            try:
+                entries = sorted(d.iterdir())
+            except OSError as exc:
+                from rich.markup import escape
+
+                err.print(
+                    f"[bold red]Error:[/bold red] Cannot read directory {escape(str(d))}: "
+                    f"{escape(str(exc))}"
+                )
+                raise typer.Exit(2) from exc
+            for f in entries:
                 if f.name.startswith("."):
                     continue
                 if f.is_file() and f.suffix.lower() in {"", ".mib", ".my", ".txt"}:
@@ -1171,7 +1181,17 @@ def check(
             err.print(f"[bold red]Error:[/bold red] Path does not exist: {escape(str(p))}")
             raise typer.Exit(2)
         if p.is_dir():
-            for child in sorted(p.iterdir()):
+            try:
+                children = sorted(p.iterdir())
+            except OSError as exc:
+                from rich.markup import escape
+
+                err.print(
+                    f"[bold red]Error:[/bold red] Cannot read directory {escape(str(p))}: "
+                    f"{escape(str(exc))}"
+                )
+                raise typer.Exit(2) from exc
+            for child in children:
                 if child.name.startswith("."):
                     continue
                 if child.is_file():
@@ -1314,11 +1334,10 @@ def convert(
         output_dir.mkdir(parents=True, exist_ok=True)
         out_path = output_dir / f"{module.name}.json"
         metadata = make_json_artifact_metadata(reproducible=reproducible)
+        from trishul_smi.compiler import _atomic_write
+
         content = JsonFormatter(no_texts=no_texts, artifact_metadata=metadata).format(module)
-        if isinstance(content, bytes):
-            out_path.write_bytes(content)
-        else:
-            out_path.write_text(content, encoding="utf-8")
+        _atomic_write(out_path, content)
     except OSError as exc:
         err.print(f"[bold red]Write error:[/bold red] {exc}")
         raise typer.Exit(1) from exc

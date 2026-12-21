@@ -268,12 +268,14 @@ class JsonFormatter:
         modules_by_name: Mapping[str, MibModule] | None = None,
         aliases: Mapping[str, str] | None = None,
         permissive: bool = False,
+        compact: bool = False,
     ) -> None:
         self._no_texts = no_texts
         self._artifact_metadata = artifact_metadata or make_json_artifact_metadata()
         self._modules_by_name = modules_by_name
         self._aliases = aliases
         self._permissive = permissive
+        self._compact = compact
         self._import_maps: dict[str, dict[str, str]] = {}
 
     def format(self, module: MibModule) -> bytes:
@@ -337,4 +339,6 @@ class JsonFormatter:
             if parser_warnings:
                 payload["warnings"] = parser_warnings
 
+        if self._compact:
+            return orjson.dumps(payload)
         return _compact_int_arrays(orjson.dumps(payload, option=orjson.OPT_INDENT_2))

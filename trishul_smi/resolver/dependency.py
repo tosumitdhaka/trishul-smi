@@ -15,59 +15,91 @@ from trishul_smi.errors import CircularDependencyError
 from trishul_smi.models.mib_module import MibModule
 
 
+def _tarjan_sccs_iterative(
+    remaining: set[str],
+    dependents: dict[str, list[str]],
+) -> tuple[list[list[str]], list[str]]:
+    """Return ``(sccs, cycle_members)`` for the subgraph induced by *remaining*.
+
+    Iterative Tarjan's strongly connected components algorithm — avoids
+    ``RecursionError`` on deep dependency chains (>1,000 nodes).
+    Each SCC is sorted internally. ``sccs`` are returned in reverse topological
+    order of the ``dependents`` graph (i.e. dependencies before dependents once
+    reversed).
+    """
+    index_counter = 0
+    indices: dict[str, int] = {}
+    lowlink: dict[str, int] = {}
+    on_stack: set[str] = set()
+    scc_stack: list[str] = []
+    sccs: list[list[str]] = []
+    cycle_nodes: set[str] = set()
+
+    for start in sorted(remaining):
+        if start in indices:
+            continue
+        # Explicit call stack: (node, neighbor_index)
+        call_stack: list[tuple[str, int]] = [(start, 0)]
+        indices[start] = index_counter
+        lowlink[start] = index_counter
+        index_counter += 1
+        scc_stack.append(start)
+        on_stack.add(start)
+
+        while call_stack:
+            node, nb_idx = call_stack[-1]
+            neighbors = dependents[node]
+            if nb_idx < len(neighbors):
+                call_stack[-1] = (node, nb_idx + 1)
+                dep = neighbors[nb_idx]
+                if dep not in remaining:
+                    continue
+                if dep == node:
+                    cycle_nodes.add(node)
+                if dep not in indices:
+                    indices[dep] = index_counter
+                    lowlink[dep] = index_counter
+                    index_counter += 1
+                    scc_stack.append(dep)
+                    on_stack.add(dep)
+                    call_stack.append((dep, 0))
+                elif dep in on_stack:
+                    lowlink[node] = min(lowlink[node], indices[dep])
+            else:
+                call_stack.pop()
+                if lowlink[node] == indices[node]:
+                    scc: list[str] = []
+                    while True:
+                        member = scc_stack.pop()
+                        on_stack.remove(member)
+                        scc.append(member)
+                        if member == node:
+                            break
+                    scc.sort()
+                    if len(scc) > 1:
+                        cycle_nodes.update(scc)
+                    sccs.append(scc)
+                if call_stack:
+                    parent = call_stack[-1][0]
+                    lowlink[parent] = min(lowlink[parent], lowlink[node])
+
+    return sccs, sorted(cycle_nodes)
+
+
 def _find_cycle_members(
     remaining: set[str],
     dependents: dict[str, list[str]],
 ) -> list[str]:
     """Return sorted names of nodes in *remaining* that participate in a cycle.
 
-    Uses Tarjan's strongly connected components algorithm on the subgraph
-    induced by *remaining*: a node participates in a cycle iff it belongs to an
-    SCC of size >= 2 or has a self-edge ``u -> u``. Downstream acyclic
-    dependents of a cycle (SCC of size 1 with no self-loop) are excluded.
+    Uses iterative Tarjan's strongly connected components algorithm on the
+    subgraph induced by *remaining*: a node participates in a cycle iff it
+    belongs to an SCC of size >= 2 or has a self-edge ``u -> u``. Downstream
+    acyclic dependents of a cycle (SCC of size 1 with no self-loop) are
+    excluded.
     """
-    index_counter = 0
-    indices: dict[str, int] = {}
-    lowlink: dict[str, int] = {}
-    on_stack: set[str] = set()
-    stack: list[str] = []
-    cycle_nodes: set[str] = set()
-
-    def strongconnect(node: str) -> None:
-        nonlocal index_counter
-        indices[node] = index_counter
-        lowlink[node] = index_counter
-        index_counter += 1
-        stack.append(node)
-        on_stack.add(node)
-
-        for dep in dependents[node]:
-            if dep not in remaining:
-                continue
-            if dep == node:
-                cycle_nodes.add(node)
-            if dep not in indices:
-                strongconnect(dep)
-                lowlink[node] = min(lowlink[node], lowlink[dep])
-            elif dep in on_stack:
-                lowlink[node] = min(lowlink[node], indices[dep])
-
-        if lowlink[node] == indices[node]:
-            scc: list[str] = []
-            while True:
-                member = stack.pop()
-                on_stack.remove(member)
-                scc.append(member)
-                if member == node:
-                    break
-            if len(scc) > 1:
-                cycle_nodes.update(scc)
-
-    for node in sorted(remaining):
-        if node not in indices:
-            strongconnect(node)
-
-    return sorted(cycle_nodes)
+    _, cycle_members = _tarjan_sccs_iterative(remaining, dependents)
+    return cycle_members
 
 
 def topological_sort_with_cycles(
@@ -77,9 +109,10 @@ def topological_sort_with_cycles(
     """Return ``(ordered_names, cycle_members)`` without aborting on cycles (issue #45).
 
     All acyclic modules with no cyclic ancestors are sorted first in
-    deterministic lexicographical topological order. When a cycle exists, true
-    cycle participants are appended in deterministic sorted order, followed by
-    any remaining downstream dependents in topological order.
+    deterministic lexicographical topological order. When cycles exist,
+    strongly connected components (including chained cycles and their
+    downstream dependents) are emitted in deterministic topological order of
+    the condensation DAG, with each cycle SCC sorted lexicographically.
 
     Args:
         modules: All fully-parsed MibModule objects keyed by name.
@@ -125,29 +158,39 @@ def topological_sort_with_cycles(
 
     resolved_set = set(result)
     remaining = {n for n in modules if n not in resolved_set}
-    cycle_members = _find_cycle_members(remaining, dependents)
-    cycle_set = set(cycle_members)
+    sccs, cycle_members = _tarjan_sccs_iterative(remaining, dependents)
 
-    # Append cycle participants in deterministic sorted order, then drain any
-    # remaining non-cycle downstream dependents in topological order.
-    for node in cycle_members:
-        result.append(node)
-        resolved_set.add(node)
-        for dependent in dependents[node]:
-            if dependent not in cycle_set and dependent not in resolved_set:
-                in_degree[dependent] -= 1
-                if in_degree[dependent] == 0:
-                    heapq.heappush(heap, dependent)
+    # Build the condensation DAG over remaining SCCs and emit them in
+    # deterministic lexicographical topological order (keyed by SCC[0]).
+    node_to_scc: dict[str, int] = {}
+    for scc_id, scc in enumerate(sccs):
+        for node in scc:
+            node_to_scc[node] = scc_id
 
-    while heap:
-        node = heapq.heappop(heap)
-        result.append(node)
-        resolved_set.add(node)
+    scc_in_degree: list[int] = [0] * len(sccs)
+    scc_dependents: list[set[int]] = [set() for _ in sccs]
+    for node in remaining:
+        src_scc = node_to_scc[node]
         for dependent in dependents[node]:
-            if dependent not in resolved_set:
-                in_degree[dependent] -= 1
-                if in_degree[dependent] == 0:
-                    heapq.heappush(heap, dependent)
+            if dependent not in remaining:
+                continue
+            dst_scc = node_to_scc[dependent]
+            if dst_scc != src_scc and dst_scc not in scc_dependents[src_scc]:
+                scc_dependents[src_scc].add(dst_scc)
+                scc_in_degree[dst_scc] += 1
+
+    scc_heap: list[tuple[str, int]] = [
+        (sccs[scc_id][0], scc_id) for scc_id, deg in enumerate(scc_in_degree) if deg == 0
+    ]
+    heapq.heapify(scc_heap)
+
+    while scc_heap:
+        _, scc_id = heapq.heappop(scc_heap)
+        result.extend(sccs[scc_id])
+        for dst_scc in scc_dependents[scc_id]:
+            scc_in_degree[dst_scc] -= 1
+            if scc_in_degree[dst_scc] == 0:
+                heapq.heappush(scc_heap, (sccs[dst_scc][0], dst_scc))
 
     return result, cycle_members
 

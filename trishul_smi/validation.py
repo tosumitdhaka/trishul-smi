@@ -19,7 +19,7 @@ HINT_NOT_A_MIB = (
 )
 
 # ASN.1 comment: starts with "--" and ends at the next "--" on the same line or at EOL.
-_ASN1_COMMENT_RE = re.compile(r"--(?:[^-\n]|-(?!-))*(?:--)?")
+_ASN1_COMMENT_RE = re.compile(r"--[^-\n]*(?:-(?!-)[^-\n]*)*(?:--)?")
 
 # Standard SMI module header anchored at start (after optional whitespace/comments):
 # <MODULE-NAME> DEFINITIONS ::= BEGIN
@@ -127,38 +127,75 @@ def validate_mib(
     file_path: Path | None = None
 
     if treat_as_path:
+        import os
+
         file_path = Path(source_or_path)
         try:
-            st = file_path.stat()
-        except OSError as exc:
-            return ValidationResult(
-                valid=False,
-                is_mib=False,
-                path=file_path,
-                error=f"Cannot read file: {exc}",
-            )
-        if not stat.S_ISREG(st.st_mode):
+            flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+            fd = os.open(file_path, flags)
+            try:
+                st = os.fstat(fd)
+                if not stat.S_ISREG(st.st_mode):
+                    return ValidationResult(
+                        valid=False,
+                        is_mib=False,
+                        path=file_path,
+                        error=f"Not a regular file: {file_path}",
+                    )
+                if st.st_size > max_mib_size:
+                    return ValidationResult(
+                        valid=False,
+                        is_mib=False,
+                        path=file_path,
+                        error=(
+                            f"File exceeds maximum MIB size ({st.st_size} > {max_mib_size} bytes)."
+                        ),
+                    )
+                with os.fdopen(fd, "rb") as fh:
+                    fd = -1
+                    raw = fh.read(max_mib_size + 1)
+            finally:
+                if fd >= 0:
+                    os.close(fd)
+        except IsADirectoryError:
             return ValidationResult(
                 valid=False,
                 is_mib=False,
                 path=file_path,
                 error=f"Not a regular file: {file_path}",
             )
-        if st.st_size > max_mib_size:
+        except PermissionError as exc:
+            # On Windows, os.open() on a directory raises PermissionError (WinError 5)
+            # instead of IsADirectoryError.
+            try:
+                if file_path.is_dir():
+                    return ValidationResult(
+                        valid=False,
+                        is_mib=False,
+                        path=file_path,
+                        error=f"Not a regular file: {file_path}",
+                    )
+            except OSError:
+                pass
             return ValidationResult(
                 valid=False,
                 is_mib=False,
                 path=file_path,
-                error=f"File exceeds maximum MIB size ({st.st_size} > {max_mib_size} bytes).",
+                error=f"Cannot read file: {exc}",
             )
-        try:
-            raw = file_path.read_bytes()
         except OSError as exc:
             return ValidationResult(
                 valid=False,
                 is_mib=False,
                 path=file_path,
                 error=f"Cannot read file: {exc}",
+            )
+        if len(raw) > max_mib_size:
+            return ValidationResult(
+                valid=False,
+                is_mib=False,
+                path=file_path,
+                error=f"File exceeds maximum MIB size ({len(raw)} > {max_mib_size} bytes).",
             )
         if b"\x00" in raw:
             return ValidationResult(

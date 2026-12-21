@@ -170,7 +170,7 @@ _ASN1_KEYWORDS: frozenset[str] = frozenset(
 
 # Single-pass C-speed matcher for ASN.1 double-quoted strings (including
 # multiline strings, "" escapes, and unclosed trailing quotes) and -- comments.
-_MASK_QUOTES_COMMENTS_RE = re.compile(r'"(?:[^"]|"")*"?|--[^\r\n]*')
+_MASK_QUOTES_COMMENTS_RE = re.compile(r'"(?:[^"]|"")*"?|--[^-\r\n]*(?:-(?!-)[^-\r\n]*)*(?:--)?')
 _NON_NEWLINE_RE = re.compile(r"[^\r\n]+")
 
 
@@ -193,7 +193,7 @@ def _mask_quotes_and_comments(text: str) -> str:
       QUOTED_STRING : /"(?:[^"]|"")*"/   ASN.1 double-quoted, may span lines,
                                          ``""`` escapes a literal quote,
                                          backslashes are literal characters
-      COMMENT       : /--[^\n]*/         runs to end of line
+      COMMENT       : /--[^-\\r\\n]*(?:-(?!-)[^-\\r\\n]*)*(?:--)?/  paired inline or to EOL
     """
     if '"' not in text and "--" not in text:
         return text

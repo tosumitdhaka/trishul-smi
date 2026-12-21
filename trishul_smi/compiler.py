@@ -254,27 +254,39 @@ class MibCompiler:
                     path=out_dir,
                 ) from _mkdir_exc
 
-        # Fixed-point propagation guarantees transitive blocking even if a
-        # consumer's order differs from dependency order.
-        changed = True
-        while changed:
-            changed = False
-            for module in resolve_result.modules:
-                if module.name in blocked:
+        # Queue-based reverse-dependency propagation guarantees transitive
+        # blocking in O(V + E) even when consumer order differs from dep order.
+        from collections import deque
+
+        queue: deque[str] = deque()
+        raw_import_by_target: dict[str, dict[str, list[str]]] = {}
+        for module in resolve_result.modules:
+            unresolved: list[str] = []
+            for dep in module.all_imports():
+                target = resolve_result.aliases.get(dep, dep)
+                if target in BASE_MIBS:
                     continue
-                unresolved = sorted(
-                    dep
-                    for dep in module.all_imports()
-                    if (target := resolve_result.aliases.get(dep, dep)) not in BASE_MIBS
-                    and (
-                        target in resolve_result.errors
-                        or target in blocked
-                        or target not in resolved_names
+                if target in resolve_result.errors or target not in resolved_names:
+                    unresolved.append(dep)
+                else:
+                    raw_import_by_target.setdefault(target, {}).setdefault(module.name, []).append(
+                        dep
                     )
-                )
-                if unresolved:
-                    blocked[module.name] = unresolved
-                    changed = True
+            if unresolved:
+                blocked[module.name] = sorted(unresolved)
+                queue.append(module.name)
+
+        blocked_deps: dict[str, set[str]] = {name: set(deps) for name, deps in blocked.items()}
+
+        while queue:
+            bad = queue.popleft()
+            for consumer, raw_names in raw_import_by_target.get(bad, {}).items():
+                was_blocked = consumer in blocked_deps
+                blocked_deps.setdefault(consumer, set()).update(raw_names)
+                if not was_blocked:
+                    queue.append(consumer)
+
+        blocked = {name: sorted(deps) for name, deps in blocked_deps.items()}
 
         # --- Successfully resolved modules ---
         for module in resolve_result.modules:

@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
-@dataclass
+@dataclass(slots=True)
 class MibObject:
     """A single named object inside a MIB module (OBJECT-TYPE, MODULE-IDENTITY, etc.)."""
 

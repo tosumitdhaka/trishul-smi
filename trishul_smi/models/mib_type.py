@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 
-@dataclass
+@dataclass(slots=True)
 class MibType:
     """A TEXTUAL-CONVENTION or derived type defined in a MIB module."""
 

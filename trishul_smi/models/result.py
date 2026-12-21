@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Literal
 
 
-@dataclass
+@dataclass(slots=True)
 class CompileResult:
     """Outcome of compiling a single MIB module."""
 
