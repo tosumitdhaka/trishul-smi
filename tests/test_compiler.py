@@ -931,6 +931,32 @@ class TestCachedStatus:
         assert r.status == "cached"
         assert r.warnings == []
 
+    @pytest.mark.asyncio
+    async def test_collision_fresh_winner_reports_compiled_status(self, tmp_path: Path):
+        """Issue #82: a freshly parsed collision winner must not report
+        'cached' just because the losing source was warm in the cache."""
+        text_a = MINIMAL_V2.replace("TEST-MIB", "SHARED-MIB").replace("testMIB", "sharedMIB")
+        text_b = text_a.replace('LAST-UPDATED "200001010000Z"', 'LAST-UPDATED "200101010000Z"')
+        config = CompilerConfig(
+            output_dir=tmp_path / "out", cache_dir=tmp_path / "cache", formats=["json"]
+        )
+
+        warm = MibCompiler(config).add_reader(MockReader({"A": text_a}))
+        await warm.compile("A")
+
+        compiler = MibCompiler(config).add_reader(MockReader({"A": text_a, "B": text_b}))
+        second = await compiler.compile("A", "B")
+        by_name = {r.name: r for r in second}
+        assert by_name["SHARED-MIB"].status == "compiled"
+
+        third = (
+            await MibCompiler(config)
+            .add_reader(MockReader({"A": text_a, "B": text_b}))
+            .compile("A", "B")
+        )
+        by_name3 = {r.name: r for r in third}
+        assert by_name3["SHARED-MIB"].status == "cached"
+
 
 class TestDryRun:
     """CompilerConfig.dry_run=True: full resolve/parse, no file writes."""

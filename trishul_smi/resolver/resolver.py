@@ -215,8 +215,11 @@ class MibResolver:
         declared_by: dict[str, str],
         resolved_this_wave: set[str],
         errors: dict[str, Exception],
+        cached: set[str],
         requested: str,
         module: MibModule,
+        *,
+        from_cache: bool,
     ) -> None:
         """Key a resolved module by its DECLARED name, warning on duplicates.
 
@@ -238,6 +241,13 @@ class MibResolver:
         fetched[module.name] = module
         declared_by[module.name] = requested
         resolved_this_wave.add(module.name)
+        # Content and cache status are recorded together: whichever module
+        # survives a declared-name collision also decides whether the
+        # surviving content was served from the disk cache (issue #82).
+        if from_cache:
+            cached.add(module.name)
+        else:
+            cached.discard(module.name)
         # Clear any earlier error recorded for this declared name in the same
         # wave (e.g. B-MIB failed to fetch, then Z-FILE declared B-MIB) so a
         # module never appears in both ResolveResult.modules and .errors.
@@ -394,15 +404,13 @@ class MibResolver:
                                     declared_by,
                                     resolved_this_wave,
                                     errors,
+                                    cached,
                                     name,
                                     fresh_module,
+                                    from_cache=name in cache_hits,
                                 )
                                 self._reconcile_name(aliases, name, fresh_module)
                                 fallback_served.discard(name)
-                                if name in cache_hits:
-                                    cached.add(fresh_module.name)
-                                else:
-                                    cached.discard(name)
                                 source_fps[fresh_module.name] = fingerprint
                                 if fresh_path is not None:
                                     source_paths[fresh_module.name] = fresh_path
@@ -431,11 +439,12 @@ class MibResolver:
                                     declared_by,
                                     resolved_this_wave,
                                     errors,
+                                    cached,
                                     name,
                                     cached_module,
+                                    from_cache=True,
                                 )
                                 self._reconcile_name(aliases, name, cached_module)
-                                cached.add(cached_module.name)
                                 fallback_served.add(cached_module.name)
                                 continue
                         errors[name] = result
@@ -451,11 +460,12 @@ class MibResolver:
                                 declared_by,
                                 resolved_this_wave,
                                 errors,
+                                cached,
                                 name,
                                 cached_module,
+                                from_cache=True,
                             )
                             self._reconcile_name(aliases, name, cached_module)
-                            cached.add(cached_module.name)
                             source_fps[cached_module.name] = fingerprint
                             if local_path is not None:
                                 source_paths[cached_module.name] = local_path
@@ -484,8 +494,10 @@ class MibResolver:
                             declared_by,
                             resolved_this_wave,
                             errors,
+                            cached,
                             name,
                             module,
+                            from_cache=False,
                         )
                         self._reconcile_name(aliases, name, module)
                         source_fps[module.name] = fingerprint
