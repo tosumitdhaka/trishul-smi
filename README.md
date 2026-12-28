@@ -7,10 +7,13 @@
 [![PyPI version](https://img.shields.io/pypi/v/trishul-smi?style=flat&color=E8792A)](https://pypi.org/project/trishul-smi/)
 [![Python versions](https://img.shields.io/pypi/pyversions/trishul-smi?style=flat&color=2563EB)](https://pypi.org/project/trishul-smi/)
 [![CI](https://img.shields.io/github/actions/workflow/status/tosumitdhaka/trishul-smi/ci.yml?branch=main&style=flat&label=CI)](https://github.com/tosumitdhaka/trishul-smi/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/github/license/tosumitdhaka/trishul-smi?style=flat&color=16A34A)](LICENSE)<br/>
+[![License: MIT](https://img.shields.io/github/license/tosumitdhaka/trishul-smi?style=flat&color=16A34A)](LICENSE)
+<br/>
 [![Monthly Downloads](https://img.shields.io/pypi/dm/trishul-smi?style=flat&label=monthly%20downloads&color=0EA5E9)](https://pypistats.org/packages/trishul-smi)
 [![Total Downloads](https://img.shields.io/pepy/dt/trishul-smi?style=flat&label=total%20downloads&color=0EA5E9)](https://pepy.tech/projects/trishul-smi)
 [![GitHub Stars](https://img.shields.io/github/stars/tosumitdhaka/trishul-smi?style=flat&logo=github&color=F59E0B)](https://github.com/tosumitdhaka/trishul-smi/stargazers)
+<br/>
+[![XERJ Corpus Hub contributor](https://hub.xerj.org/contributors/tosumitdhaka/badge.svg)](https://hub.xerj.org/contributors/tosumitdhaka)
 
 **Up to 15× faster CLI & 11× cached** · **95.35%** LibreNMS coverage · **JSON IR v1.1** bundles · **SARIF 2.1.0** linting
 
