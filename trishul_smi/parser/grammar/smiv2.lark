@@ -97,7 +97,7 @@ units_clause : "UNITS" QUOTED_STRING
 index_clause : index_part | augments_part
 
 index_part : "INDEX" "{" index_list "}"
-index_list : index_item ("," index_item)* [","]
+index_list : index_item ("," index_item)* [trailing_comma]
 index_item : ["IMPLIED"] LOWER_ID
 
 augments_part : "AUGMENTS" "{" LOWER_ID "}"
@@ -115,7 +115,7 @@ bits_value    : LOWER_ID
 
 notification_type_assignment : LOWER_ID "NOTIFICATION-TYPE" [objects_clause] ["STATUS" status_value] [description_clause] [reference_clause] "::=" oid_value
 
-objects_clause : "OBJECTS" "{" object_list "}"
+objects_clause : "OBJECTS" "{" LOWER_ID ("," LOWER_ID)* [trailing_comma] "}"
 object_list    : LOWER_ID ("," LOWER_ID)* [","]
 
 
@@ -145,7 +145,7 @@ scalar_value : NUMBER | QUOTED_STRING | LOWER_ID
 // OBJECT-GROUP / NOTIFICATION-GROUP
 // ---------------------------------------------------------------------------
 
-object_group_assignment : LOWER_ID "OBJECT-GROUP" "OBJECTS" "{" object_list "}" ["STATUS" status_value] [description_clause] [reference_clause] "::=" oid_value
+object_group_assignment : LOWER_ID "OBJECT-GROUP" objects_clause ["STATUS" status_value] [description_clause] [reference_clause] "::=" oid_value
 
 notification_group_assignment : LOWER_ID "NOTIFICATION-GROUP" "NOTIFICATIONS" "{" object_list "}" ["STATUS" status_value] [description_clause] [reference_clause] "::=" oid_value
 

@@ -660,7 +660,7 @@ class MibTransformer(Transformer[Token, MibModule]):
         return info if info is not None else _IndexInfo([])
 
     def index_list(self, children: list[Any]) -> _IndexInfo:
-        return _IndexInfo([c for c in children if isinstance(c, str)])
+        return _IndexInfo(self._clause_names(children, clause="INDEX"))
 
     def index_item(self, children: list[Any]) -> str:
         last = children[-1]
@@ -745,7 +745,27 @@ class MibTransformer(Transformer[Token, MibModule]):
         return None
 
     def objects_clause(self, children: list[Any]) -> _MembersInfo:
-        return _MembersInfo(children[0] if children else [])
+        return _MembersInfo(self._clause_names(children, clause="OBJECTS"))
+
+    def _clause_names(self, children: list[Any], *, clause: str) -> list[str]:
+        comma = next((c for c in children if isinstance(c, _TrailingCommaInfo)), None)
+        if comma is not None:
+            if not self._permissive:
+                from trishul_smi.parser.diagnostics import build_token_error
+
+                raise build_token_error(
+                    ",",
+                    line=comma.line if isinstance(comma.line, int) else None,
+                    column=comma.column,
+                    source=self._source,
+                    dialect=self._dialect,
+                    expected=("'}'",),
+                    hint=f"Remove the trailing comma in {clause}.",
+                )
+            self.warnings.append(
+                f"line {comma.line}: trailing comma in {clause} — accepted in permissive mode"
+            )
+        return [str(c) for c in children if isinstance(c, str)]
 
     def scalar_value(self, _: list[Any]) -> None:
         return None
@@ -1059,6 +1079,24 @@ class MibTransformer(Transformer[Token, MibModule]):
                 f"line {line}: {kind} label {label!r} starts with an uppercase "
                 f"letter (RFC 2578 §7.1.4) — accepted in permissive mode"
             )
+        if isinstance(label_tok, Token) and label.endswith("-"):
+            if not self._permissive:
+                from trishul_smi.parser.diagnostics import build_token_error
+
+                raise build_token_error(
+                    label,
+                    line=label_tok.line,
+                    column=label_tok.column,
+                    source=self._source,
+                    dialect=self._dialect,
+                    expected=("identifier ending in a letter or digit",),
+                    hint=f"Remove the trailing hyphen from {kind} label {label!r}.",
+                )
+            line = label_tok.line if label_tok.line is not None else "?"
+            self.warnings.append(
+                f"line {line}: {kind} label {label!r} has a trailing hyphen "
+                "— accepted in permissive mode"
+            )
         return label
 
     def trailing_comma(self, children: list[Any]) -> _TrailingCommaInfo:
@@ -1130,7 +1168,7 @@ class MibTransformer(Transformer[Token, MibModule]):
     def _members(self, children: list[Any]) -> list[str] | None:
         """Extract member list from children: _MembersInfo (from objects_clause /
         trap_variables_clause) or a plain list[str] (from inline object_list in
-        OBJECT-GROUP / NOTIFICATION-GROUP grammar rules)."""
+        the NOTIFICATION-GROUP grammar rule)."""
         mi = next((c for c in children if isinstance(c, _MembersInfo)), None)
         if mi is not None:
             return mi.names or None
