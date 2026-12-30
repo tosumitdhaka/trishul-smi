@@ -157,7 +157,7 @@ class TestMibCache:
     def test_ttl_zero_never_expires(self, tmp_path: Path):
         cache = MibCache(tmp_path, ttl_days=0)
         cache.put("IF-MIB", _make_module("IF-MIB"))
-        path = tmp_path / "compiled" / "IF-MIB.json"
+        path = tmp_path / "compiled-python" / "IF-MIB.json"
         old_time = time.time() - 365 * 86_400
         os.utime(path, (old_time, old_time))
         assert cache.get("IF-MIB") is not None
@@ -165,7 +165,7 @@ class TestMibCache:
     def test_stale_entry_returns_none(self, tmp_path: Path):
         cache = MibCache(tmp_path, ttl_days=1)
         cache.put("IF-MIB", _make_module("IF-MIB"))
-        path = tmp_path / "compiled" / "IF-MIB.json"
+        path = tmp_path / "compiled-python" / "IF-MIB.json"
         old_time = time.time() - 2 * 86_400
         os.utime(path, (old_time, old_time))
         assert cache.get("IF-MIB") is None
@@ -197,7 +197,7 @@ class TestMibCache:
 
     def test_corrupted_cache_returns_none(self, tmp_path: Path):
         cache = MibCache(tmp_path, ttl_days=7)
-        path = tmp_path / "compiled" / "BAD-MIB.json"
+        path = tmp_path / "compiled-python" / "BAD-MIB.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("not json{{{")
         assert cache.get("BAD-MIB") is None
@@ -206,7 +206,7 @@ class TestMibCache:
         """put() writes via .tmp then renames; no .tmp file should remain."""
         cache = MibCache(tmp_path, ttl_days=7)
         cache.put("IF-MIB", _make_module("IF-MIB"))
-        tmp = tmp_path / "compiled" / "IF-MIB.tmp"
+        tmp = tmp_path / "compiled-python" / "IF-MIB.tmp"
         assert not tmp.exists()
 
     def test_put_oserror_raises_mib_cache_error(self, tmp_path: Path):
@@ -642,7 +642,7 @@ class TestOfflineCacheFallback:
         fallback — the TTL still applies to fingerprint-less gets."""
         cache = MibCache(tmp_path, ttl_days=1)
         cache.put("IF-MIB", _make_module("IF-MIB"))
-        path = tmp_path / "compiled" / "IF-MIB.json"
+        path = tmp_path / "compiled-python" / "IF-MIB.json"
         old_time = time.time() - 2 * 86_400
         os.utime(path, (old_time, old_time))
 
