@@ -100,3 +100,24 @@ def test_source_mismatch_skips_model_hydration(tmp_path, monkeypatch, old_fp):
     cache.put("TEST-MIB", simple(), "same")
     assert cache.get("TEST-MIB", "same") == simple()
     assert calls == ["TEST-MIB"]
+
+
+@pytest.mark.parametrize("invalid", ["BAD NAME", 11, None])
+def test_invalid_cached_declared_name_is_a_corrupt_miss(tmp_path, invalid):
+    import orjson
+
+    cache = MibCache(tmp_path)
+    cache.put("ALIAS-MIB", simple(), "fp")
+    entry = tmp_path / "compiled-python" / "ALIAS-MIB.json"
+    payload = orjson.loads(entry.read_bytes())
+    payload["name"] = invalid
+    entry.write_bytes(orjson.dumps(payload))
+    assert cache.get("ALIAS-MIB", "fp") is None
+    assert not entry.exists()
+
+
+def test_valid_cached_declared_name_can_differ_from_key(tmp_path):
+    cache = MibCache(tmp_path)
+    cache.put("ALIAS-MIB", simple(), "fp")
+    module = cache.get("ALIAS-MIB", "fp")
+    assert module is not None and module.name == "TEST-MIB"

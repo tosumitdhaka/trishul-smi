@@ -300,6 +300,11 @@ class MibCache:
                     path.unlink(missing_ok=True)
                 return None
             module = _module_from_dict(data)
+            # A source filename can be an alias. Its independently cached
+            # declared name must still be usable as a safe output component.
+            if not isinstance(module.name, str):
+                raise TypeError("Cached module name must be a string")
+            validate_mib_name(module.name)
         except (OSError, orjson.JSONDecodeError, KeyError, TypeError, AttributeError, ValueError):
             # Unreadable or corrupted cache file — delete and signal miss.
             # OSError covers TOCTOU (the file vanished between is_file() and

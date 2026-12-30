@@ -95,6 +95,8 @@ async def test_vendor_members_from_native_cache(tmp_path: Path, kind: str) -> No
     warm = await resolve({name: source}, True)
     offline = await resolve({}, True)
     assert cold.ok and not cold.cached and warm.cached == offline.cached == {name}
+    warnings = cold.modules[0].deterministic_parser_warnings()
+    assert len(warnings) == 2 and all("PartNo" in w and "member" in w for w in warnings)
     for result in (warm, offline):
         mod = result.modules[0]
         assert (
