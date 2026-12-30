@@ -139,11 +139,16 @@ Hint: Named-number label must start with a lowercase letter (RFC 2578 §7.1.4).
 labels and trailing commas in INDEX and OBJECTS lists in strict mode.
 Use `--permissive` for vendor MIBs that need those constructs, with warnings.
 The option also accepts uppercase-initial non-reserved SMIv2 NOTIFICATION-TYPE
-descriptors, preserving their spelling and contents; strict mode still rejects
-them. The resolver now completes resolvable explicit-provider OID chains across
+descriptors, their OBJECTS member references and NOTIFICATION-GROUP
+NOTIFICATIONS member references. Spelling and member order are preserved;
+strict mode still rejects these uppercase descriptors and references. The resolver now completes resolvable explicit-provider OID chains across
 circular imports without inventing OIDs for true cycles or missing parents.
-The compiled cache is invalidated once on upgrade; rebuild it with MIB sources
-available before relying on offline fallback, even if the cache TTL is zero.
+The cache root stays the same. Python writes its native schema-4 entries under
+`compiled-python/` and leaves old `compiled/` files untouched. Before going
+offline, compile once from trusted MIB sources in the mode you intend to use,
+even with an unlimited TTL. Use a fresh output directory and check the required
+module statuses and numeric OIDs before switching consumers. A file left by an
+earlier successful compile is not proof that a later strict compile succeeded.
 See the [changelog](docs/CHANGELOG.md#063--2026-12-30).
 
 ---
@@ -204,14 +209,17 @@ See the [Python API guide](docs/python-api.md) for `HttpReader`, `ZipReader`, `R
 
 ## Benchmarks & PySMI Comparison
 
-**v0.6.3 candidate (2026-12-30):** On 4,820 eligible targets from the pinned
-LibreNMS corpus, strict successes changed from 4,183 to 4,177 (six intended
-strict rejections); permissive successes rose from 4,596 to 4,599 (three
+**Earlier v0.6.3 candidate (runtime `0c7c451`, 2026-12-30):** On 4,820 eligible targets from the pinned
+LibreNMS corpus, strict successes changed from 4,183 to 4,177: four malformed inputs were rejected, and two
+dependent targets also failed. All six still compile permissively. Permissive
+successes rose from 4,596 to 4,599 (three
 newly accepted vendor MIBs). Correctness comparisons passed; performance
 verification is **on hold** (35 of 36 timing panels completed, one
 material inner-call guard failure and 30 inconclusive complete panels).
 See [the complete candidate evidence](docs/benchmarks.md) for the exact
-measurement and limitations.
+measurement and limitations. The newer parser accepts two further pinned
+vendor examples in targeted tests; the full corpus counts and timing results
+above have not been remeasured on the newer code. No speedup is claimed.
 
 The following historical benchmarks follow an apples-to-apples Python ecosystem contract: **pre-sprint baseline (`trishul-smi 0.5.3`, 2026-09-29)** vs **measured release (`trishul-smi 0.6.1`)** vs **Python ecosystem flagbearer (`pysmi 2.0.1`)**, 100% offline (`texts=ON`, JSON output, isolated virtualenvs, `PYTHONPATH` unset). These are historical v0.6.1 results, including the headline figures above; they have not been re-measured for v0.6.3.
 

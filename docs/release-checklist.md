@@ -35,6 +35,13 @@ Follow this checklist for every release. Steps must be completed in order.
   differences before tagging.
   Judge success by the CLI result rows, not by output file count: alias source files such as
   `*-V1SMI.my` can declare the same canonical module name and overwrite the same artifact path.
+- [ ] After changing the native cache layout, verify cold, warm and source-unavailable
+  behavior in both modes, with default and explicit roots. Preserve legacy and other
+  producer files. Use fresh output directories for upgrade checks; verify statuses
+  and the expected numeric OIDs before pointing downstream tools at the new artifacts.
+- [ ] Before attributing corpus or performance results to a new runtime revision,
+  compare that exact candidate with the published release. Earlier frozen results
+  describe only their recorded revisions.
 
 ---
 

@@ -338,11 +338,11 @@ missing parents and true OID cycles have no ready seed and stay unresolved.
 This does not extend unqualified lookups to unrelated modules.
 
 **`MibCache`:**
-- Compiled disk cache at `~/.cache/trishul-smi/compiled/<mib>.json`; `orjson` serialization (no pickle)
+- Compiled disk cache at `<cache_dir>/compiled-python/<mib>.json`; `orjson` serialization (no pickle)
 - Atomic writes via a uniquely-named `tempfile.mkstemp` temp file + rename (`rename(2)` on POSIX)
 - Invalidation by file mtime + configurable TTL; corrupted/unreadable files self-heal on next miss
 - Content fingerprinting (issue #12): each entry records the sha256 of the source text it was parsed from, and `get()` treats a fingerprint mismatch as a miss — the resolver always fetches first, so the cache saves parsing only (never fetch-avoidance), guaranteeing updated files can never serve stale entries
-- The fingerprint distinguishes strict and permissive parses. Cache schema versions also invalidate incompatible payloads or parser semantics, even with an unchanged source, mode and unlimited TTL. v0.6.3 bumps the compiled cache schema from 2 to 3; this is independent of the JSON IR artifact schema and the Lark grammar cache.
+- The fingerprint distinguishes strict and permissive parses. Cache schema versions also invalidate incompatible payloads or parser semantics, even with an unchanged source, mode and unlimited TTL. The v0.6.3 candidate writes schema 4 in the Python producer directory; neither released schema 2 nor the unreleased schema 3 is compatible. The root stays unchanged. Python leaves the legacy `compiled/` and any `compiled-rust/` sibling untouched. Native Python and Rust caches are not interchange formats. Use a trusted cache root; a symlink to the root is supported, but not one redirecting the Python producer directory. Portable JSON IR and the Lark grammar cache are separate.
 - Offline fallback (v0.4.10): on a true `MibNotFoundError`, a warm compatible-schema, non-expired cache entry may be served with a "source unavailable" warning. Strict mode never uses a permissive-only cached parse; transport failures (`NetworkError`) never fall back. Recompile once with source available after a cache schema bump.
 - A declared-name collision records cache provenance with the surviving module (#82, #84); a fresh winner clears a stale cached marker.
 

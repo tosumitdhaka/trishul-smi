@@ -345,12 +345,12 @@ Pre-flight MIB input validation, smart `--mib-dir` auto-discovery, and permissiv
 
 | Item | Status | Notes |
 |------|--------|-------|
-| Python parser edge cases and compiled-cache schema 3 | done | #105: trailing label hyphens and INDEX/OBJECTS commas; strict errors and permissive warnings; empty OCTET STRING controls; mandatory source-backed recache. |
+| Python parser edge cases and Python-native schema 4 | done | #105: trailing label hyphens and INDEX/OBJECTS commas; strict errors and permissive warnings; empty OCTET STRING controls; mandatory source-backed recache. |
 | Resolver collision cache provenance | done | #82, #84: the reported cache status follows surviving content. |
 | Qualified OIDs across import cycles | done | #80: bounded local/explicit import parent resolution within each true SCC; unresolved cycles stay unresolved. |
-| Vendor notification descriptors | done | #100 notification bucket only: uppercase-initial non-reserved SMIv2 NOTIFICATION-TYPE descriptors in permissive mode; source-located strict rejection. |
+| Vendor notification descriptors | done | #100 notification bucket only: uppercase-initial non-reserved SMIv2 NOTIFICATION-TYPE descriptors and references in notification OBJECTS / notification-group NOTIFICATIONS; permissive only, with source-located strict rejection. |
 | Release-action pin and README contributor badge | done | #103; XERJ Corpus Hub badge. |
-| Version bump, documentation, release checks | in progress | Candidate only. Correctness passed; performance guard on HOLD. See [benchmark evidence](benchmarks.md). |
+| Version bump, documentation, release checks | in progress | Earlier runtime `0c7c451` passed the corpus comparison; performance guard remains on HOLD. New code needs separate validation. See [benchmark evidence](benchmarks.md). |
 
 ## Backlog
 

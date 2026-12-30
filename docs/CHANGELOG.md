@@ -10,6 +10,8 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.6.3] — 2026-12-30
 
+Release candidate, not tagged or published. Set the release date at publication.
+
 ### Fixed
 
 - **Strict/permissive parser edge cases** ([#105], [#101]; thanks to [@bbckfy]):
@@ -34,16 +36,24 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   bucket only): strict mode rejects them with a source-located error;
   `--permissive` retains non-reserved names with their original case,
   notification contents and line-numbered warnings. Reserved ASN.1/SMI
-  keywords remain rejected in both modes.
+  keywords remain rejected in both modes. The same opt-in handling applies to
+  member references in NOTIFICATION-TYPE OBJECTS and NOTIFICATION-GROUP
+  NOTIFICATIONS: original spelling, order and duplicates are preserved. It
+  does not change the existing trailing-comma rules in either context.
 
 ### Changed
 
-- **Compiled cache schema 2 → 3** ([#105]): prior compiled entries are invalidated
-  even if source bytes and parse mode are unchanged, the TTL is zero, or the
-  source is missing. Recompile once with the source available (local sources
-  are sufficient) before relying on offline fallback. Fresh schema-3 entries
-  retain normal warm-cache and mode-safe offline behavior. JSON IR remains v1.1;
-  this is an internal compiled-cache revision, not a JSON artifact schema change.
+- **Python native cache migration** ([#105]): the v0.6.2 schema was 2;
+  this candidate uses 4. Within the same default or explicit cache root,
+  Python reads/writes only `compiled-python/`. The old `compiled/` folder is
+  retained unchanged, not converted. Re-prime with source in the intended
+  mode before going offline, even with TTL zero. Stale fingerprints now miss
+  before rebuilding the in-memory model. Cached declared names must be valid,
+  but may differ from source filenames. The portable JSON IR stays v1.1.
+- JSON formatting reuses repeated textual-convention enum lookups within a
+  single module format call and avoids normalizing known object classes.
+  Byte-equality and operation counts were checked; these are not wall-time
+  or memory benchmarks.
 - Release workflow pins `softprops/action-gh-release` v3.1.1 ([#103]).
 - README adds the XERJ Corpus Hub contributor badge.
 
@@ -55,8 +65,8 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   included, and the other vendor syntax buckets are deferred. The broader
   vendor/parser work in [#78] and strict enum/BITS trailing commas (#87)
   remain deferred.
-- See the [v0.6.3 candidate benchmark evidence](benchmarks.md) for the
-  completed correctness comparison and the incomplete performance gate
+- See the [earlier v0.6.3 candidate evidence](benchmarks.md) for the
+  completed corpus comparison of `0c7c451` and the incomplete timing gate
   (HOLD; no overall speedup or regression-free claim).
 
 ---
