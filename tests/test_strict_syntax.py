@@ -14,22 +14,23 @@ from trishul_smi.parser.smi_parser import SmiParser
 @pytest.mark.parametrize("syntax", ["INTEGER", "BITS"])
 def test_trailing_hyphen_in_enum_label(dialect: Literal["smiv1", "smiv2"], syntax: str) -> None:
     parser = SmiParser(dialect=dialect)
+    low, high = (0, 1) if syntax == "BITS" else (1, 16)
     mib = f"""STATUS-MIB DEFINITIONS ::= BEGIN
-Status ::= {syntax} {{ low(1), very-high-(16) }}
+Status ::= {syntax} {{ low({low}), veryHigh-({high}) }}
 END"""
     with pytest.raises(ParseError) as exc:
         parser.parse(mib)
-    assert exc.value.token == "very-high-"
+    assert exc.value.token == "veryHigh-"
     assert exc.value.line == 2
     assert "trailing hyphen" in (exc.value.hint or "")
 
     module = parser.parse(mib, permissive=True)
-    assert any("line 2" in w and "very-high-" in w for w in module.warnings)
+    assert any("line 2" in w and "veryHigh-" in w for w in module.warnings)
     assert module.types["Status"].constraints == {
         "kind": "enum" if syntax == "INTEGER" else "bits",
-        "data": [["low", 1], ["very-high-", 16]],
+        "data": [["low", low], ["veryHigh-", high]],
     }
-    assert not parser.parse(mib.replace("very-high-", "very-high")).warnings
+    assert not parser.parse(mib.replace("veryHigh-", "veryHigh")).warnings
 
 
 @pytest.mark.parametrize("macro", ["NOTIFICATION-TYPE", "OBJECT-GROUP"])

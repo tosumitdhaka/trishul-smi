@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from tests.helpers import MockReader
+from trishul_smi.errors import MibNotFoundError, ParseError
 from trishul_smi.models.mib_module import MibModule
 from trishul_smi.models.mib_object import MibObject
 from trishul_smi.parser.smi_parser import SmiParser
@@ -250,3 +251,58 @@ class TestResolverFingerprintIntegration:
         assert second.ok
         assert second.modules[0].name == "TEST-MIB"
         assert second.cached == {"TEST-MIB"}
+
+
+@pytest.mark.parametrize("permissive", [False, True], ids=["strict", "permissive"])
+@pytest.mark.parametrize("source_available", [True, False], ids=["source", "offline"])
+async def test_schema_2_cache_cannot_bypass_new_parser_rules(
+    tmp_path: Path, permissive: bool, source_available: bool
+) -> None:
+    name = "GROUP-MIB"
+    source = """GROUP-MIB DEFINITIONS ::= BEGIN
+group OBJECT-GROUP
+    OBJECTS { first, second, }
+    STATUS current
+    DESCRIPTION "Objects."
+    ::= { iso 2 }
+END"""
+    # The old grammar discarded the comma: this is the same AST, with no
+    # trailing-comma warning, that it cached for the unchanged source bytes.
+    parser = SmiParser()
+    old_module = parser.parse(source.replace("second,", "second"))
+    assert old_module.objects["group"].members == ["first", "second"]
+    assert not old_module.warnings
+    cache = MibCache(tmp_path, ttl_days=0)
+    fingerprint = _fp(source) + (":permissive" if permissive else "")
+    cache.put(name, old_module, fingerprint)
+    path = tmp_path / "compiled" / f"{name}.json"
+    payload = json.loads(path.read_bytes())
+    payload["cache_schema_version"] = 2  # literal on-disk version before #105
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    reader = MockReader({name: source} if source_available else {})
+    resolver = MibResolver(reader, parser, cache=cache, permissive=permissive)
+    result = await resolver.resolve([name])
+    assert not result.cached
+    if not source_available:
+        assert isinstance(result.errors[name], MibNotFoundError)
+        assert not result.modules
+    elif not permissive:
+        assert isinstance(result.errors[name], ParseError)
+        assert "trailing comma in OBJECTS" in str(result.errors[name])
+        assert not result.modules
+    else:
+        assert result.ok
+        module = result.modules[0]
+        assert module.objects["group"].members == ["first", "second"]
+        assert any("trailing comma in OBJECTS" in warning for warning in module.warnings)
+        # The replacement entry is reusable both with and without the source.
+        warm = await resolver.resolve([name])
+        assert warm.ok and warm.cached == {name}
+        assert warm.modules[0].warnings == module.warnings
+        offline = await MibResolver(MockReader({}), parser, cache=cache, permissive=True).resolve(
+            [name]
+        )
+        assert offline.ok and offline.cached == {name}
+        assert any("source unavailable" in warning for warning in offline.modules[0].warnings)
+        assert all(warning in offline.modules[0].warnings for warning in module.warnings)

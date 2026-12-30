@@ -40,6 +40,10 @@ Compile one or more MIBs and all their transitive dependencies.
 | `--watch` | off | Watch MIB source files for changes and recompile only the changed module and its dependents. Requires explicit MIB names or at least one `--mib-dir`. |
 | `--help` | — | Show help and exit. |
 
+**Upgrading a compiled cache:** When parser rules change, incompatible cache entries
+are discarded, even with `--cache-ttl-days 0`. Recompile once with the MIB source
+available before relying on offline fallback; a local `--mib-dir` is sufficient.
+
 **Exit codes:** `0` all compiled — `1` any failure — `2` bad option or no source configured.
 
 **Examples**
