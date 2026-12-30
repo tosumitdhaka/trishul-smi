@@ -350,7 +350,7 @@ Pre-flight MIB input validation, smart `--mib-dir` auto-discovery, and permissiv
 | Qualified OIDs across import cycles | done | #80: bounded local/explicit import parent resolution within each true SCC; unresolved cycles stay unresolved. |
 | Vendor notification descriptors | done | #100 notification bucket only: uppercase-initial non-reserved SMIv2 NOTIFICATION-TYPE descriptors and references in notification OBJECTS / notification-group NOTIFICATIONS; permissive only, with source-located strict rejection. |
 | Release-action pin and README contributor badge | done | #103; XERJ Corpus Hub badge. |
-| Version bump, documentation, release checks | in progress | Earlier runtime `0c7c451` passed the corpus comparison; performance guard remains on HOLD. New code needs separate validation. See [benchmark evidence](benchmarks.md). |
+| Version bump, documentation, release checks | in progress | Reviewed runtime `affc0fe` passed independent corpus classification; 4,177 strict / 4,602 permissive successes of 4,820. Alternate runner held before candidate measurement; required macOS CI remains uncleared. See [final-candidate validation](v063-final-candidate-validation.md). |
 
 ## Backlog
 

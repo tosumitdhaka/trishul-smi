@@ -59,15 +59,24 @@ Release candidate, not tagged or published. Set the release date at publication.
 
 ### Known Limitations
 
-- Rust parser parity for empty binary/hexadecimal literals remains separate
-  ([#101]); this release changes only the Python compiler.
+- Rust parser parity for supported empty binary/hexadecimal defaults and scoped
+  notification grammar is a separate unreleased
+  [Rust SMI PR #27](https://github.com/tosumitdhaka/trishul-smi-rust/pull/27)
+  ([#101]); the Python change does not imply full cross-language parity.
 - [#100] remains open: trailing commas before `FROM` in IMPORTS are not
   included, and the other vendor syntax buckets are deferred. The broader
   vendor/parser work in [#78] and strict enum/BITS trailing commas (#87)
   remain deferred.
-- See the [earlier v0.6.3 candidate evidence](benchmarks.md) for the
-  completed corpus comparison of `0c7c451` and the incomplete timing gate
-  (HOLD; no overall speedup or regression-free claim).
+- The [final-candidate corpus and release gates](v063-final-candidate-validation.md)
+  record 4,177 strict successes and 4,602 permissive successes among 4,820
+  eligible direct targets per mode. Compared with the earlier candidate,
+  three further vendor targets are accepted permissively without new strict
+  acceptance/rejection; PBN's unresolved member names remain unresolved.
+  The [earlier timing evidence](benchmarks.md) is retained separately
+  (performance HOLD; the one-shot alternate runner stopped on its active
+  host-quality guard before any candidate measurement). Required macOS CI
+  was cancelled before recorded steps. No overall speedup or regression-free
+  claim.
 
 ---
 

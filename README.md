@@ -209,17 +209,23 @@ See the [Python API guide](docs/python-api.md) for `HttpReader`, `ZipReader`, `R
 
 ## Benchmarks & PySMI Comparison
 
-**Earlier v0.6.3 candidate (runtime `0c7c451`, 2026-12-30):** On 4,820 eligible targets from the pinned
-LibreNMS corpus, strict successes changed from 4,183 to 4,177: four malformed inputs were rejected, and two
-dependent targets also failed. All six still compile permissively. Permissive
-successes rose from 4,596 to 4,599 (three
-newly accepted vendor MIBs). Correctness comparisons passed; performance
-verification is **on hold** (35 of 36 timing panels completed, one
-material inner-call guard failure and 30 inconclusive complete panels).
-See [the complete candidate evidence](docs/benchmarks.md) for the exact
-measurement and limitations. The newer parser accepts two further pinned
-vendor examples in targeted tests; the full corpus counts and timing results
-above have not been remeasured on the newer code. No speedup is claimed.
+**v0.6.3 candidate correctness (2026-12-30):** Across 4,820 eligible
+targets from the pinned LibreNMS corpus, strict successes changed from
+4,183 in v0.6.2 to 4,177 in both candidate revisions: four malformed inputs
+were rejected and two dependents blocked. Permissive successes rose from
+4,596 in v0.6.2 to 4,599 in the earlier and 4,602 in the reviewed candidate
+runtime (`affc0fe`). All 9,640 final-runtime request outcomes were independently
+reconciled, with no unclassified differences. PBN-MIB's new syntax acceptance preserves unresolved
+member names; this is not a full standards-conformance claim.
+
+See [final-candidate correctness and release gates](docs/v063-final-candidate-validation.md)
+for the exact revisions, module/sidecar differences, cache migration and
+controlled operation counts. Earlier timing evidence for runtime `0c7c451`
+is retained in [benchmarks.md](docs/benchmarks.md); performance and release
+remain **on hold**. The separate alternate runner stopped at a predeclared
+active CPU-pressure guard before measuring any candidate comparison. No overall speedup is
+claimed. Exact hosted CI also remains incomplete (macOS cancelled before
+recorded steps).
 
 The following historical benchmarks follow an apples-to-apples Python ecosystem contract: **pre-sprint baseline (`trishul-smi 0.5.3`, 2026-09-29)** vs **measured release (`trishul-smi 0.6.1`)** vs **Python ecosystem flagbearer (`pysmi 2.0.1`)**, 100% offline (`texts=ON`, JSON output, isolated virtualenvs, `PYTHONPATH` unset). These are historical v0.6.1 results, including the headline figures above; they have not been re-measured for v0.6.3.
 
