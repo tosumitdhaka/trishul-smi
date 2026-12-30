@@ -1,0 +1,83 @@
+name: One-shot SMI candidate measurement
+'on':
+  push:
+    branches: ['bench/v063-affc0fe94a1d-20261230t1437z']
+permissions:
+  contents: read
+concurrency:
+  group: 'smi-bench-affc0fe94a1d-20261230t1437z'
+  cancel-in-progress: false
+jobs:
+  measure:
+    if: >-
+      github.repository == 'tosumitdhaka/trishul-smi' &&
+      github.event.repository.id == 1224807216 &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/bench/v063-affc0fe94a1d-20261230t1437z' &&
+      github.event_name == 'push' &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Record a hard job deadline with export reserve
+        run: |
+          set -euo pipefail
+          python3 -I -c 'import os,time,pathlib; pathlib.Path(os.environ["RUNNER_TEMP"], "smi-start-monotonic").write_text(str(time.monotonic()))'
+      - name: Read the triggering commit and its parent
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          lfs: false
+          submodules: false
+      - id: freeze
+        name: Verify frozen provenance and diagnostic-only diff
+        env:
+          TRIGGER_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TRIGGER_SHA"
+          test "$(git rev-parse HEAD^)" = 'affc0fe94a1da18a71e5eb3d3d71880b9bc8fb2b'
+          test "$(git rev-parse HEAD^{tree})" != '43d8d45fc558712bd895747efd2792a66470ecf6'
+          test "$(git rev-parse HEAD^:)" = '43d8d45fc558712bd895747efd2792a66470ecf6'
+          test "$(git cat-file -p HEAD | grep -c '^parent ')" = 1
+          test -z "$(git diff --name-only HEAD^ HEAD -- . ':!.bench-once' ':!.github/workflows/smi-bench-once.yml')"
+          test -z "$(git diff --name-only --diff-filter=CDMRTUXB HEAD^ HEAD)"
+          python3 -I -c "import hashlib,pathlib; assert hashlib.sha256(pathlib.Path('.bench-once/manifest.json').read_bytes()).hexdigest()=='b79719cd56f76dbee2f56a54e49cd529316efa9d606b9cfa18a269c169c2dd7f'; assert hashlib.sha256(pathlib.Path('.bench-once/SHA256SUMS').read_bytes()).hexdigest()=='1b244345a10b597e1f3572edf42050774854ca8600e623e797b16a3854245e1a'"
+          python3 -I -c "from pathlib import Path; d=Path('.bench-once'); expected={x.split('  ',1)[1] for x in (d/'SHA256SUMS').read_text().splitlines()}|{'SHA256SUMS'}; files=list(d.rglob('*')); assert not any(x.is_symlink() for x in files); assert {x.relative_to(d).as_posix() for x in files if x.is_file()}==expected"
+          ( cd .bench-once && sha256sum --check --strict SHA256SUMS )
+      - id: py
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12.16'
+          architecture: x64
+          check-latest: false
+          allow-prereleases: false
+      - id: run
+        name: Stage inputs, prove active controls, and measure
+        env:
+          PY: ${{ steps.py.outputs.python-path }}
+        run: |
+          set -euo pipefail
+          s="$RUNNER_TEMP/smi-affc0fe94a1d-20261230t1437z"
+          mkdir -m 700 -p "$s/home" "$s/tmp" "$s/receipts"
+          "$PY" -I -c 'import sys;assert sys.version_info[:3]==(3,12,16)'
+          lib="$("$PY" -I -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')"
+          env -i PATH="$(dirname "$PY"):/usr/bin:/bin" LD_LIBRARY_PATH="$lib" HOME="$s/home" TMPDIR="$s/tmp" LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PYTHONHASHSEED=621063 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+            "$PY" -I "$GITHUB_WORKSPACE/.bench-once/driver.py" execute --manifest "$GITHUB_WORKSPACE/.bench-once/manifest.json" --work "$s" --source "$GITHUB_WORKSPACE" --job-start "$RUNNER_TEMP/smi-start-monotonic" --total-seconds 5100 --setup-seconds 720 --sentinel-seconds 480 --measure-seconds 3900
+      - name: Preserve sanitized partial and complete evidence
+        if: ${{ always() && steps.freeze.outcome == 'success' && steps.py.outcome == 'success' }}
+        env:
+          PY: ${{ steps.py.outputs.python-path }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          s="$RUNNER_TEMP/smi-affc0fe94a1d-20261230t1437z"
+          lib="$("$PY" -I -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')"
+          env -i PATH="$(dirname "$PY"):/usr/bin:/bin" LD_LIBRARY_PATH="$lib" HOME="$s/home" LANG=C.UTF-8 TZ=UTC \
+            "$PY" -I "$GITHUB_WORKSPACE/.bench-once/driver.py" export --manifest "$GITHUB_WORKSPACE/.bench-once/manifest.json" --receipts "$s/receipts" --expected-run "$RUN_ID" --attempt "$RUN_ATTEMPT" --max-log-bytes 4194304 --summary "$GITHUB_STEP_SUMMARY"

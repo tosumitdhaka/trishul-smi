@@ -1,0 +1,167 @@
+BENCHSMALL000-MIB DEFINITIONS ::= BEGIN
+IMPORTS OBJECT-TYPE, NOTIFICATION-TYPE FROM SNMPv2-SMI TEXTUAL-CONVENTION FROM SNMPv2-TC;
+benchRoot OBJECT IDENTIFIER ::= { iso 3 6 1 4 1 55555 1 }
+BenchType0 ::= TEXTUAL-CONVENTION
+ STATUS current
+ DESCRIPTION "Fixture data."
+ SYNTAX INTEGER (0..1000)
+BenchType1 ::= TEXTUAL-CONVENTION
+ STATUS current
+ DESCRIPTION "Fixture data."
+ SYNTAX INTEGER (0..1000)
+benchObj0 OBJECT-TYPE
+ SYNTAX BenchType0
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 1 }
+benchObj1 OBJECT-TYPE
+ SYNTAX BenchType1
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 2 }
+benchObj2 OBJECT-TYPE
+ SYNTAX BenchType0
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 3 }
+benchObj3 OBJECT-TYPE
+ SYNTAX BenchType1
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 4 }
+benchObj4 OBJECT-TYPE
+ SYNTAX BenchType0
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 5 }
+benchObj5 OBJECT-TYPE
+ SYNTAX BenchType1
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 6 }
+benchObj6 OBJECT-TYPE
+ SYNTAX BenchType0
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 7 }
+benchObj7 OBJECT-TYPE
+ SYNTAX BenchType1
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 8 }
+benchObj8 OBJECT-TYPE
+ SYNTAX BenchType0
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 9 }
+benchObj9 OBJECT-TYPE
+ SYNTAX BenchType1
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 10 }
+benchObj10 OBJECT-TYPE
+ SYNTAX BenchType0
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 11 }
+benchObj11 OBJECT-TYPE
+ SYNTAX BenchType1
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 12 }
+benchObj12 OBJECT-TYPE
+ SYNTAX BenchType0
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 13 }
+benchObj13 OBJECT-TYPE
+ SYNTAX BenchType1
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 14 }
+benchObj14 OBJECT-TYPE
+ SYNTAX BenchType0
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 15 }
+benchObj15 OBJECT-TYPE
+ SYNTAX BenchType1
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 16 }
+benchObj16 OBJECT-TYPE
+ SYNTAX BenchType0
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 17 }
+benchObj17 OBJECT-TYPE
+ SYNTAX BenchType1
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 18 }
+benchObj18 OBJECT-TYPE
+ SYNTAX BenchType0
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 19 }
+benchObj19 OBJECT-TYPE
+ SYNTAX BenchType1
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 20 }
+benchObj20 OBJECT-TYPE
+ SYNTAX BenchType0
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 21 }
+benchObj21 OBJECT-TYPE
+ SYNTAX BenchType1
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 22 }
+benchObj22 OBJECT-TYPE
+ SYNTAX BenchType0
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 23 }
+benchObj23 OBJECT-TYPE
+ SYNTAX BenchType1
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 24 }
+benchObj24 OBJECT-TYPE
+ SYNTAX BenchType0
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic synthetic object, same source in both versions." 
+ ::= { benchRoot 25 }
+benchNotify NOTIFICATION-TYPE
+ OBJECTS { benchObj0 }
+ STATUS current
+ DESCRIPTION "Deterministic synthetic notification."
+ ::= { benchRoot 26 }
+END

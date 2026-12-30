@@ -1,0 +1,3084 @@
+ENUMBENCH-MIB DEFINITIONS ::= BEGIN
+IMPORTS OBJECT-TYPE FROM SNMPv2-SMI TEXTUAL-CONVENTION FROM SNMPv2-TC;
+enumRoot OBJECT IDENTIFIER ::= { iso 3 6 1 4 1 55558 1 }
+PortState ::= TEXTUAL-CONVENTION
+ STATUS current
+ DESCRIPTION "Port state."
+ SYNTAX INTEGER { up(1), down(2), testing(3) }
+AdminState ::= TEXTUAL-CONVENTION
+ STATUS current
+ DESCRIPTION "Administrative state."
+ SYNTAX INTEGER { enabled(1), disabled(2) }
+enumObj000 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 1 }
+enumObj001 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 2 }
+enumObj002 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 3 }
+enumObj003 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 4 }
+enumObj004 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 5 }
+enumObj005 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 6 }
+enumObj006 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 7 }
+enumObj007 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 8 }
+enumObj008 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 9 }
+enumObj009 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 10 }
+enumObj010 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 11 }
+enumObj011 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 12 }
+enumObj012 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 13 }
+enumObj013 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 14 }
+enumObj014 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 15 }
+enumObj015 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 16 }
+enumObj016 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 17 }
+enumObj017 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 18 }
+enumObj018 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 19 }
+enumObj019 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 20 }
+enumObj020 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 21 }
+enumObj021 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 22 }
+enumObj022 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 23 }
+enumObj023 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 24 }
+enumObj024 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 25 }
+enumObj025 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 26 }
+enumObj026 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 27 }
+enumObj027 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 28 }
+enumObj028 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 29 }
+enumObj029 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 30 }
+enumObj030 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 31 }
+enumObj031 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 32 }
+enumObj032 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 33 }
+enumObj033 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 34 }
+enumObj034 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 35 }
+enumObj035 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 36 }
+enumObj036 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 37 }
+enumObj037 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 38 }
+enumObj038 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 39 }
+enumObj039 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 40 }
+enumObj040 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 41 }
+enumObj041 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 42 }
+enumObj042 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 43 }
+enumObj043 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 44 }
+enumObj044 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 45 }
+enumObj045 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 46 }
+enumObj046 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 47 }
+enumObj047 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 48 }
+enumObj048 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 49 }
+enumObj049 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 50 }
+enumObj050 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 51 }
+enumObj051 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 52 }
+enumObj052 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 53 }
+enumObj053 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 54 }
+enumObj054 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 55 }
+enumObj055 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 56 }
+enumObj056 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 57 }
+enumObj057 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 58 }
+enumObj058 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 59 }
+enumObj059 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 60 }
+enumObj060 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 61 }
+enumObj061 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 62 }
+enumObj062 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 63 }
+enumObj063 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 64 }
+enumObj064 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 65 }
+enumObj065 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 66 }
+enumObj066 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 67 }
+enumObj067 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 68 }
+enumObj068 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 69 }
+enumObj069 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 70 }
+enumObj070 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 71 }
+enumObj071 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 72 }
+enumObj072 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 73 }
+enumObj073 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 74 }
+enumObj074 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 75 }
+enumObj075 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 76 }
+enumObj076 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 77 }
+enumObj077 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 78 }
+enumObj078 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 79 }
+enumObj079 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 80 }
+enumObj080 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 81 }
+enumObj081 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 82 }
+enumObj082 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 83 }
+enumObj083 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 84 }
+enumObj084 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 85 }
+enumObj085 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 86 }
+enumObj086 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 87 }
+enumObj087 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 88 }
+enumObj088 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 89 }
+enumObj089 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 90 }
+enumObj090 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 91 }
+enumObj091 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 92 }
+enumObj092 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 93 }
+enumObj093 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 94 }
+enumObj094 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 95 }
+enumObj095 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 96 }
+enumObj096 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 97 }
+enumObj097 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 98 }
+enumObj098 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 99 }
+enumObj099 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 100 }
+enumObj100 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 101 }
+enumObj101 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 102 }
+enumObj102 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 103 }
+enumObj103 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 104 }
+enumObj104 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 105 }
+enumObj105 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 106 }
+enumObj106 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 107 }
+enumObj107 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 108 }
+enumObj108 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 109 }
+enumObj109 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 110 }
+enumObj110 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 111 }
+enumObj111 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 112 }
+enumObj112 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 113 }
+enumObj113 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 114 }
+enumObj114 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 115 }
+enumObj115 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 116 }
+enumObj116 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 117 }
+enumObj117 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 118 }
+enumObj118 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 119 }
+enumObj119 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 120 }
+enumObj120 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 121 }
+enumObj121 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 122 }
+enumObj122 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 123 }
+enumObj123 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 124 }
+enumObj124 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 125 }
+enumObj125 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 126 }
+enumObj126 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 127 }
+enumObj127 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 128 }
+enumObj128 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 129 }
+enumObj129 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 130 }
+enumObj130 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 131 }
+enumObj131 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 132 }
+enumObj132 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 133 }
+enumObj133 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 134 }
+enumObj134 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 135 }
+enumObj135 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 136 }
+enumObj136 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 137 }
+enumObj137 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 138 }
+enumObj138 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 139 }
+enumObj139 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 140 }
+enumObj140 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 141 }
+enumObj141 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 142 }
+enumObj142 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 143 }
+enumObj143 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 144 }
+enumObj144 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 145 }
+enumObj145 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 146 }
+enumObj146 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 147 }
+enumObj147 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 148 }
+enumObj148 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 149 }
+enumObj149 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 150 }
+enumObj150 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 151 }
+enumObj151 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 152 }
+enumObj152 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 153 }
+enumObj153 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 154 }
+enumObj154 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 155 }
+enumObj155 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 156 }
+enumObj156 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 157 }
+enumObj157 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 158 }
+enumObj158 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 159 }
+enumObj159 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 160 }
+enumObj160 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 161 }
+enumObj161 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 162 }
+enumObj162 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 163 }
+enumObj163 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 164 }
+enumObj164 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 165 }
+enumObj165 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 166 }
+enumObj166 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 167 }
+enumObj167 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 168 }
+enumObj168 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 169 }
+enumObj169 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 170 }
+enumObj170 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 171 }
+enumObj171 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 172 }
+enumObj172 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 173 }
+enumObj173 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 174 }
+enumObj174 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 175 }
+enumObj175 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 176 }
+enumObj176 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 177 }
+enumObj177 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 178 }
+enumObj178 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 179 }
+enumObj179 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 180 }
+enumObj180 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 181 }
+enumObj181 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 182 }
+enumObj182 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 183 }
+enumObj183 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 184 }
+enumObj184 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 185 }
+enumObj185 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 186 }
+enumObj186 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 187 }
+enumObj187 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 188 }
+enumObj188 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 189 }
+enumObj189 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 190 }
+enumObj190 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 191 }
+enumObj191 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 192 }
+enumObj192 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 193 }
+enumObj193 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 194 }
+enumObj194 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 195 }
+enumObj195 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 196 }
+enumObj196 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 197 }
+enumObj197 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 198 }
+enumObj198 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 199 }
+enumObj199 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 200 }
+enumObj200 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 201 }
+enumObj201 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 202 }
+enumObj202 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 203 }
+enumObj203 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 204 }
+enumObj204 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 205 }
+enumObj205 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 206 }
+enumObj206 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 207 }
+enumObj207 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 208 }
+enumObj208 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 209 }
+enumObj209 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 210 }
+enumObj210 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 211 }
+enumObj211 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 212 }
+enumObj212 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 213 }
+enumObj213 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 214 }
+enumObj214 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 215 }
+enumObj215 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 216 }
+enumObj216 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 217 }
+enumObj217 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 218 }
+enumObj218 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 219 }
+enumObj219 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 220 }
+enumObj220 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 221 }
+enumObj221 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 222 }
+enumObj222 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 223 }
+enumObj223 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 224 }
+enumObj224 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 225 }
+enumObj225 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 226 }
+enumObj226 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 227 }
+enumObj227 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 228 }
+enumObj228 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 229 }
+enumObj229 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 230 }
+enumObj230 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 231 }
+enumObj231 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 232 }
+enumObj232 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 233 }
+enumObj233 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 234 }
+enumObj234 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 235 }
+enumObj235 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 236 }
+enumObj236 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 237 }
+enumObj237 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 238 }
+enumObj238 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 239 }
+enumObj239 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 240 }
+enumObj240 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 241 }
+enumObj241 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 242 }
+enumObj242 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 243 }
+enumObj243 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 244 }
+enumObj244 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 245 }
+enumObj245 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 246 }
+enumObj246 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 247 }
+enumObj247 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 248 }
+enumObj248 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 249 }
+enumObj249 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 250 }
+enumObj250 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 251 }
+enumObj251 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 252 }
+enumObj252 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 253 }
+enumObj253 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 254 }
+enumObj254 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 255 }
+enumObj255 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 256 }
+enumObj256 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 257 }
+enumObj257 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 258 }
+enumObj258 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 259 }
+enumObj259 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 260 }
+enumObj260 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 261 }
+enumObj261 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 262 }
+enumObj262 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 263 }
+enumObj263 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 264 }
+enumObj264 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 265 }
+enumObj265 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 266 }
+enumObj266 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 267 }
+enumObj267 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 268 }
+enumObj268 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 269 }
+enumObj269 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 270 }
+enumObj270 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 271 }
+enumObj271 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 272 }
+enumObj272 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 273 }
+enumObj273 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 274 }
+enumObj274 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 275 }
+enumObj275 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 276 }
+enumObj276 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 277 }
+enumObj277 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 278 }
+enumObj278 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 279 }
+enumObj279 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 280 }
+enumObj280 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 281 }
+enumObj281 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 282 }
+enumObj282 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 283 }
+enumObj283 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 284 }
+enumObj284 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 285 }
+enumObj285 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 286 }
+enumObj286 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 287 }
+enumObj287 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 288 }
+enumObj288 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 289 }
+enumObj289 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 290 }
+enumObj290 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 291 }
+enumObj291 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 292 }
+enumObj292 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 293 }
+enumObj293 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 294 }
+enumObj294 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 295 }
+enumObj295 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 296 }
+enumObj296 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 297 }
+enumObj297 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 298 }
+enumObj298 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 299 }
+enumObj299 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 300 }
+enumObj300 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 301 }
+enumObj301 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 302 }
+enumObj302 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 303 }
+enumObj303 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 304 }
+enumObj304 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 305 }
+enumObj305 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 306 }
+enumObj306 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 307 }
+enumObj307 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 308 }
+enumObj308 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 309 }
+enumObj309 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 310 }
+enumObj310 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 311 }
+enumObj311 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 312 }
+enumObj312 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 313 }
+enumObj313 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 314 }
+enumObj314 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 315 }
+enumObj315 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 316 }
+enumObj316 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 317 }
+enumObj317 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 318 }
+enumObj318 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 319 }
+enumObj319 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 320 }
+enumObj320 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 321 }
+enumObj321 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 322 }
+enumObj322 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 323 }
+enumObj323 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 324 }
+enumObj324 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 325 }
+enumObj325 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 326 }
+enumObj326 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 327 }
+enumObj327 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 328 }
+enumObj328 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 329 }
+enumObj329 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 330 }
+enumObj330 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 331 }
+enumObj331 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 332 }
+enumObj332 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 333 }
+enumObj333 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 334 }
+enumObj334 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 335 }
+enumObj335 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 336 }
+enumObj336 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 337 }
+enumObj337 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 338 }
+enumObj338 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 339 }
+enumObj339 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 340 }
+enumObj340 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 341 }
+enumObj341 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 342 }
+enumObj342 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 343 }
+enumObj343 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 344 }
+enumObj344 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 345 }
+enumObj345 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 346 }
+enumObj346 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 347 }
+enumObj347 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 348 }
+enumObj348 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 349 }
+enumObj349 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 350 }
+enumObj350 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 351 }
+enumObj351 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 352 }
+enumObj352 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 353 }
+enumObj353 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 354 }
+enumObj354 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 355 }
+enumObj355 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 356 }
+enumObj356 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 357 }
+enumObj357 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 358 }
+enumObj358 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 359 }
+enumObj359 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 360 }
+enumObj360 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 361 }
+enumObj361 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 362 }
+enumObj362 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 363 }
+enumObj363 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 364 }
+enumObj364 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 365 }
+enumObj365 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 366 }
+enumObj366 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 367 }
+enumObj367 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 368 }
+enumObj368 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 369 }
+enumObj369 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 370 }
+enumObj370 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 371 }
+enumObj371 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 372 }
+enumObj372 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 373 }
+enumObj373 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 374 }
+enumObj374 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 375 }
+enumObj375 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 376 }
+enumObj376 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 377 }
+enumObj377 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 378 }
+enumObj378 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 379 }
+enumObj379 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 380 }
+enumObj380 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 381 }
+enumObj381 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 382 }
+enumObj382 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 383 }
+enumObj383 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 384 }
+enumObj384 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 385 }
+enumObj385 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 386 }
+enumObj386 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 387 }
+enumObj387 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 388 }
+enumObj388 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 389 }
+enumObj389 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 390 }
+enumObj390 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 391 }
+enumObj391 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 392 }
+enumObj392 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 393 }
+enumObj393 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 394 }
+enumObj394 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 395 }
+enumObj395 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 396 }
+enumObj396 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 397 }
+enumObj397 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 398 }
+enumObj398 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 399 }
+enumObj399 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 400 }
+enumObj400 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 401 }
+enumObj401 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 402 }
+enumObj402 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 403 }
+enumObj403 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 404 }
+enumObj404 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 405 }
+enumObj405 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 406 }
+enumObj406 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 407 }
+enumObj407 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 408 }
+enumObj408 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 409 }
+enumObj409 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 410 }
+enumObj410 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 411 }
+enumObj411 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 412 }
+enumObj412 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 413 }
+enumObj413 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 414 }
+enumObj414 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 415 }
+enumObj415 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 416 }
+enumObj416 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 417 }
+enumObj417 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 418 }
+enumObj418 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 419 }
+enumObj419 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 420 }
+enumObj420 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 421 }
+enumObj421 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 422 }
+enumObj422 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 423 }
+enumObj423 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 424 }
+enumObj424 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 425 }
+enumObj425 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 426 }
+enumObj426 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 427 }
+enumObj427 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 428 }
+enumObj428 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 429 }
+enumObj429 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 430 }
+enumObj430 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 431 }
+enumObj431 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 432 }
+enumObj432 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 433 }
+enumObj433 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 434 }
+enumObj434 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 435 }
+enumObj435 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 436 }
+enumObj436 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 437 }
+enumObj437 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 438 }
+enumObj438 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 439 }
+enumObj439 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 440 }
+enumObj440 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 441 }
+enumObj441 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 442 }
+enumObj442 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 443 }
+enumObj443 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 444 }
+enumObj444 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 445 }
+enumObj445 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 446 }
+enumObj446 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 447 }
+enumObj447 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 448 }
+enumObj448 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 449 }
+enumObj449 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 450 }
+enumObj450 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 451 }
+enumObj451 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 452 }
+enumObj452 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 453 }
+enumObj453 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 454 }
+enumObj454 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 455 }
+enumObj455 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 456 }
+enumObj456 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 457 }
+enumObj457 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 458 }
+enumObj458 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 459 }
+enumObj459 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 460 }
+enumObj460 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 461 }
+enumObj461 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 462 }
+enumObj462 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 463 }
+enumObj463 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 464 }
+enumObj464 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 465 }
+enumObj465 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 466 }
+enumObj466 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 467 }
+enumObj467 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 468 }
+enumObj468 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 469 }
+enumObj469 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 470 }
+enumObj470 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 471 }
+enumObj471 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 472 }
+enumObj472 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 473 }
+enumObj473 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 474 }
+enumObj474 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 475 }
+enumObj475 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 476 }
+enumObj476 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 477 }
+enumObj477 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 478 }
+enumObj478 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 479 }
+enumObj479 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 480 }
+enumObj480 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 481 }
+enumObj481 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 482 }
+enumObj482 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 483 }
+enumObj483 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 484 }
+enumObj484 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 485 }
+enumObj485 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 486 }
+enumObj486 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 487 }
+enumObj487 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 488 }
+enumObj488 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 489 }
+enumObj489 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 490 }
+enumObj490 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 491 }
+enumObj491 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 492 }
+enumObj492 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 493 }
+enumObj493 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 494 }
+enumObj494 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 495 }
+enumObj495 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 496 }
+enumObj496 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 497 }
+enumObj497 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 498 }
+enumObj498 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 499 }
+enumObj499 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 500 }
+enumObj500 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 501 }
+enumObj501 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 502 }
+enumObj502 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 503 }
+enumObj503 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 504 }
+enumObj504 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 505 }
+enumObj505 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 506 }
+enumObj506 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 507 }
+enumObj507 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 508 }
+enumObj508 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 509 }
+enumObj509 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 510 }
+enumObj510 OBJECT-TYPE
+ SYNTAX PortState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 511 }
+enumObj511 OBJECT-TYPE
+ SYNTAX AdminState
+ MAX-ACCESS read-only
+ STATUS current
+ DESCRIPTION "Deterministic enum-rich fixture; no external source." 
+ ::= { enumRoot 512 }
+END
