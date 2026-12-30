@@ -1,0 +1,79 @@
+name: Hosted release benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Reviewed full commit SHA or version tag (auto = current main)
+        type: string
+        default: auto
+      baseline:
+        description: Published stable predecessor, or a pinned version tag/full commit SHA
+        type: string
+        default: previous
+      profile:
+        description: Informational smoke or the predeclared full comparison
+        type: choice
+        options: [smoke, full]
+        default: smoke
+  schedule:
+    - cron: '23 3 * * 1'
+  push:
+    branches: [main]
+    paths: ['trishul_smi/**', 'pyproject.toml', 'benchmarks/ci/**', '.github/workflows/benchmark.yml']
+  pull_request:
+    branches: [main]
+    paths: ['benchmarks/ci/**', '.github/workflows/benchmark.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Check benchmark protocol (no timing)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12.16'
+      - name: Offline unit and syntax checks
+        run: |
+          bash -n benchmarks/ci/run.sh
+          python -I -B -m unittest discover -s benchmarks/ci -p 'test_*.py'
+
+  compare:
+    name: Same-VM paired comparison (informational)
+    needs: validate
+    if: github.repository == 'tosumitdhaka/trishul-smi' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.profile == 'full') && 105 || 32 }}
+    concurrency:
+      group: smi-linux-release-benchmark
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12.16'
+      - name: Resolve exact revisions, require equivalent output, compare on one VM
+        env:
+          BENCH_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          CANDIDATE: ${{ inputs.candidate || 'auto' }}
+          BASELINE: ${{ inputs.baseline || 'previous' }}
+          PROFILE: ${{ inputs.profile || (github.event_name == 'schedule' && 'full') || 'smoke' }}
+        run: bash benchmarks/ci/run.sh
+      - name: Preserve evidence even when the comparison is inconclusive
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smi-benchmark-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/smi-bench-report/
+          if-no-files-found: warn
+          retention-days: 30
