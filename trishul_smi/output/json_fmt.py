@@ -20,6 +20,10 @@ from trishul_smi.models.mib_type import MibType
 from trishul_smi.output.json_contract import derive_nodetypes, object_class, runtime_oid
 from trishul_smi.output.json_ir import JsonArtifactMetadata, make_json_artifact_metadata
 
+# Keep at most this many derived-type lookup results during one module emit.
+# All-unique vendor type names must not add unbounded temporary memory.
+_MAX_ENUM_LOOKUPS = 128
+
 # Collapse multi-line integer arrays: [ \n  1,\n  3,\n  ... \n] → [1, 3, ...]
 #
 # SAFETY INVARIANT — this regex rewrites the SERIALIZED bytes, so it may only
@@ -202,6 +206,7 @@ def _obj_dict(
     modules_by_name: Mapping[str, MibModule] | None = None,
     aliases: Mapping[str, str] | None = None,
     import_maps: dict[str, dict[str, str]] | None = None,
+    enum_lookups: dict[str, dict[str, int] | None] | None = None,
 ) -> dict[str, Any]:
     module_name = module.name
     d: dict[str, Any] = {
@@ -222,8 +227,13 @@ def _obj_dict(
     if o.constraints is not None:
         d["constraints"] = o.constraints
     enums = _enum_map(o.constraints)
-    if enums is None and o.object_type == "OBJECT-TYPE":
-        enums = _resolve_tc_enums(o.syntax, module, modules_by_name, aliases, import_maps)
+    if enums is None and o.object_type == "OBJECT-TYPE" and o.syntax:
+        if enum_lookups is not None and o.syntax in enum_lookups:
+            enums = enum_lookups[o.syntax]
+        else:
+            enums = _resolve_tc_enums(o.syntax, module, modules_by_name, aliases, import_maps)
+            if enum_lookups is not None and len(enum_lookups) < _MAX_ENUM_LOOKUPS:
+                enum_lookups[o.syntax] = enums
     if enums is not None:
         d["enums"] = enums
     if o.units is not None:
@@ -293,6 +303,9 @@ class JsonFormatter:
             name_to_mod = module.import_reverse_map()
             import_maps = {module.name: name_to_mod}
 
+        # A TC may be local or imported; its owner is implicit in this single
+        # synchronous format() call. Do not share mutable models across calls.
+        enum_lookups: dict[str, dict[str, int] | None] = {}
         payload: dict[str, Any] = {
             "module": module.name,
             "language": module.language,
@@ -311,6 +324,7 @@ class JsonFormatter:
                     self._modules_by_name,
                     self._aliases,
                     import_maps,
+                    enum_lookups,
                 )
                 for k, v in module.objects.items()
             },

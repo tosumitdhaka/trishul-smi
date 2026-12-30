@@ -25,7 +25,8 @@ OBJECT_TYPE_TO_CLASS: dict[str, str] = {
 
 def object_class(object_type: str) -> str:
     """Return the JSON `class` value for an ASN.1 object type."""
-    return OBJECT_TYPE_TO_CLASS.get(object_type, object_type.lower().replace("-", ""))
+    known = OBJECT_TYPE_TO_CLASS.get(object_type)
+    return known if known is not None else object_type.lower().replace("-", "")
 
 
 def runtime_oid(obj: MibObject) -> str | None:
