@@ -423,7 +423,7 @@ ccObj OBJECT-TYPE
     ::= { ccMIB 1 }
 
 ccGrp OBJECT-GROUP
-    OBJECTS { ccObj, }
+    OBJECTS { ccObj }
     STATUS      current
     DESCRIPTION "Sample group."
     ::= { ccMIB 2 }

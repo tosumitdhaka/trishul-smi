@@ -46,9 +46,9 @@ from trishul_smi.models.mib_module import MibModule
 from trishul_smi.models.mib_object import MibObject
 from trishul_smi.models.mib_type import MibType
 
-# Bump whenever the on-disk cache payload format changes in a way that
-# invalidates previously-cached entries.
-CACHE_SCHEMA_VERSION = 2
+# Bump for incompatible payload changes or changes to parse results,
+# acceptance rules, or warnings. Cache hits do not re-run the parser.
+CACHE_SCHEMA_VERSION = 3
 
 # Retry parameters for Windows WinError 5 (Access is denied) on concurrent replace().
 _REPLACE_MAX_ATTEMPTS = 5

@@ -73,7 +73,7 @@ description_clause : "DESCRIPTION" QUOTED_STRING
 
 index_clause : index_part | augments_part
 index_part   : "INDEX" "{" index_list "}"
-index_list   : index_item ("," index_item)* [","]
+index_list   : index_item ("," index_item)* [trailing_comma]
 index_item   : ["IMPLIED"] (LOWER_ID | syntax_type)
 augments_part: "AUGMENTS" "{" LOWER_ID "}"
 

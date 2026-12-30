@@ -453,10 +453,29 @@ def build_sequence_trailing_comma_error(
     dialect: str,
 ) -> ParseError:
     """Build an enriched :class:`ParseError` for a trailing comma in a ``SEQUENCE`` block."""
-    token = ","
+    return build_token_error(
+        ",",
+        line=line,
+        column=column,
+        source=source,
+        dialect=dialect,
+        expected=("'}'",),
+        hint=HINT_SEQUENCE_TRAILING_COMMA,
+    )
+
+
+def build_token_error(
+    token: str,
+    *,
+    line: int | None,
+    column: int | None,
+    source: str,
+    dialect: str,
+    expected: tuple[str, ...],
+    hint: str,
+) -> ParseError:
+    """Attach source coordinates and an excerpt to a token rejected in strict mode."""
     excerpt = _build_excerpt(source, line, column)
-    expected = ("'}'",)
-    hint = HINT_SEQUENCE_TRAILING_COMMA
 
     loc = f"Line {line if line is not None else '?'}, col {column if column is not None else '?'}"
     parts = [

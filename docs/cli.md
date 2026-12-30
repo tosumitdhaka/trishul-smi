@@ -34,11 +34,15 @@ Compile one or more MIBs and all their transitive dependencies.
 | `--retries` | `3` | HTTP retry count on transient failure. |
 | `--no-texts` | off | Omit description, organization, and contact text from output for leaner files. Structural metadata (OIDs, dates, types) is always preserved. |
 | `--reproducible` | off | Pin `generated_at` to a fixed epoch so repeated compiles of the same source produce byte-identical output files. |
-| `--permissive` | off | Accept non-strict vendor SMI constructs (uppercase-initial enumeration/BITS labels, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, and trailing commas in `SEQUENCE` definitions) and emit warnings instead of parse errors. Uses an isolated cache key. |
+| `--permissive` | off | Warn instead of failing on enumeration/BITS labels with an uppercase initial or a trailing hyphen, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, and trailing commas in `SEQUENCE`, `OBJECTS` or `INDEX` lists. Uses an isolated cache key. |
 | `--list-formats` | — | Print built-in and discovered plugin output formats and exit 0. No MIB names or `--mib-dir` required. |
 | `-v` / `--verbose` | — | Show output file paths per module. |
 | `--watch` | off | Watch MIB source files for changes and recompile only the changed module and its dependents. Requires explicit MIB names or at least one `--mib-dir`. |
 | `--help` | — | Show help and exit. |
+
+**Upgrading a compiled cache:** When parser rules change, incompatible cache entries
+are discarded, even with `--cache-ttl-days 0`. Recompile once with the MIB source
+available before relying on offline fallback; a local `--mib-dir` is sufficient.
 
 **Exit codes:** `0` all compiled — `1` any failure — `2` bad option or no source configured.
 
@@ -276,7 +280,7 @@ Safety rules:
 | `--max-mib-size` | `10485760` | Maximum MIB source size in bytes. |
 | `--timeout` | `30.0` | HTTP timeout in seconds. |
 | `--retries` | `3` | HTTP retry count on transient failure. |
-| `--permissive` | off | Accept non-strict vendor SMI constructs (uppercase-initial enumeration/BITS labels, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, and trailing commas in `SEQUENCE` definitions) and emit warnings instead of parse errors. |
+| `--permissive` | off | Warn instead of failing on enumeration/BITS labels with an uppercase initial or a trailing hyphen, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, and trailing commas in `SEQUENCE`, `OBJECTS` or `INDEX` lists. |
 | `--help` | — | Show help and exit. |
 
 **Exit codes:** `0` no findings and no unresolved modules (with `--fail-level

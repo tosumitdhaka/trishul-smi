@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pytest
 
+from trishul_smi.errors import ParseError
 from trishul_smi.models.mib_module import MibModule
 from trishul_smi.parser.smi_parser import SmiParser
 
@@ -1285,8 +1286,12 @@ myIdx2 OBJECT-TYPE
 
 END
 """
-        m = _parse(mib_text)
+        with pytest.raises(ParseError, match="trailing comma in INDEX"):
+            _parse(mib_text)
+
+        m = _parser.parse(mib_text, permissive=True)
         assert m.objects["myEntry2"].index == ["myIdx2"]
+        assert any("trailing comma in INDEX" in w for w in m.warnings)
 
     def test_bits_trailing_comma_smiv2(self):
         mib_text = """
