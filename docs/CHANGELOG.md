@@ -24,6 +24,17 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   thanks to [@Beehtrix]): when two sources declare the same module name, cache
   provenance now follows the surviving module, so a fresh winner reports
   `compiled` and a cached winner reports `cached`.
+- **Qualified OIDs across circular imports** ([#80]): retry unresolved local
+  and explicitly imported OID parents within each actual strongly connected
+  import component before resolving downstream dependents. Resolvable chains
+  now receive their absolute OIDs; missing parents and genuinely cyclic OIDs
+  remain unresolved. Ordinary acyclic lookup and the unqualified lookup
+  policy are unchanged.
+- **Uppercase SMIv2 NOTIFICATION-TYPE descriptors** ([#100], notification
+  bucket only): strict mode rejects them with a source-located error;
+  `--permissive` retains non-reserved names with their original case,
+  notification contents and line-numbered warnings. Reserved ASN.1/SMI
+  keywords remain rejected in both modes.
 
 ### Changed
 
@@ -40,7 +51,13 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Rust parser parity for empty binary/hexadecimal literals remains separate
   ([#101]); this release changes only the Python compiler.
-- Other deferred parser/formatter work remains listed below.
+- [#100] remains open: trailing commas before `FROM` in IMPORTS are not
+  included, and the other vendor syntax buckets are deferred. The broader
+  vendor/parser work in [#78] and strict enum/BITS trailing commas (#87)
+  remain deferred.
+- See the [v0.6.3 candidate benchmark evidence](benchmarks.md) for the
+  completed correctness comparison and the incomplete performance gate
+  (HOLD; no overall speedup or regression-free claim).
 
 ---
 
@@ -1118,11 +1135,14 @@ See [roadmap.md](roadmap.md) for the full list of planned v0.2.0 improvements.
 [0.6.2]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.2
 [0.6.3]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.3
 [#77]: https://github.com/tosumitdhaka/trishul-smi/pull/77
+[#78]: https://github.com/tosumitdhaka/trishul-smi/issues/78
 [#79]: https://github.com/tosumitdhaka/trishul-smi/pull/79
+[#80]: https://github.com/tosumitdhaka/trishul-smi/issues/80
 [#82]: https://github.com/tosumitdhaka/trishul-smi/issues/82
 [#83]: https://github.com/tosumitdhaka/trishul-smi/pull/83
 [#84]: https://github.com/tosumitdhaka/trishul-smi/pull/84
 [#85]: https://github.com/tosumitdhaka/trishul-smi/pull/85
+[#100]: https://github.com/tosumitdhaka/trishul-smi/issues/100
 [#101]: https://github.com/tosumitdhaka/trishul-smi/issues/101
 [#103]: https://github.com/tosumitdhaka/trishul-smi/pull/103
 [#105]: https://github.com/tosumitdhaka/trishul-smi/pull/105

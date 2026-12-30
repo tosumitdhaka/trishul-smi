@@ -347,13 +347,18 @@ Pre-flight MIB input validation, smart `--mib-dir` auto-discovery, and permissiv
 |------|--------|-------|
 | Python parser edge cases and compiled-cache schema 3 | done | #105: trailing label hyphens and INDEX/OBJECTS commas; strict errors and permissive warnings; empty OCTET STRING controls; mandatory source-backed recache. |
 | Resolver collision cache provenance | done | #82, #84: the reported cache status follows surviving content. |
+| Qualified OIDs across import cycles | done | #80: bounded local/explicit import parent resolution within each true SCC; unresolved cycles stay unresolved. |
+| Vendor notification descriptors | done | #100 notification bucket only: uppercase-initial non-reserved SMIv2 NOTIFICATION-TYPE descriptors in permissive mode; source-located strict rejection. |
 | Release-action pin and README contributor badge | done | #103; XERJ Corpus Hub badge. |
-| Version bump, documentation, release checks | in progress | Candidate only; publication follows the release checklist. |
+| Version bump, documentation, release checks | in progress | Candidate only. Correctness passed; performance guard on HOLD. See [benchmark evidence](benchmarks.md). |
 
 ## Backlog
 
 Items are promoted into per-release plans (see `docs/plans/`):
 
+- **Deferred vendor syntax:** #100 IMPORTS commas before FROM and all other
+  buckets beyond notification descriptors remain open; broader #78 vendor
+  parser/resolution work remains deferred.
 - **Deferred parser and formatter scope:** #87 strict enum/BITS trailing commas
   remain backward-compatible; #95.1 formatter subclass check and #95.3 strict
   SMIv1 uppercase TRAP-TYPE descriptor validation remain deferred. #101 Rust

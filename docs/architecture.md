@@ -276,6 +276,11 @@ labels and descriptors, trailing SEQUENCE commas, and (v0.6.3) trailing hyphens
 in INTEGER/BITS labels or trailing INDEX/OBJECTS commas are warned about instead
 of rejected. The newly checked OBJECTS lists are those in NOTIFICATION-TYPE and
 OBJECT-GROUP; the separate enum/BITS trailing-comma behavior is unchanged.
+Uppercase-initial SMIv2 NOTIFICATION-TYPE descriptors are accepted only in
+permissive mode, with a source-located warning and original descriptor,
+OID, members, status and description preserved. Reserved descriptor
+keywords are rejected even in permissive mode; the IMPORTS comma grammar
+is unchanged.
 
 Warnings flow through the full pipeline: transformer → `MibModule.warnings` → cache
 (serialised so cached and fresh compiles are consistent) → `CompileResult.warnings` → CLI
@@ -318,6 +323,19 @@ class MibResolver:
 3. Cycle-tolerant topological sort (`topological_sort_with_cycles()` in `resolver/dependency.py`) — import edges are mapped through the alias map first (#39), strongly connected components are condensed via iterative Tarjan's algorithm into a condensation DAG so circular (including chained and deep >1,000-node) MIB imports compile gracefully with non-fatal cycle warnings, and Kahn's algorithm with `sorted()` produces deterministic output
 4. `topological_sort()` remains strict and backwards-compatible, raising `CircularDependencyError` (carrying the cycle members) on cycles
 5. `MibSizeLimitError` propagates immediately; per-module fetch/parse failures are collected in `ResolveResult.errors`
+
+**OID resolution across import cycles (#80):** The compiler passes the
+resolver's cycle-member hint and authoritative alias table to the OID
+resolver. The linter passes authoritative aliases and discovers components
+as required. A known acyclic compiler hint avoids additional component
+discovery.
+For an actual cyclic strongly connected component, the local first pass
+is followed by a bounded queue of unresolved local/explicitly imported
+parent edges, keyed by (provider module, symbol). Each ready edge is
+consumed once and publishes the resolved absolute OID before downstream
+components are processed. Distinct cyclic components remain separate;
+missing parents and true OID cycles have no ready seed and stay unresolved.
+This does not extend unqualified lookups to unrelated modules.
 
 **`MibCache`:**
 - Compiled disk cache at `~/.cache/trishul-smi/compiled/<mib>.json`; `orjson` serialization (no pickle)

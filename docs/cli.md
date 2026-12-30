@@ -34,7 +34,7 @@ Compile one or more MIBs and all their transitive dependencies.
 | `--retries` | `3` | HTTP retry count on transient failure. |
 | `--no-texts` | off | Omit description, organization, and contact text from output for leaner files. Structural metadata (OIDs, dates, types) is always preserved. |
 | `--reproducible` | off | Pin `generated_at` to a fixed epoch so repeated compiles of the same source produce byte-identical output files. |
-| `--permissive` | off | Warn instead of failing on enumeration/BITS labels with an uppercase initial or a trailing hyphen, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, and trailing commas in `SEQUENCE`, `OBJECTS` or `INDEX` lists. Uses an isolated cache key. |
+| `--permissive` | off | Warn instead of failing on enumeration/BITS labels with an uppercase initial or a trailing hyphen, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, uppercase-initial non-reserved SMIv2 `NOTIFICATION-TYPE` descriptors, and trailing commas in `SEQUENCE`, `OBJECTS` or `INDEX` lists. Uses an isolated cache key. |
 | `--list-formats` | — | Print built-in and discovered plugin output formats and exit 0. No MIB names or `--mib-dir` required. |
 | `-v` / `--verbose` | — | Show output file paths per module. |
 | `--watch` | off | Watch MIB source files for changes and recompile only the changed module and its dependents. Requires explicit MIB names or at least one `--mib-dir`. |
@@ -280,7 +280,7 @@ Safety rules:
 | `--max-mib-size` | `10485760` | Maximum MIB source size in bytes. |
 | `--timeout` | `30.0` | HTTP timeout in seconds. |
 | `--retries` | `3` | HTTP retry count on transient failure. |
-| `--permissive` | off | Warn instead of failing on enumeration/BITS labels with an uppercase initial or a trailing hyphen, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, and trailing commas in `SEQUENCE`, `OBJECTS` or `INDEX` lists. |
+| `--permissive` | off | Warn instead of failing on enumeration/BITS labels with an uppercase initial or a trailing hyphen, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, uppercase-initial non-reserved SMIv2 `NOTIFICATION-TYPE` descriptors, and trailing commas in `SEQUENCE`, `OBJECTS` or `INDEX` lists. |
 | `--help` | — | Show help and exit. |
 
 **Exit codes:** `0` no findings and no unresolved modules (with `--fail-level
@@ -425,7 +425,7 @@ output files. Directories are expanded to non-dotfile regular files in sorted or
 | Option | Default | Description |
 |---|---|---|
 | `--fast` | off | Run fast structural MIB header sniffing only (`is_mib_file()`; skips full ASN.1 parsing and Lark import). |
-| `--permissive` | off | Accept non-strict vendor SMI constructs in supported dialects and emit warnings instead of parse errors. |
+| `--permissive` | off | Accept supported non-strict vendor SMI constructs and emit warnings instead of parse errors, including uppercase-initial non-reserved SMIv2 NOTIFICATION-TYPE descriptors. |
 | `-f` / `--format` | `text` | Output format: `text` (default) or `json` (raw `orjson` to stdout without `rich`). |
 | `--help` | — | Show help and exit. |
 
