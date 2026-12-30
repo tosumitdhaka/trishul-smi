@@ -1,6 +1,6 @@
 # trishul-smi — Architecture
 
-> **Last updated:** 2026-12-05
+> **Last updated:** 2026-12-30
 
 ---
 
@@ -271,6 +271,12 @@ the source line number) rather than failing:
 - `BIT STRING { start(1), ... }` — the ASN.1 singular form; accepted as an alias for the
   SMIv2 `BITS { ... }` construct.
 
+With opt-in `permissive=True`, vendor deviations such as uppercase-initial enum/BITS
+labels and descriptors, trailing SEQUENCE commas, and (v0.6.3) trailing hyphens
+in INTEGER/BITS labels or trailing INDEX/OBJECTS commas are warned about instead
+of rejected. The newly checked OBJECTS lists are those in NOTIFICATION-TYPE and
+OBJECT-GROUP; the separate enum/BITS trailing-comma behavior is unchanged.
+
 Warnings flow through the full pipeline: transformer → `MibModule.warnings` → cache
 (serialised so cached and fresh compiles are consistent) → `CompileResult.warnings` → CLI
 (per-module warning count in the result table, full details below it).
@@ -314,11 +320,13 @@ class MibResolver:
 5. `MibSizeLimitError` propagates immediately; per-module fetch/parse failures are collected in `ResolveResult.errors`
 
 **`MibCache`:**
-- Disk cache at `~/.cache/trishul-smi/<mib>.json`; `orjson` serialization (no pickle)
+- Compiled disk cache at `~/.cache/trishul-smi/compiled/<mib>.json`; `orjson` serialization (no pickle)
 - Atomic writes via a uniquely-named `tempfile.mkstemp` temp file + rename (`rename(2)` on POSIX)
 - Invalidation by file mtime + configurable TTL; corrupted/unreadable files self-heal on next miss
 - Content fingerprinting (issue #12): each entry records the sha256 of the source text it was parsed from, and `get()` treats a fingerprint mismatch as a miss — the resolver always fetches first, so the cache saves parsing only (never fetch-avoidance), guaranteeing updated files can never serve stale entries
-- Offline fallback (v0.4.10): on a true `MibNotFoundError`, a warm, non-expired cache entry is served with a "source unavailable" warning; transport failures (`NetworkError`) never fall back
+- The fingerprint distinguishes strict and permissive parses. Cache schema versions also invalidate incompatible payloads or parser semantics, even with an unchanged source, mode and unlimited TTL. v0.6.3 bumps the compiled cache schema from 2 to 3; this is independent of the JSON IR artifact schema and the Lark grammar cache.
+- Offline fallback (v0.4.10): on a true `MibNotFoundError`, a warm compatible-schema, non-expired cache entry may be served with a "source unavailable" warning. Strict mode never uses a permissive-only cached parse; transport failures (`NetworkError`) never fall back. Recompile once with source available after a cache schema bump.
+- A declared-name collision records cache provenance with the surviving module (#82, #84); a fresh winner clears a stale cached marker.
 
 ---
 

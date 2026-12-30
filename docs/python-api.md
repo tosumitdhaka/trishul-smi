@@ -87,13 +87,18 @@ asyncio.run(main())
 dependencies.
 
 - `compiled`: the module was parsed and any requested outputs were written.
-- `cached`: the module was served from the compiled-module cache via a source-fingerprint match; not re-parsed.
+- `cached`: the surviving module was served from the compiled-module cache (source-fingerprint match or compatible offline fallback); not re-parsed.
 - `missing`: the module could not be found in any configured reader.
 - `failed`: parsing, resolution, network, or output emission failed.
 
 Each result also carries `output_paths`, `warnings`, `error`, `is_dependency`,
 `missing_dependencies`, and `source_path` (the local `Path` that supplied the module, or
 `None` for non-local sources).
+
+An upgrade to v0.6.3 discards compiled cache schema-2 entries, including entries
+with `cache_ttl_days=0` or unavailable source. Recompile once with a source
+available before using the offline fallback. Schema-3 entries remain reusable
+under the usual fingerprint and strict/permissive-mode checks.
 
 ---
 

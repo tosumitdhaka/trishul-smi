@@ -135,6 +135,13 @@ Hint: Named-number label must start with a lowercase letter (RFC 2578 §7.1.4).
   |         ^
 ```
 
+**Upgrading from v0.6.2:** v0.6.3 also rejects trailing hyphens in INTEGER/BITS
+labels and trailing commas in INDEX and OBJECTS lists in strict mode.
+Use `--permissive` for vendor MIBs that need those constructs, with warnings.
+The compiled cache is invalidated once on upgrade; rebuild it with MIB sources
+available before relying on offline fallback, even if the cache TTL is zero.
+See the [changelog](docs/CHANGELOG.md#063--2026-12-30).
+
 ---
 
 ## CLI Commands
@@ -193,13 +200,13 @@ See the [Python API guide](docs/python-api.md) for `HttpReader`, `ZipReader`, `R
 
 ## Benchmarks & PySMI Comparison
 
-All benchmarks below follow an apples-to-apples Python ecosystem contract: **pre-sprint baseline (`trishul-smi 0.5.3`, 2026-09-29)** vs **current release (`trishul-smi 0.6.1`)** vs **Python ecosystem flagbearer (`pysmi 2.0.1`)**, 100% offline (`texts=ON`, JSON output, isolated virtualenvs, `PYTHONPATH` unset).
+All benchmarks below follow an apples-to-apples Python ecosystem contract: **pre-sprint baseline (`trishul-smi 0.5.3`, 2026-09-29)** vs **measured release (`trishul-smi 0.6.1`)** vs **Python ecosystem flagbearer (`pysmi 2.0.1`)**, 100% offline (`texts=ON`, JSON output, isolated virtualenvs, `PYTHONPATH` unset). These are historical v0.6.1 results, including the headline figures above; they have not been re-measured for v0.6.3.
 
 ### CLI Startup, Pre-Flight Check & Synthetic Compilation (`v0.5.3` vs `v0.6.1` vs `pysmi 2.0.1`)
 
 Measured on Linux x86_64 (Intel Xeon 6985P-C, 2 vCPUs, 7.8 GiB RAM, Python 3.13.18), **5-run medians** with 100% compiled-module count verification:
 
-| Workload | v0.5.3 (Pre-Sprint) | v0.6.1 (Current) | pysmi 2.0.1 | vs v0.5.3 | vs pysmi |
+| Workload | v0.5.3 (Pre-Sprint) | v0.6.1 (Measured) | pysmi 2.0.1 | vs v0.5.3 | vs pysmi |
 |---|---:|---:|---:|---:|---:|
 | CLI `--version`¹ | 483.3 ms | **14.6 ms** | 228.9 ms | **33.2×** | **15.7×** |
 | CLI `--help` | 313.1 ms | **69.9 ms** | 167.4 ms | **4.48×** | **2.40×** |

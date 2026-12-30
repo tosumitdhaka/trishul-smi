@@ -425,7 +425,7 @@ output files. Directories are expanded to non-dotfile regular files in sorted or
 | Option | Default | Description |
 |---|---|---|
 | `--fast` | off | Run fast structural MIB header sniffing only (`is_mib_file()`; skips full ASN.1 parsing and Lark import). |
-| `--permissive` | off | Accept non-strict vendor SMIv2 constructs and emit warnings instead of parse errors. |
+| `--permissive` | off | Accept non-strict vendor SMI constructs in supported dialects and emit warnings instead of parse errors. |
 | `-f` / `--format` | `text` | Output format: `text` (default) or `json` (raw `orjson` to stdout without `rich`). |
 | `--help` | — | Show help and exit. |
 

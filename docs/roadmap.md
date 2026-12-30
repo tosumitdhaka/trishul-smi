@@ -323,7 +323,7 @@ SMIv2 diagnostics, opt-in permissive mode, `smilint` conformance profiles + SARI
 
 ---
 
-## v0.6.1 — in progress
+## v0.6.1 — shipped 2026-12-08
 
 Pre-flight MIB input validation, smart `--mib-dir` auto-discovery, and permissive JSON compile provenance.
 
@@ -334,10 +334,30 @@ Pre-flight MIB input validation, smart `--mib-dir` auto-discovery, and permissiv
 
 ---
 
+## v0.6.2 — shipped 2026-12-21
+
+| Item | Status | Notes |
+|------|--------|-------|
+| Security, correctness, and performance hardening | done | #88–94, remaining #95 fixes, #96–98; see the [changelog](CHANGELOG.md#062--2026-12-21). |
+| README, benchmark documentation, and offline walkthrough | done | #77, #79, #83, #85. |
+
+## v0.6.3 — release preparation
+
+| Item | Status | Notes |
+|------|--------|-------|
+| Python parser edge cases and compiled-cache schema 3 | done | #105: trailing label hyphens and INDEX/OBJECTS commas; strict errors and permissive warnings; empty OCTET STRING controls; mandatory source-backed recache. |
+| Resolver collision cache provenance | done | #82, #84: the reported cache status follows surviving content. |
+| Release-action pin and README contributor badge | done | #103; XERJ Corpus Hub badge. |
+| Version bump, documentation, release checks | in progress | Candidate only; publication follows the release checklist. |
+
 ## Backlog
 
 Items are promoted into per-release plans (see `docs/plans/`):
 
+- **Deferred parser and formatter scope:** #87 strict enum/BITS trailing commas
+  remain backward-compatible; #95.1 formatter subclass check and #95.3 strict
+  SMIv1 uppercase TRAP-TYPE descriptor validation remain deferred. #101 Rust
+  empty-radix-literal parity is a separate change.
 - **Deferred `smilint` level 5–6 checks** (tracked in `docs/smilint-conformance.md`): `index-exceeds-too-large`, `rowstatus-access`, `counter-range`, `defval-basetype`, and `group-membership`.
 - **Future `v0.6+` performance levers** (tracked in `docs/benchmarks.md`): optional compiled lexer/parser backend for 500+ MIB corpora and free-threaded Python (`3.13t+`) / multiprocessing wave scaling.
 - **Dropped (2026-09-22):** MIB borrowing — its value is already covered by the curated local corpus, fingerprinted cache, offline fallback, and HTTP sources.
