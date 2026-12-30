@@ -510,8 +510,7 @@ class MibTransformer(Transformer[Token, MibModule]):
     # NOTIFICATION-TYPE
     # ------------------------------------------------------------------
 
-    def notification_type_assignment(self, children: list[Any]) -> MibObject:
-        tok = children[0]
+    def _notification_descriptor(self, tok: Any, *, kind: str) -> str:
         if (
             isinstance(tok, Token)
             and tok.type == "UPPER_ID"
@@ -528,7 +527,13 @@ class MibTransformer(Transformer[Token, MibModule]):
                 expected=("non-reserved notification descriptor",),
                 hint="Use a non-reserved notification descriptor (ASN.1 / RFC 2578 section 3.7).",
             )
-        name = self._validate_descriptor(tok, kind="NOTIFICATION-TYPE descriptor")
+        return self._validate_descriptor(tok, kind=kind)
+
+    def uppercase_notification_member(self, children: list[Any]) -> str:
+        return self._notification_descriptor(children[0], kind="notification member reference")
+
+    def notification_type_assignment(self, children: list[Any]) -> MibObject:
+        name = self._notification_descriptor(children[0], kind="NOTIFICATION-TYPE descriptor")
         oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children), self.warnings)
         return MibObject(
             name=name,
