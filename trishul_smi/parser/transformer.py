@@ -17,6 +17,26 @@ from trishul_smi.models.mib_module import MibModule
 from trishul_smi.models.mib_object import MibObject
 from trishul_smi.models.mib_type import MibType
 
+# RFC 2578 section 3.7 (https://www.rfc-editor.org/rfc/rfc2578#section-3.7)
+# and the ASN.1 MACRO keyword already recognized by this grammar. This exact,
+# case-sensitive set bounds only the new permissive NOTIFICATION-TYPE route:
+# other assignments retain their existing identifier policy.
+_RESERVED_NOTIFICATION_DESCRIPTORS = frozenset(
+    """
+    ABSENT ACCESS AGENT-CAPABILITIES ANY APPLICATION AUGMENTS BEGIN BIT BITS BOOLEAN BY
+    CHOICE COMPONENT COMPONENTS CONTACT-INFO Counter32 Counter64 CREATION-REQUIRES DEFAULT
+    DEFINED DEFINITIONS DEFVAL DESCRIPTION DISPLAY-HINT END ENTERPRISE ENUMERATED EXPLICIT
+    EXPORTS EXTERNAL FALSE FROM Gauge32 GROUP IDENTIFIER IMPLICIT IMPLIED IMPORTS INCLUDES
+    INDEX INTEGER Integer32 IpAddress LAST-UPDATED MACRO MANDATORY-GROUPS MAX MAX-ACCESS MIN
+    MIN-ACCESS MINUS-INFINITY MODULE MODULE-COMPLIANCE MODULE-IDENTITY NOTIFICATION-GROUP
+    NOTIFICATION-TYPE NOTIFICATIONS NULL OBJECT OBJECT-GROUP OBJECT-IDENTITY OBJECT-TYPE
+    OBJECTS OCTET OF Opaque OPTIONAL ORGANIZATION PLUS-INFINITY PRESENT PRIVATE
+    PRODUCT-RELEASE REAL REFERENCE REVISION SEQUENCE SET SIZE STATUS STRING SUPPORTS SYNTAX
+    TAGS TEXTUAL-CONVENTION TimeTicks TRAP-TYPE TRUE UNITS UNIVERSAL Unsigned32 VARIABLES
+    VARIATION WITH WRITE-SYNTAX
+    """.split()
+)
+
 # ---------------------------------------------------------------------------
 # Internal typed wrapper dataclasses
 # ---------------------------------------------------------------------------
@@ -491,7 +511,24 @@ class MibTransformer(Transformer[Token, MibModule]):
     # ------------------------------------------------------------------
 
     def notification_type_assignment(self, children: list[Any]) -> MibObject:
-        name = str(children[0])
+        tok = children[0]
+        if (
+            isinstance(tok, Token)
+            and tok.type == "UPPER_ID"
+            and str(tok) in _RESERVED_NOTIFICATION_DESCRIPTORS
+        ):
+            from trishul_smi.parser.diagnostics import build_token_error
+
+            raise build_token_error(
+                str(tok),
+                line=tok.line,
+                column=tok.column,
+                source=self._source,
+                dialect=self._dialect,
+                expected=("non-reserved notification descriptor",),
+                hint="Use a non-reserved notification descriptor (ASN.1 / RFC 2578 section 3.7).",
+            )
+        name = self._validate_descriptor(tok, kind="NOTIFICATION-TYPE descriptor")
         oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children), self.warnings)
         return MibObject(
             name=name,
