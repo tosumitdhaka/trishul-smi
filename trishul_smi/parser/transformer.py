@@ -488,21 +488,23 @@ class MibTransformer(Transformer[Token, MibModule]):
         # Keep the first wrapper itself, not its (possibly empty) payload.
         # OBJECT-TYPE is common and the optional clauses need only one scan.
         for child in children:
+            if child is None:  # Lark placeholder for an absent optional clause.
+                continue
             if syntax is None and isinstance(child, _SyntaxInfo):
                 syntax = child
-            elif access is None and isinstance(child, _AccessInfo):
+            if access is None and isinstance(child, _AccessInfo):
                 access = child
-            elif status is None and isinstance(child, _StatusInfo):
+            if status is None and isinstance(child, _StatusInfo):
                 status = child
-            elif description is None and isinstance(child, _DescriptionInfo):
+            if description is None and isinstance(child, _DescriptionInfo):
                 description = child
-            elif index is None and isinstance(child, _IndexInfo):
+            if index is None and isinstance(child, _IndexInfo):
                 index = child
-            elif augments is None and isinstance(child, _AugmentsInfo):
+            if augments is None and isinstance(child, _AugmentsInfo):
                 augments = child
-            elif units is None and isinstance(child, _UnitsInfo):
+            if units is None and isinstance(child, _UnitsInfo):
                 units = child
-            elif oid is None and isinstance(child, list) and child and isinstance(child[0], Tree):
+            if oid is None and isinstance(child, list) and child and isinstance(child[0], Tree):
                 oid = child
         oid_str, oid_path, oid_parent = _resolve_oid(oid or [], self.warnings)
         constraint = syntax.constraint if syntax is not None else None

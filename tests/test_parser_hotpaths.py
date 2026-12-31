@@ -124,3 +124,14 @@ def test_comment_free_parse_failure_retains_original_diagnostic_without_line_sca
     assert str(actual.value) == str(original.value)
     assert vars(actual.value) == vars(original.value)
     assert not scanned
+
+
+def test_object_type_checks_each_field_independently():
+    class StatusAndDescription(tr._StatusInfo, tr._DescriptionInfo):
+        pass
+
+    # Match the old independent typed lookups even for overlapping wrapper subclasses.
+    obj = tr.MibTransformer().object_type_assignment(
+        ["leaf", None, StatusAndDescription("both"), tr._DescriptionInfo("later")]
+    )
+    assert (obj.status, obj.description) == ("both", "both")
