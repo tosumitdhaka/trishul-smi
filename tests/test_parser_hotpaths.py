@@ -99,3 +99,28 @@ def test_auto_dialect_prefix_matches_complete_mask(marker):
                 assert smi._detect_dialect(source) == smi._detect_dialect(
                     source, _masked=smi._mask_quotes_and_comments(source)
                 )
+
+
+def test_comment_free_parse_failure_retains_original_diagnostic_without_line_scan(monkeypatch):
+    from trishul_smi.parser import smi_parser as smi
+
+    source = 'BROKEN-MIB DEFINITIONS ::= BEGIN\r\nleaf OBJECT IDENTIFIER ::= { "bad" }\r\nEND'
+    parser = smi.SmiParser()
+    with monkeypatch.context() as ctx:
+        ctx.setattr(smi, "_normalize_wrapped_comments", lambda text: text)
+        with pytest.raises(ParseError) as original:
+            parser.parse(source)
+
+    scanned = []
+    original_find = smi._find_comment_start
+
+    def track(line, in_quote):
+        scanned.append(line)
+        return original_find(line, in_quote)
+
+    monkeypatch.setattr(smi, "_find_comment_start", track)
+    with pytest.raises(ParseError) as actual:
+        parser.parse(source)
+    assert str(actual.value) == str(original.value)
+    assert vars(actual.value) == vars(original.value)
+    assert not scanned

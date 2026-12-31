@@ -288,6 +288,8 @@ def _normalize_wrapped_comments(text: str) -> str:
 
     Invoked only as a fallback when normal parsing raises ``UnexpectedInput``.
     """
+    if "--" not in text:
+        return text
     lines = text.splitlines(keepends=True)
     in_quote = False
     index = 0
