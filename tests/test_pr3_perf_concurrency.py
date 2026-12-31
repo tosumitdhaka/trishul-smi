@@ -65,7 +65,7 @@ class TestCacheSchemaAndCompactStorage:
         mod = MibModule(name="A-MIB", language="SMIv2")
         cache.put("A-MIB", mod, source_fingerprint="fp1")
 
-        cache_file = tmp_path / "compiled" / "A-MIB.json"
+        cache_file = tmp_path / "compiled-python" / "A-MIB.json"
         raw = cache_file.read_bytes()
         # Compact storage: no pretty-printing newlines.
         assert b"\n" not in raw
@@ -83,7 +83,7 @@ class TestCacheSchemaAndCompactStorage:
         mod = MibModule(name="A-MIB", language="SMIv2")
         cache.put("A-MIB", mod, source_fingerprint="fp1")
 
-        cache_file = tmp_path / "compiled" / "A-MIB.json"
+        cache_file = tmp_path / "compiled-python" / "A-MIB.json"
         payload = orjson.loads(cache_file.read_bytes())
         payload.pop("cache_schema_version")
         cache_file.write_bytes(orjson.dumps(payload))

@@ -323,7 +323,7 @@ SMIv2 diagnostics, opt-in permissive mode, `smilint` conformance profiles + SARI
 
 ---
 
-## v0.6.1 — in progress
+## v0.6.1 — shipped 2026-12-08
 
 Pre-flight MIB input validation, smart `--mib-dir` auto-discovery, and permissive JSON compile provenance.
 
@@ -334,10 +334,38 @@ Pre-flight MIB input validation, smart `--mib-dir` auto-discovery, and permissiv
 
 ---
 
+## v0.6.2 — shipped 2026-12-21
+
+| Item | Status | Notes |
+|------|--------|-------|
+| Security, correctness, and performance hardening | done | #88–94, remaining #95 fixes, #96–98; see the [changelog](CHANGELOG.md#062--2026-12-21). |
+| README, benchmark documentation, and offline walkthrough | done | #77, #79, #83, #85. |
+
+## v0.6.3 — patch release scope (2026-12-31)
+
+| Item | Status | Notes |
+|------|--------|-------|
+| Python parser edge cases and Python-native schema 4 | done | #105: trailing label hyphens and INDEX/OBJECTS commas; strict errors and permissive warnings; empty OCTET STRING controls; mandatory source-backed recache. |
+| Resolver collision cache provenance | done | #82, #84: the reported cache status follows surviving content. |
+| Qualified OIDs across import cycles | done | #80: bounded local/explicit import parent resolution within each true SCC; unresolved cycles stay unresolved. |
+| Vendor notification descriptors | done | #100 notification bucket only: uppercase-initial non-reserved SMIv2 NOTIFICATION-TYPE descriptors and references in notification OBJECTS / notification-group NOTIFICATIONS; permissive only, with source-located strict rejection. |
+| Release-action pin and README contributor badge | done | #103; XERJ Corpus Hub badge. |
+| Hot-path parser, reader, OID and formatter optimizations | done | Optimized runtime `ca1ed3d3` preserves prior output and reduces deterministic work/allocation; paired native real16 cold strict latency is 2.93% lower versus `affc0fe`. |
+| Version bump, corpus and runtime CI | done | Version 0.6.3; 4,177 strict / 4,602 permissive successes of 4,820, all 9,640 outcomes equal prior candidate. Exact runtime CI and evidence-only checkpoint each passed 9/9. |
+| Full release performance qualification | deferred | 90/108 paired triplets; 23/24 completed primary gates passed, one HOLD for baseline noise, two workloads unmeasured after host guard. Maintainer elected to proceed with disclosed uncertainty. See [optimization validation](v063-optimization-validation.md). |
+| Release publication checks | in progress | Follow [release checklist](release-checklist.md); full performance HOLD is retained and no release-wide non-regression claim is made. |
+
 ## Backlog
 
 Items are promoted into per-release plans (see `docs/plans/`):
 
+- **Deferred vendor syntax:** #100 IMPORTS commas before FROM and all other
+  buckets beyond notification descriptors remain open; broader #78 vendor
+  parser/resolution work remains deferred.
+- **Deferred parser and formatter scope:** #87 strict enum/BITS trailing commas
+  remain backward-compatible; #95.1 formatter subclass check and #95.3 strict
+  SMIv1 uppercase TRAP-TYPE descriptor validation remain deferred. #101 Rust
+  empty-radix-literal parity is a separate change.
 - **Deferred `smilint` level 5–6 checks** (tracked in `docs/smilint-conformance.md`): `index-exceeds-too-large`, `rowstatus-access`, `counter-range`, `defval-basetype`, and `group-membership`.
 - **Future `v0.6+` performance levers** (tracked in `docs/benchmarks.md`): optional compiled lexer/parser backend for 500+ MIB corpora and free-threaded Python (`3.13t+`) / multiprocessing wave scaling.
 - **Dropped (2026-09-22):** MIB borrowing — its value is already covered by the curated local corpus, fingerprinted cache, offline fallback, and HTTP sources.

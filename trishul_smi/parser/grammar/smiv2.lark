@@ -113,7 +113,14 @@ bits_value    : LOWER_ID
 // NOTIFICATION-TYPE
 // ---------------------------------------------------------------------------
 
-notification_type_assignment : LOWER_ID "NOTIFICATION-TYPE" [objects_clause] ["STATUS" status_value] [description_clause] [reference_clause] "::=" oid_value
+notification_type_assignment : (LOWER_ID | UPPER_ID) "NOTIFICATION-TYPE" [notification_objects_clause] ["STATUS" status_value] [description_clause] [reference_clause] "::=" oid_value
+
+// Only these two vendor notification lists admit uppercase references, and
+// only after a mode/reserved-word check. Keep all other list grammars unchanged.
+notification_objects_clause : "OBJECTS" "{" _notification_member ("," _notification_member)* [trailing_comma] "}" -> objects_clause
+notification_members : _notification_member ("," _notification_member)* [","] -> object_list
+_notification_member : LOWER_ID | uppercase_notification_member
+uppercase_notification_member : UPPER_ID
 
 objects_clause : "OBJECTS" "{" LOWER_ID ("," LOWER_ID)* [trailing_comma] "}"
 object_list    : LOWER_ID ("," LOWER_ID)* [","]
@@ -147,7 +154,7 @@ scalar_value : NUMBER | QUOTED_STRING | LOWER_ID
 
 object_group_assignment : LOWER_ID "OBJECT-GROUP" objects_clause ["STATUS" status_value] [description_clause] [reference_clause] "::=" oid_value
 
-notification_group_assignment : LOWER_ID "NOTIFICATION-GROUP" "NOTIFICATIONS" "{" object_list "}" ["STATUS" status_value] [description_clause] [reference_clause] "::=" oid_value
+notification_group_assignment : LOWER_ID "NOTIFICATION-GROUP" "NOTIFICATIONS" "{" notification_members "}" ["STATUS" status_value] [description_clause] [reference_clause] "::=" oid_value
 
 
 // ---------------------------------------------------------------------------

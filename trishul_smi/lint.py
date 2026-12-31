@@ -1622,7 +1622,7 @@ def lint_modules(
         findings.extend(f for f in clause_findings if f.check in active)
     findings.extend(_run_conformance_checks(modules, modules_by_name, active, aliases=aliases))
 
-    resolve_oids(modules)
+    resolve_oids(modules, resolver_aliases=aliases)
     if active & {CheckId.UNRESOLVABLE_OID, CheckId.DUPLICATE_OID_ARC}:
         oid_findings = _run_oid_checks(modules)
         findings.extend(f for f in oid_findings if f.check in active)

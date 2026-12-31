@@ -17,6 +17,26 @@ from trishul_smi.models.mib_module import MibModule
 from trishul_smi.models.mib_object import MibObject
 from trishul_smi.models.mib_type import MibType
 
+# RFC 2578 section 3.7 (https://www.rfc-editor.org/rfc/rfc2578#section-3.7)
+# and the ASN.1 MACRO keyword already recognized by this grammar. This exact,
+# case-sensitive set bounds only the new permissive NOTIFICATION-TYPE route:
+# other assignments retain their existing identifier policy.
+_RESERVED_NOTIFICATION_DESCRIPTORS = frozenset(
+    """
+    ABSENT ACCESS AGENT-CAPABILITIES ANY APPLICATION AUGMENTS BEGIN BIT BITS BOOLEAN BY
+    CHOICE COMPONENT COMPONENTS CONTACT-INFO Counter32 Counter64 CREATION-REQUIRES DEFAULT
+    DEFINED DEFINITIONS DEFVAL DESCRIPTION DISPLAY-HINT END ENTERPRISE ENUMERATED EXPLICIT
+    EXPORTS EXTERNAL FALSE FROM Gauge32 GROUP IDENTIFIER IMPLICIT IMPLIED IMPORTS INCLUDES
+    INDEX INTEGER Integer32 IpAddress LAST-UPDATED MACRO MANDATORY-GROUPS MAX MAX-ACCESS MIN
+    MIN-ACCESS MINUS-INFINITY MODULE MODULE-COMPLIANCE MODULE-IDENTITY NOTIFICATION-GROUP
+    NOTIFICATION-TYPE NOTIFICATIONS NULL OBJECT OBJECT-GROUP OBJECT-IDENTITY OBJECT-TYPE
+    OBJECTS OCTET OF Opaque OPTIONAL ORGANIZATION PLUS-INFINITY PRESENT PRIVATE
+    PRODUCT-RELEASE REAL REFERENCE REVISION SEQUENCE SET SIZE STATUS STRING SUPPORTS SYNTAX
+    TAGS TEXTUAL-CONVENTION TimeTicks TRAP-TYPE TRUE UNITS UNIVERSAL Unsigned32 VARIABLES
+    VARIATION WITH WRITE-SYNTAX
+    """.split()
+)
+
 # ---------------------------------------------------------------------------
 # Internal typed wrapper dataclasses
 # ---------------------------------------------------------------------------
@@ -464,34 +484,74 @@ class MibTransformer(Transformer[Token, MibModule]):
 
     def object_type_assignment(self, children: list[Any]) -> MibObject:
         name = self._validate_descriptor(children[0], kind="OBJECT-TYPE descriptor")
-        oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children), self.warnings)
-        index_info = next((c for c in children if isinstance(c, _IndexInfo)), None)
-        augments_info = next((c for c in children if isinstance(c, _AugmentsInfo)), None)
-        syntax_info = next((c for c in children if isinstance(c, _SyntaxInfo)), None)
-        constraint = syntax_info.constraint if syntax_info else None
-        units_info = next((c for c in children if isinstance(c, _UnitsInfo)), None)
+        oid = syntax = access = status = description = index = augments = units = None
+        # Keep the first wrapper itself, not its (possibly empty) payload.
+        # OBJECT-TYPE is common and the optional clauses need only one scan.
+        for child in children:
+            if child is None:  # Lark placeholder for an absent optional clause.
+                continue
+            if syntax is None and isinstance(child, _SyntaxInfo):
+                syntax = child
+            if access is None and isinstance(child, _AccessInfo):
+                access = child
+            if status is None and isinstance(child, _StatusInfo):
+                status = child
+            if description is None and isinstance(child, _DescriptionInfo):
+                description = child
+            if index is None and isinstance(child, _IndexInfo):
+                index = child
+            if augments is None and isinstance(child, _AugmentsInfo):
+                augments = child
+            if units is None and isinstance(child, _UnitsInfo):
+                units = child
+            if oid is None and isinstance(child, list) and child and isinstance(child[0], Tree):
+                oid = child
+        oid_str, oid_path, oid_parent = _resolve_oid(oid or [], self.warnings)
+        constraint = syntax.constraint if syntax is not None else None
         return MibObject(
             name=name,
             oid=oid_str,
             oid_path=oid_path,
             object_type="OBJECT-TYPE",
-            syntax=self._syntax(children),
-            max_access=self._access(children),
-            status=self._status(children),
-            description=self._description(children),
-            index=index_info.columns if index_info else None,
-            augments=augments_info.row if augments_info else None,
+            syntax=syntax.value if syntax is not None else None,
+            max_access=access.value if access is not None else None,
+            status=status.value if status is not None else None,
+            description=description.value if description is not None else None,
+            index=index.columns if index is not None else None,
+            augments=augments.row if augments is not None else None,
             oid_parent=oid_parent,
             constraints=constraint.to_dict() if constraint else None,
-            units=units_info.value if units_info else None,
+            units=units.value if units is not None else None,
         )
 
     # ------------------------------------------------------------------
     # NOTIFICATION-TYPE
     # ------------------------------------------------------------------
 
+    def _notification_descriptor(self, tok: Any, *, kind: str) -> str:
+        if (
+            isinstance(tok, Token)
+            and tok.type == "UPPER_ID"
+            and str(tok) in _RESERVED_NOTIFICATION_DESCRIPTORS
+        ):
+            from trishul_smi.parser.diagnostics import build_token_error
+
+            raise build_token_error(
+                str(tok),
+                line=tok.line,
+                column=tok.column,
+                source=self._source,
+                dialect=self._dialect,
+                expected=("non-reserved notification descriptor",),
+                hint="Use a non-reserved notification descriptor (ASN.1 / RFC 2578 section 3.7).",
+            )
+        return self._validate_descriptor(tok, kind=kind)
+
+    def uppercase_notification_member(self, children: list[Any]) -> str:
+        return self._notification_descriptor(children[0], kind="notification member reference")
+
     def notification_type_assignment(self, children: list[Any]) -> MibObject:
-        name = str(children[0])
+        name = self._notification_descriptor(children[0], kind="NOTIFICATION-TYPE descriptor")
         oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children), self.warnings)
         return MibObject(
             name=name,

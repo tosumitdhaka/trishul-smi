@@ -1,6 +1,6 @@
 # trishul-smi — Architecture
 
-> **Last updated:** 2026-12-05
+> **Last updated:** 2026-12-31
 
 ---
 
@@ -222,7 +222,7 @@ class FetchProtocol(Protocol):
 ```
 
 **Key contracts:**
-- `FileReader` — reads from local filesystem directories, enforces `max_mib_size`
+- `FileReader` — reads from local filesystem directories, enforces `max_mib_size`; for a regular opened file, descriptor size is an allocation hint only. A growing file is read in bounded continuation chunks from the same descriptor and the byte-count cap plus one sentinel is still authoritative.
 - `HttpReader` — `httpx.AsyncClient` (follows redirects), `tenacity` retry with exponential backoff, `async with` context manager; responses are consumed as a stream with an early abort once the byte count exceeds `max_mib_size`; 404/410 on the GET is authoritative for `MibNotFoundError`, other non-2xx and transport failures map to `NetworkError`
 - `ZipReader` — reads MIBs from in-memory ZIP archives
 - `ReaderChain` — tries each reader in order; **only `MibNotFoundError` triggers fallback**, all other errors propagate immediately. `local_path()` aggregates first-wins over the chain
@@ -248,6 +248,10 @@ SMIv2 module (recognised as `FROM` targets on a quote/comment-masked copy, so me
 comments or descriptions cannot flip it); import-less root modules (e.g. `SNMPv2-SMI`
 itself) fall back to SMIv2-only construct keywords. The selected dialect is carried into
 `MibModule.language` (#41), so an import-free SMIv2 root module is emitted as `SMIv2`.
+A bounded positive marker check before the first quote or comment may avoid
+full masking when its right boundary is known; all other cases use the
+original masked scan. OBJECT-TYPE wrappers are collected in one pass with
+the original first-match and optional-clause semantics.
 The macro-body preprocessor harvests identifier tokens from the (masked) spans it strips
 into `MibModule.macro_body_symbols` for lint use counting (#37); they are not emitted.
 Pre-parse comment/string masking runs in a single regex pass (`_mask_quotes_and_comments`).
@@ -270,6 +274,17 @@ the source line number) rather than failing:
   constraint (the only sensible reading for an octet string's length).
 - `BIT STRING { start(1), ... }` — the ASN.1 singular form; accepted as an alias for the
   SMIv2 `BITS { ... }` construct.
+
+With opt-in `permissive=True`, vendor deviations such as uppercase-initial enum/BITS
+labels and descriptors, trailing SEQUENCE commas, and (v0.6.3) trailing hyphens
+in INTEGER/BITS labels or trailing INDEX/OBJECTS commas are warned about instead
+of rejected. The newly checked OBJECTS lists are those in NOTIFICATION-TYPE and
+OBJECT-GROUP; the separate enum/BITS trailing-comma behavior is unchanged.
+Uppercase-initial SMIv2 NOTIFICATION-TYPE descriptors are accepted only in
+permissive mode, with a source-located warning and original descriptor,
+OID, members, status and description preserved. Reserved descriptor
+keywords are rejected even in permissive mode; the IMPORTS comma grammar
+is unchanged.
 
 Warnings flow through the full pipeline: transformer → `MibModule.warnings` → cache
 (serialised so cached and fresh compiles are consistent) → `CompileResult.warnings` → CLI
@@ -313,12 +328,29 @@ class MibResolver:
 4. `topological_sort()` remains strict and backwards-compatible, raising `CircularDependencyError` (carrying the cycle members) on cycles
 5. `MibSizeLimitError` propagates immediately; per-module fetch/parse failures are collected in `ResolveResult.errors`
 
+**OID resolution across import cycles (#80):** The compiler passes the
+resolver's cycle-member hint and authoritative alias table to the OID
+resolver. The linter passes authoritative aliases and discovers components
+as required. A known acyclic compiler hint avoids additional component
+discovery.
+For an actual cyclic strongly connected component, the local first pass
+is followed by a bounded queue of unresolved local/explicitly imported
+parent edges, keyed by (provider module, symbol). Each ready edge is
+consumed once and publishes the resolved absolute OID before downstream
+components are processed. Distinct cyclic components remain separate;
+missing parents and true OID cycles have no ready seed and stay unresolved.
+This does not extend unqualified lookups to unrelated modules.
+Ordinary resolved sibling fanout likewise shares a numeric parent prefix
+but retains independently owned numeric paths and canonical dotted values.
+
 **`MibCache`:**
-- Disk cache at `~/.cache/trishul-smi/<mib>.json`; `orjson` serialization (no pickle)
+- Compiled disk cache at `<cache_dir>/compiled-python/<mib>.json`; `orjson` serialization (no pickle)
 - Atomic writes via a uniquely-named `tempfile.mkstemp` temp file + rename (`rename(2)` on POSIX)
 - Invalidation by file mtime + configurable TTL; corrupted/unreadable files self-heal on next miss
 - Content fingerprinting (issue #12): each entry records the sha256 of the source text it was parsed from, and `get()` treats a fingerprint mismatch as a miss — the resolver always fetches first, so the cache saves parsing only (never fetch-avoidance), guaranteeing updated files can never serve stale entries
-- Offline fallback (v0.4.10): on a true `MibNotFoundError`, a warm, non-expired cache entry is served with a "source unavailable" warning; transport failures (`NetworkError`) never fall back
+- The fingerprint distinguishes strict and permissive parses. Cache schema versions also invalidate incompatible payloads or parser semantics, even with an unchanged source, mode and unlimited TTL. Version 0.6.3 writes schema 4 in the Python producer directory; neither released schema 2 nor the unreleased schema 3 is compatible. The root stays unchanged. Python leaves the legacy `compiled/` and any `compiled-rust/` sibling untouched. Native Python and Rust caches are not interchange formats. Use a trusted cache root; a symlink to the root is supported, but not one redirecting the Python producer directory. Portable JSON IR and the Lark grammar cache are separate.
+- Offline fallback (v0.4.10): on a true `MibNotFoundError`, a warm compatible-schema, non-expired cache entry may be served with a "source unavailable" warning. Strict mode never uses a permissive-only cached parse; transport failures (`NetworkError`) never fall back. Recompile once with source available after a cache schema bump.
+- A declared-name collision records cache provenance with the surviving module (#82, #84); a fresh winner clears a stale cached marker.
 
 ---
 
@@ -341,6 +373,9 @@ centralizes runtime-visible JSON `class` and `nodetype` semantics, and `json_bun
 builds optional `manifest.json` and `oid_index.json` sidecars from the final emitted JSON
 file set for the compile run. `registry.py` resolves format names to formatter classes —
 built-ins first, then entry-point-discovered plugins (see [§3.11 Plugins](#311-plugins)).
+The JSON formatter skips role scans when no parent roles exist and releases
+its temporary object dictionaries before pretty-output array compaction;
+output contract and byte ordering are unchanged.
 
 ---
 

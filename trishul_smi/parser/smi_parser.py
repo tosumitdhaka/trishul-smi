@@ -288,6 +288,8 @@ def _normalize_wrapped_comments(text: str) -> str:
 
     Invoked only as a fallback when normal parsing raises ``UnexpectedInput``.
     """
+    if "--" not in text:
+        return text
     lines = text.splitlines(keepends=True)
     in_quote = False
     index = 0
@@ -365,6 +367,22 @@ def _detect_dialect(
     (issue #41), so a comment or DESCRIPTION merely mentioning "SNMPv2-SMI"
     can no longer force the v2 grammar onto an SMIv1 module.
     """
+    if _masked is None:
+        # Before the first string or comment, the raw and masked text agree.
+        # Bound the extra work on SMIv1 and files with long preambles.
+        end = min(len(text), 2048)
+        quote = text.find('"', 0, end)
+        if quote != -1:
+            end = quote
+        comment = text.find("--", 0, end)
+        if comment != -1:
+            end = comment
+        for pattern in (_FROM_SMIV2_PATTERN, _SMIV2_CONSTRUCT_PATTERN):
+            match = pattern.search(text, 0, end)
+            # An artificial end would make a trailing negative lookahead pass;
+            # e.g. a prefix ending just before the "-v1" in "SNMPv2-SMI-v1".
+            if match and (match.end() < end or end == len(text)):
+                return "smiv2"
     masked = _masked if _masked is not None else _mask_quotes_and_comments(text)
     if _FROM_SMIV2_PATTERN.search(masked):
         return "smiv2"

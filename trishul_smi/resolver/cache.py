@@ -4,7 +4,7 @@ Stores fully-parsed MibModule objects as orjson on disk so the parse step can
 be skipped on repeated runs.
 
 Cache layout:
-    {cache_dir}/compiled/{mib_name}.json
+    {cache_dir}/compiled-python/{mib_name}.json
 
 Invalidation:
     File mtime vs CompilerConfig.cache_ttl_days. When cache_ttl_days=0
@@ -48,7 +48,7 @@ from trishul_smi.models.mib_type import MibType
 
 # Bump for incompatible payload changes or changes to parse results,
 # acceptance rules, or warnings. Cache hits do not re-run the parser.
-CACHE_SCHEMA_VERSION = 3
+CACHE_SCHEMA_VERSION = 4
 
 # Retry parameters for Windows WinError 5 (Access is denied) on concurrent replace().
 _REPLACE_MAX_ATTEMPTS = 5
@@ -209,7 +209,7 @@ class MibCache:
 
     Args:
         cache_dir: Root directory for cached files.
-            Compiled modules go in ``{cache_dir}/compiled/``.
+            Compiled modules go in ``{cache_dir}/compiled-python/``.
         ttl_days: Entries older than this many days are treated as stale
             and re-fetched. ``0`` means never expire.
 
@@ -226,16 +226,23 @@ class MibCache:
             learns immediately rather than on the first cache write.
     """
 
-    _SUBDIR = "compiled"
+    # Native ASTs are not portable across producers. Never migrate or clear
+    # the old shared "compiled" directory (another runtime may still own it).
+    _SUBDIR = "compiled-python"
 
     def __init__(self, cache_dir: Path, ttl_days: int = 7) -> None:
-        self._dir = cache_dir / self._SUBDIR
+        self._dir = Path(os.path.realpath(cache_dir)) / self._SUBDIR
         self._ttl_seconds = ttl_days * 86_400  # 0 → never expire
         try:
             self._dir.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             raise MibCacheError(f"Cannot create cache directory {self._dir}: {exc}") from exc
-        self._resolved_dir = Path(os.path.realpath(self._dir))
+        self._resolved_dir = self._dir
+        self._check_namespace()
+
+    def _check_namespace(self) -> None:
+        if Path(os.path.realpath(self._dir)) != self._resolved_dir:
+            raise MibCacheError(f"Cache producer directory is redirected: {self._dir}")
 
     def _path(self, mib_name: str) -> Path:
         validate_mib_name(mib_name)
@@ -284,20 +291,25 @@ class MibCache:
                 with contextlib.suppress(OSError):
                     path.unlink(missing_ok=True)
                 return None
+            recorded_fp = data.get("source_fingerprint")
+            if fingerprint is not None and recorded_fp != fingerprint:
+                # The raw source this entry was parsed from has changed since it
+                # was cached — treat as miss (issue #12). Entries written before
+                # fingerprinting (no recorded fingerprint) also miss.
+                with contextlib.suppress(OSError):
+                    path.unlink(missing_ok=True)
+                return None
             module = _module_from_dict(data)
+            # A source filename can be an alias. Its independently cached
+            # declared name must still be usable as a safe output component.
+            if not isinstance(module.name, str):
+                raise TypeError("Cached module name must be a string")
+            validate_mib_name(module.name)
         except (OSError, orjson.JSONDecodeError, KeyError, TypeError, AttributeError, ValueError):
             # Unreadable or corrupted cache file — delete and signal miss.
             # OSError covers TOCTOU (the file vanished between is_file() and
             # read_bytes()) and permission errors: a cache is an optimization,
             # so one unreadable entry must never kill a compile.
-            with contextlib.suppress(OSError):
-                path.unlink(missing_ok=True)
-            return None
-        recorded_fp = data.get("source_fingerprint")
-        if fingerprint is not None and recorded_fp != fingerprint:
-            # The raw source this entry was parsed from has changed since it
-            # was cached — treat as miss (issue #12). Entries written before
-            # fingerprinting (no recorded fingerprint) also miss.
             with contextlib.suppress(OSError):
                 path.unlink(missing_ok=True)
             return None
@@ -349,5 +361,8 @@ class MibCache:
 
     def clear(self) -> None:
         """Delete all compiled cache files."""
+        # _path checks resolved entry containment for single-entry operations;
+        # do not glob a redirected producer directory in a bulk operation.
+        self._check_namespace()
         for f in self._dir.glob("*.json"):
             f.unlink(missing_ok=True)

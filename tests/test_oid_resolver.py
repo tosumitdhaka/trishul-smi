@@ -311,3 +311,72 @@ class TestModuleScopedLookup:
         )
         resolve_oids([mod_b, mod_a])
         assert child.oid_path == [1, 3, 6, 1, 4, 1, 3, 7]
+
+
+def test_wide_siblings_do_not_reformat_parent_arcs_per_child(monkeypatch):
+    """Bound actual integer conversions, not wall time or a specific helper API."""
+
+    class CountedArc(int):
+        calls = 0
+
+        def __str__(self):
+            CountedArc.calls += 1
+            return str(int(self))
+
+    prefix = [CountedArc(n) for n in (1, 3, 6, 1, 4, 1, 42)]
+    for external in (False, True):
+        roots = {} if external else {"root": _obj("root", list(prefix))}
+        if external:
+            monkeypatch.setitem(WELL_KNOWN_OIDS, "root", list(prefix))
+        leaves = [_obj(f"leaf{n}", [CountedArc(n)], "root") for n in range(128)]
+        module = _module("WIDE-MIB", {**roots, **{obj.name: obj for obj in leaves}})
+        CountedArc.calls = 0
+        resolve_oids([module])
+        # Once for a local root, at most once for the shared prefix, once per suffix.
+        assert CountedArc.calls <= (2 - int(external)) * len(prefix) + len(leaves)
+        for n, leaf in enumerate(leaves):
+            assert leaf.oid == f"1.3.6.1.4.1.42.{n}"
+            assert leaf.oid_path == [*prefix, n]
+
+
+def test_fanout_respects_duplicate_name_winner_and_owns_child_paths():
+    # An object and notification can carry the same name in the public IR.
+    # Children follow the last registered numeric path, not the first object.
+    first = _obj("root", [7])
+    last = _obj("root", [1, 3])
+    last.object_type = "NOTIFICATION-TYPE"
+    empty = _obj("empty", [], "root")
+    zero = _obj("zero", [0], "root")
+    multi = _obj("multi", [9, 0, 15], "root")
+    empty.oid = multi.oid = last.oid = "stale"
+    module = _module("DUP-MIB", {"root": first, "empty": empty, "zero": zero, "multi": multi})
+    module.notifications["root"] = last
+
+    for _ in range(2):
+        resolve_oids([module])
+        assert [x.oid for x in (first, last, empty, zero, multi)] == [
+            "7",
+            "1.3",
+            "1.3",
+            "1.3.0",
+            "1.3.9.0.15",
+        ]
+        assert [x.oid_path for x in (last, empty, zero, multi)] == [
+            [1, 3],
+            [1, 3],
+            [1, 3, 0],
+            [1, 3, 9, 0, 15],
+        ]
+        assert empty.oid_path is not last.oid_path
+        assert all(x.oid_parent is None for x in (empty, zero, multi))
+
+
+def test_empty_resolved_prefix_does_not_prepend_a_dot(monkeypatch):
+    monkeypatch.setitem(WELL_KNOWN_OIDS, "emptyRoot", [])
+    empty = _obj("empty", [], "emptyRoot")
+    leaf = _obj("leaf", [0, 1], "emptyRoot")
+    m = _module("EMPTY-ROOT-MIB", {"empty": empty, "leaf": leaf})
+    resolve_oids([m])
+    assert (empty.oid, leaf.oid) == ("", "0.1")
+    assert empty.oid_path is not WELL_KNOWN_OIDS["emptyRoot"]
+    assert leaf.oid_path == [0, 1]

@@ -25,7 +25,8 @@ OBJECT_TYPE_TO_CLASS: dict[str, str] = {
 
 def object_class(object_type: str) -> str:
     """Return the JSON `class` value for an ASN.1 object type."""
-    return OBJECT_TYPE_TO_CLASS.get(object_type, object_type.lower().replace("-", ""))
+    known = OBJECT_TYPE_TO_CLASS.get(object_type)
+    return known if known is not None else object_type.lower().replace("-", "")
 
 
 def runtime_oid(obj: MibObject) -> str | None:
@@ -37,7 +38,7 @@ def runtime_oid(obj: MibObject) -> str | None:
     """
     if obj.oid_parent is not None or not obj.oid_path:
         return None
-    return ".".join(str(n) for n in obj.oid_path)
+    return ".".join(map(str, obj.oid_path))
 
 
 def derive_nodetypes(module: MibModule) -> dict[str, str]:
@@ -62,11 +63,12 @@ def derive_nodetypes(module: MibModule) -> dict[str, str]:
         if obj.oid_parent is None and obj.oid_path:
             oid_to_role[tuple(obj.oid_path)] = role
 
-    for obj in module.objects.values():
-        if obj.object_type != "OBJECT-TYPE" or obj.oid_parent is not None or not obj.oid_path:
-            continue
-        if obj.name not in name_to_role and oid_to_role.get(tuple(obj.oid_path[:-1])) == "row":
-            name_to_role[obj.name] = "column"
+    if oid_to_role:
+        for obj in module.objects.values():
+            if obj.object_type != "OBJECT-TYPE" or obj.oid_parent is not None or not obj.oid_path:
+                continue
+            if obj.name not in name_to_role and oid_to_role.get(tuple(obj.oid_path[:-1])) == "row":
+                name_to_role[obj.name] = "column"
 
     result: dict[str, str] = {}
     for name, obj in module.objects.items():

@@ -8,6 +8,100 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.3] — 2026-12-31
+
+Patch release notes. The maintainer elected to proceed with the release with the
+separate full performance gate still HOLD; the measured uncertainty, missing
+workloads and prior adverse evidence remain documented below.
+
+### Fixed
+
+- **Strict/permissive parser edge cases** ([#105], [#101]; thanks to [@bbckfy]):
+  strict parsing rejects trailing hyphens in INTEGER enumeration and BITS labels
+  and a comma immediately before the closing brace of an INDEX or OBJECTS list
+  (both NOTIFICATION-TYPE and OBJECT-GROUP), with source-located errors.
+  Permissive mode preserves the labels and members and emits line-numbered warnings.
+  Regression tests retain acceptance of empty binary and hexadecimal OCTET STRING
+  defaults (`''B`, `''b`, `''H`, `''h`) in both modes; Python already accepted
+  these valid literals.
+- **Resolver cache status matches surviving collision content** ([#84], [#82];
+  thanks to [@Beehtrix]): when two sources declare the same module name, cache
+  provenance now follows the surviving module, so a fresh winner reports
+  `compiled` and a cached winner reports `cached`.
+- **Qualified OIDs across circular imports** ([#80]): retry unresolved local
+  and explicitly imported OID parents within each actual strongly connected
+  import component before resolving downstream dependents. Resolvable chains
+  now receive their absolute OIDs; missing parents and genuinely cyclic OIDs
+  remain unresolved. Ordinary acyclic lookup and the unqualified lookup
+  policy are unchanged.
+- **Uppercase SMIv2 NOTIFICATION-TYPE descriptors** ([#100], notification
+  bucket only): strict mode rejects them with a source-located error;
+  `--permissive` retains non-reserved names with their original case,
+  notification contents and line-numbered warnings. Reserved ASN.1/SMI
+  keywords remain rejected in both modes. The same opt-in handling applies to
+  member references in NOTIFICATION-TYPE OBJECTS and NOTIFICATION-GROUP
+  NOTIFICATIONS: original spelling, order and duplicates are preserved. It
+  does not change the existing trailing-comma rules in either context.
+
+### Changed
+
+- **Python native cache migration** ([#105]): the v0.6.2 schema was 2;
+  v0.6.3 uses 4. Within the same default or explicit cache root,
+  Python reads/writes only `compiled-python/`. The old `compiled/` folder is
+  retained unchanged, not converted. Re-prime with source in the intended
+  mode before going offline, even with TTL zero. Stale fingerprints now miss
+  before rebuilding the in-memory model. Cached declared names must be valid,
+  but may differ from source filenames. The portable JSON IR stays v1.1.
+- JSON formatting reuses repeated textual-convention enum lookups within a
+  single module format call and avoids normalizing known object classes.
+  Byte-equality and operation counts were checked; these are not wall-time
+  or memory benchmarks.
+- Release workflow pins `softprops/action-gh-release` v3.1.1 ([#103]).
+- README adds the XERJ Corpus Hub contributor badge.
+
+### Performance
+
+- Reduce repeated OBJECT-TYPE traversal, bounded dialect masking and numeric
+  OID fanout work; avoid oversized temporary local-read allocations and
+  unnecessary OID JSON formatting work. Keep existing parser diagnostics,
+  size guard, resolver/IR/cache contracts and emitted bytes.
+- [Optimization validation](v063-optimization-validation.md): the pinned
+  9,640-outcome corpus matches the previous candidate in both modes.
+  Incremental real16 cold strict native latency improved 2.93% from
+  `affc0fe` to `ca1ed3d3`, with all four preregistered metric gates passing.
+  The v0.6.2-to-optimized-runtime hosted
+  comparison completed only 90/108 triplets (23/24 completed primary metrics
+  passed; one baseline-noise HOLD). The full release performance gate
+  remains on HOLD after an invalid baseline host-pressure observation;
+  two panels lack completed measurements. No overall non-regression claim.
+
+### Known Limitations
+
+- Rust parser parity for supported empty binary/hexadecimal defaults and scoped
+  notification grammar is a separate unreleased
+  [Rust SMI PR #27](https://github.com/tosumitdhaka/trishul-smi-rust/pull/27)
+  ([#101]); the Python change does not imply full cross-language parity.
+- [#100] remains open: trailing commas before `FROM` in IMPORTS are not
+  included, and the other vendor syntax buckets are deferred. The broader
+  vendor/parser work in [#78] and strict enum/BITS trailing commas (#87)
+  remain deferred.
+- The [optimized runtime corpus and performance report](v063-optimization-validation.md)
+  records 4,177 strict successes and 4,602 permissive successes among 4,820
+  eligible direct targets per mode. Relative to v0.6.2, strict rejects four
+  malformed inputs and blocks two dependents; permissive accepts six more
+  targets. All 9,640 outcomes match the prior reviewed v0.6.3 runtime.
+  PBN's unresolved member names remain unresolved.
+  The [Dec 30 candidate report](v063-final-candidate-validation.md) and
+  [earlier timing evidence](benchmarks.md) remain historical observations.
+  Earlier CI cancellation and zero-candidate timing are not reclassified:
+  optimized runtime CI and the evidence-only documentation checkpoint passed
+  9/9 jobs, while full performance remains HOLD. The maintainer's release
+  decision accepts that disclosed uncertainty, not a performance PASS.
+
+---
+
+## [0.6.2] — 2026-12-21
+
 ### Security
 
 - **DNS rebinding / TOCTOU SSRF pinning in `HttpReader`** (#88): Resolve DNS once per URL/redirect hop, validate every returned IP against blocked/private ranges, and pin the validated IP on the outbound connection while preserving the `Host` header and TLS `sni_hostname`.
@@ -27,6 +121,14 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Cached `import_reverse_map()` & memoized `_resolve_base_type()`** (#96): Shared per-module reverse import maps across `_run_reference_checks()`, `_iter_references()`, `_check_missing_imports()`, `_check_unused_imports()`, and `_check_undefined_types()`, and memoized `_resolve_base_type()` with in-place backtracking.
 - **Queue-based blocking propagation, pre-resolved `FileReader` roots, single-open `ZipReader`** (#97): Replaced the fixed-point blocking loop in `compiler.py` with a `deque`-based reverse-dependency worklist; pre-resolved `FileReader` roots in `__init__`; avoided double-opening archives on cache miss in `ZipReader._search_zip()`.
 - **Incremental throughput & memory optimizations** (#98): Used `orjson.loads` with stdlib `json` fallback in `watch._imports_from_json()`; added `compact: bool = False` option to `JsonFormatter` (27.8% smaller output on 500-object MIB); added `slots=True` to `MibModule`, `MibObject`, `MibType`, and `CompileResult` (11.9% less memory for 10,000 `MibObject` instances).
+
+### Documentation
+
+- Reworked the README and documented the v0.6.1 LibreNMS and PySMI benchmarks
+  ([#77]); adopted the uniform centered Trishul header and aligned Rust package
+  naming ([#79]).
+- Added an import-free offline quickstart and clarified vendor compilation
+  outcomes ([#83]); added the v0.6.1 workflow GIF and downloadable MP4 ([#85]).
 
 ### Deferred
 
@@ -1069,3 +1171,19 @@ See [roadmap.md](roadmap.md) for the full list of planned v0.2.0 improvements.
 [0.5.5]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.5.5
 [0.6.0]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.0
 [0.6.1]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.1
+[0.6.2]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.2
+[0.6.3]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.3
+[#77]: https://github.com/tosumitdhaka/trishul-smi/pull/77
+[#78]: https://github.com/tosumitdhaka/trishul-smi/issues/78
+[#79]: https://github.com/tosumitdhaka/trishul-smi/pull/79
+[#80]: https://github.com/tosumitdhaka/trishul-smi/issues/80
+[#82]: https://github.com/tosumitdhaka/trishul-smi/issues/82
+[#83]: https://github.com/tosumitdhaka/trishul-smi/pull/83
+[#84]: https://github.com/tosumitdhaka/trishul-smi/pull/84
+[#85]: https://github.com/tosumitdhaka/trishul-smi/pull/85
+[#100]: https://github.com/tosumitdhaka/trishul-smi/issues/100
+[#101]: https://github.com/tosumitdhaka/trishul-smi/issues/101
+[#103]: https://github.com/tosumitdhaka/trishul-smi/pull/103
+[#105]: https://github.com/tosumitdhaka/trishul-smi/pull/105
+[@bbckfy]: https://github.com/bbckfy
+[@Beehtrix]: https://github.com/Beehtrix
