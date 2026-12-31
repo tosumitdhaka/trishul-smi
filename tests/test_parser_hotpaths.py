@@ -65,3 +65,37 @@ def test_object_type_missing_fields_and_strict_descriptor_order():
         transformer.object_type_assignment(
             [Token("UPPER_ID", "VendorLeaf"), [Tree("number_arc", ["not a number"])]]
         )
+
+
+@pytest.mark.parametrize("marker", ["FROM SNMPv2-SMI", "MODULE-IDENTITY"])
+def test_auto_dialect_uses_early_positive_only(monkeypatch, marker):
+    from trishul_smi.parser import smi_parser as smi
+
+    calls = []
+    mask = smi._mask_quotes_and_comments
+
+    def track(text):
+        calls.append(text)
+        return mask(text)
+
+    monkeypatch.setattr(smi, "_mask_quotes_and_comments", track)
+    for source in (marker, f'{marker}; DESCRIPTION "tail"', f"{marker}; -- tail"):
+        assert smi._detect_dialect(source) == "smiv2"
+    assert not calls
+    # A caller-supplied mask is authoritative, not a hint.
+    assert smi._detect_dialect(marker, _masked="") == "smiv1"
+    assert not calls
+
+
+@pytest.mark.parametrize("marker", ["FROM SNMPv2-SMI", "MAX-ACCESS"])
+def test_auto_dialect_prefix_matches_complete_mask(marker):
+    from trishul_smi.parser import smi_parser as smi
+
+    for end in (2047, 2048, 2049):
+        prefix = " " * (end - len(marker))
+        for before in ("", '"quoted ""', "-- hidden ", "-- comment -- ", "\r\n", "α"):
+            for after in ("", "x", "-v1", ";", '"tail"', "-- rest", "\r\n"):
+                source = prefix + before + marker + after
+                assert smi._detect_dialect(source) == smi._detect_dialect(
+                    source, _masked=smi._mask_quotes_and_comments(source)
+                )
