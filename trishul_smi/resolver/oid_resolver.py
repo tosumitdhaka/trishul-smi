@@ -180,25 +180,16 @@ def resolve_oids(
             if parent_path is None and cycle_ends is None and parent_name in import_map:
                 cycle_ends = _cycle_ends(modules, cycle_aliases, cycle_members)
             if parent_path is not None:
-                for child in children_by_parent.pop(parent_name):
-                    abs_path = parent_path + child.oid_path
-                    child.oid_path = abs_path
-                    child.oid = ".".join(str(n) for n in abs_path)
-                    child.oid_parent = None  # mark resolved; makes re-runs idempotent
-                    module_paths[child.name] = abs_path
-                    queue.append(child.name)
+                _resolve_children(
+                    children_by_parent.pop(parent_name), parent_path, module_paths, queue
+                )
 
         # Propagate resolved local parents to their children in O(N).
         while queue:
             resolved_name = queue.popleft()
-            parent_path = module_paths[resolved_name]
-            for child in children_by_parent.pop(resolved_name, ()):
-                abs_path = parent_path + child.oid_path
-                child.oid_path = abs_path
-                child.oid = ".".join(str(n) for n in abs_path)
-                child.oid_parent = None
-                module_paths[child.name] = abs_path
-                queue.append(child.name)
+            children = children_by_parent.pop(resolved_name, None)
+            if children:
+                _resolve_children(children, module_paths[resolved_name], module_paths, queue)
 
         # Register only resolved symbols; unresolved local arcs are not safe
         # for dependents to consume as absolute paths.
@@ -216,6 +207,31 @@ def resolve_oids(
             _resolve_cycle(
                 cycle_ends[module.name], closure_paths, symbol_to_provider, cycle_aliases
             )
+
+
+def _resolve_children(
+    children: list[MibObject],
+    parent_path: list[int],
+    module_paths: dict[str, list[int]],
+    queue: deque[str],
+) -> None:
+    # A wide sibling group shares a numeric prefix, not an object's cached oid
+    # string. Keep the full-path join for single children (e.g. long chains).
+    prefix = ".".join(map(str, parent_path)) if len(children) > 1 else None
+    for child in children:
+        suffix = child.oid_path
+        abs_path = parent_path + suffix
+        child.oid_path = abs_path
+        if prefix is None:
+            child.oid = ".".join(map(str, abs_path))
+        elif not suffix:
+            child.oid = prefix
+        else:
+            tail = str(suffix[0]) if len(suffix) == 1 else ".".join(map(str, suffix))
+            child.oid = f"{prefix}.{tail}" if prefix else tail
+        child.oid_parent = None  # mark resolved; makes re-runs idempotent
+        module_paths[child.name] = abs_path
+        queue.append(child.name)
 
 
 def _cycle_ends(
