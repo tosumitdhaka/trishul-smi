@@ -28,6 +28,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bench_host import RSS_GUARD, TIME_GUARD, Host, assess, order, sentinel
 
+from cycle_method import PROFILES, PROTOCOL, REPS, SENTINEL, incremental_outcome, selected
+
 CASE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 HEX = re.compile("[0-9a-f]{64}")
 KPIS = ("native_wall_ns", "native_cpu_ns", "whole_wall_ns", "peak_rss_bytes")
@@ -144,6 +146,19 @@ def validate(m):
         type(m.get("sentinel")) is str and CASE.fullmatch(m["sentinel"]), "invalid_sentinel_case"
     )
     return m
+
+
+def validate_cohort(m, profile):
+    require(m.get("protocol") == PROTOCOL and m.get("cohort") == profile, "wrong_cohort_protocol")
+    require(m["sentinel"] == SENTINEL and type(m.get("sentinel_reps")) is int
+            and m["sentinel_reps"] == REPS, "wrong_active_control")
+    items = selected(m["panels"], profile)
+    w = m.get("sentinel_witness")
+    require(isinstance(w, dict) and set(w) == {"case", "semantic_sha256", "units"}
+            and w["case"] == SENTINEL and type(w["units"]) is int and w["units"] == 16
+            and isinstance(w["semantic_sha256"], str) and HEX.fullmatch(w["semantic_sha256"]),
+            "invalid_installed_real16_compile_witness")
+    return items
 
 
 def enforce_limits(info, cpus):
@@ -299,7 +314,7 @@ class Report:
         self.count = 0
         self.hash = hashlib.sha256()
         self.panels = {}
-        self.summary = {"schema": 1, "protocol": "public-hosted-same-vm-v1", "panels": self.panels}
+        self.summary = {"schema": 1, "protocol": PROTOCOL, "panels": self.panels}
         with (self.dir / "rows.csv").open("x", newline="") as f:
             csv.writer(f).writerow(FIELDS)
 
@@ -327,7 +342,8 @@ class Report:
             f"**{status}**: {reason}.",
             "",
             "Absolute medians and paired intervals are relative only to this VM and this job.",
-            "Smoke and six-block cells are descriptive; missing or noisy panels certify nothing.",
+            "Six-block cells are descriptive; missing or noisy panels certify nothing.",
+            "The incremental cohort measures only real16 cold strict, not all release workloads.",
             "",
             "| Case | Metric | Baseline A0 | Baseline A1 | Candidate "
             "| Paired candidate ratio [95% interval] | Gate |",
@@ -447,7 +463,7 @@ def run_child(argv, env, wd, cpu, deadline):
 class Controller:
     def __init__(self, m, profile, report):
         self.m, self.profile, self.report = m, profile, report
-        self.deadline = time.monotonic() + (3900 if profile == "full" else 750)
+        self.deadline = time.monotonic() + (3900 if profile == "full" else 1200)
         try:
             self.host = Host()
             info = host_profile(self.host)
@@ -574,11 +590,14 @@ class Controller:
         return data
 
     def execute(self):
-        items = [p for p in self.m["panels"] if self.profile == "full" or p["smoke"]]
+        items = validate_cohort(self.m, self.profile)
         checks = [(self.m["sentinel"], 1)] + [(p["case"], p["reps"]) for p in items]
         for case, reps in dict.fromkeys(checks):
             for arm in ARMS:
                 self.one(arm, case, reps, "correctness", -1)
+        w = self.m["sentinel_witness"]
+        require(self.expected.get(SENTINEL) == (w["semantic_sha256"], w["units"]),
+                "active_control_disagrees_with_installed_compile_witness", BenchmarkHoldError)
         self.report.event("parity_preflight_passed", cases=len(self.expected))
         for i in range(5):
             s = self.host.snap()
@@ -592,7 +611,7 @@ class Controller:
         for i in range(12):
             pair = {}
             for arm in ("A0", "A1") if i % 2 == 0 else ("A1", "A0"):
-                x = self.one(arm, self.m["sentinel"], 512, "sentinel", i)
+                x = self.one(arm, self.m["sentinel"], REPS, "sentinel", i)
                 require(
                     x["native_wall_ns"] >= 250_000_000,
                     "active_sentinel_under_250ms",
@@ -606,13 +625,14 @@ class Controller:
                 "active_AA_hold_" + key,
                 BenchmarkHoldError,
             )
-        self.report.event("active_AA_passed", pairs=len(pairs), calls_per_child=512)
+        self.report.event("active_AA_passed", case=SENTINEL, pairs=len(pairs), calls_per_child=REPS,
+                          targets_per_child=16)
         self.deadline = end
         held = False
         for p in items:
             case = p["case"]
-            primary = self.profile == "full" and p["kind"] == "primary"
-            n = p["blocks"] if self.profile == "full" else 6
+            primary = p["kind"] == "primary"
+            n = p["blocks"]
             rows = []
             for i in range(n):
                 start = self.host.snap()
@@ -650,6 +670,8 @@ class Controller:
                 median_units_per_second=rates,
                 metrics=metrics,
             )
+            if self.profile == "incremental":
+                panel["incremental_native_wall"] = incremental_outcome(metrics)
             self.report.panels[case] = panel
             self.report.event("panel", case=case, **panel)
             held |= primary and any(x["gate"] != "pass" for x in metrics.values())
@@ -661,7 +683,7 @@ class Controller:
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--manifest", required=True, type=Path)
-    p.add_argument("--profile", choices=["smoke", "full"], required=True)
+    p.add_argument("--profile", choices=PROFILES, required=True)
     p.add_argument("--out", required=True, type=Path)
     a = p.parse_args(argv)
     report = Report(a.out)
@@ -671,6 +693,7 @@ def main(argv=None):
             raw = f.read(65537)
         require(len(raw) <= 65536, "manifest_too_large")
         m = validate(json.loads(raw))
+        selected_panels = validate_cohort(m, a.profile)
         report.summary.update(
             profile=a.profile,
             manifest_sha256=hashlib.sha256(raw).hexdigest(),
@@ -679,7 +702,8 @@ def main(argv=None):
         report.event(
             "start",
             profile=a.profile,
-            schedule=m["panels"],
+            schedule=selected_panels,
+            sentinel_reps=REPS,
             sentinel=m["sentinel"],
             manifest_sha256=report.summary["manifest_sha256"],
         )
@@ -687,7 +711,7 @@ def main(argv=None):
         status, reason, code = (
             ("PASS", "all_primary_gates_passed", 0)
             if a.profile == "full"
-            else ("DESCRIPTIVE", "smoke_not_a_release_gate", 0)
+            else ("TARGET_ONLY", report.panels[SENTINEL]["incremental_native_wall"], 0)
         )
     except BenchmarkHoldError as e:
         status, reason, code = "HOLD", str(e), 3

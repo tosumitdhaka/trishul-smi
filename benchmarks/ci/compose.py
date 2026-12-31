@@ -13,17 +13,9 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PANELS = [
-    ("tiny-offline-permissive", "primary", 24, True),
-    ("tiny-offline-strict", "primary", 12, False),
-    ("tiny-warm-permissive", "primary", 12, True),
-    ("real16-offline-permissive", "primary", 12, False),
-    ("real16-cold-strict", "primary", 12, False),
-    ("real16-cold-permissive", "primary", 12, False),
-    ("real16-warm-permissive", "descriptive", 6, False),
-    ("real16-offline-strict", "descriptive", 6, False),
-    ("enum-format-strict", "primary", 12, False),
-]
+sys.path.insert(0, str(HERE))
+from cycle_method import PANELS, PROFILES, PROTOCOL, REPS, SENTINEL, panels, selected
+from cycle_binding import verify_build_binding
 
 
 def require(ok, msg):
@@ -117,9 +109,9 @@ def compose(root, work, profile):
     arms = {}
     builds = {}
     proofs = {}
-    selected = [x[0] for x in PANELS if profile == "full" or x[3]]
-    # Even smoke checks strict and permissive syntax, cold and cached compilation.
-    cases = list(dict.fromkeys(["tiny-cold-strict", "tiny-offline-strict", *selected]))
+    measured = [x["case"] for x in selected(panels(), profile)]
+    # Both cohorts check the installed CLI in both modes and cold/offline public APIs.
+    cases = list(dict.fromkeys(["tiny-cold-strict", "tiny-offline-strict", *measured]))
     for arm in ("A", "B"):
         path = root / ("build-" + arm)
         b = json.loads((path / "build.json").read_bytes())
@@ -130,6 +122,7 @@ def compose(root, work, profile):
             and b["common_dependency_lock"] == provenance["inputs_lock_sha256"],
             "invalid build receipt",
         )
+        verify_build_binding(profile, provenance, arm, b)
         builds[arm] = b
         argv = [
             str(path / "runtime/bin/python"),
@@ -190,15 +183,19 @@ def compose(root, work, profile):
         "arms": arms,
         "provenance": provenance,
         "library_dirs": [runtime_libdir()],
-        "sentinel": "tiny-offline-permissive",
-        "panels": [{"case": c, "kind": k, "blocks": n, "smoke": s} for c, k, n, s in PANELS],
+        "protocol": PROTOCOL,
+        "cohort": profile,
+        "sentinel": SENTINEL,
+        "sentinel_reps": REPS,
+        "sentinel_witness": proofs["A"][SENTINEL],
+        "panels": panels(),
     }
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--root", type=Path, required=True)
-    p.add_argument("--profile", choices=("smoke", "full"), required=True)
+    p.add_argument("--profile", choices=PROFILES, required=True)
     a = p.parse_args()
     root = a.root.resolve()
     work = root / "measure"

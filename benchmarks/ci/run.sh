@@ -50,15 +50,18 @@ trap 's=$?; trap - EXIT; export_work "$s" || s=3; exit "$s"' EXIT
 trap 'exit 3' HUP INT TERM
 HERE="$GITHUB_WORKSPACE/benchmarks/ci"
 PY=$(command -v python3)
-[[ "$GITHUB_REPOSITORY" == tosumitdhaka/trishul-smi && "$GITHUB_REF" == refs/heads/bench/python-smi-v063-20261231t0613z ]]
-[[ "$GITHUB_EVENT_NAME" == push && "$PROFILE" == full ]]
-[[ "$CANDIDATE" == affc0fe94a1da18a71e5eb3d3d71880b9bc8fb2b && "$BASELINE" == v0.6.2 ]]
+[[ "$GITHUB_REPOSITORY" == tosumitdhaka/trishul-smi && "$GITHUB_REF" == refs/heads/bench/python-smi-v063-optcycle-20261231-v1 ]]
+[[ "$GITHUB_EVENT_NAME" == push && ("$PROFILE" == full || "$PROFILE" == incremental) ]]
+stage=frozen_candidate_binding
+CANDIDATE=$("$PY" -I "$HERE/cycle_binding.py" candidate "$PROFILE") || exit 3
+BASELINE=$("$PY" -I "$HERE/cycle_binding.py" baseline "$PROFILE") || exit 3
 # The exact branch may be created only once, not advanced or rerun.
 stage=launch_identity
 "$PY" -I - <<'CHECK_PUSH' || exit 3
 import json, os
 from pathlib import Path
 p = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+assert p["repository"]["private"] is False
 assert p["created"] is True and p["deleted"] is False
 assert p["before"] == "0" * 40
 assert p["after"] == os.environ["GITHUB_SHA"]
@@ -95,21 +98,12 @@ if ! "$PY" -I "$HERE/bench_refs.py" --git-dir "$GITHUB_WORKSPACE" --repo tosumit
     exit 3
 fi
 cp "$tmp/refs.json" "$report/refs.json"
-stage=exact_release_binding
-"$PY" -I - "$tmp/refs.json" <<'CHECK_REFS' || exit 3
-import json, sys
-from pathlib import Path
-r = json.loads(Path(sys.argv[1]).read_bytes())
-assert r["repo"] == "tosumitdhaka/trishul-smi"
-assert r["candidate"]["sha"] == "affc0fe94a1da18a71e5eb3d3d71880b9bc8fb2b"
-b = r["baseline"]
-assert b["sha"] == "ba19baf6814e4ab5d853ad161c8abfc10cf50baf"
-assert b["tag"] == "v0.6.2" and b["release_id"] and b["published_at"]
-CHECK_REFS
+stage=exact_pr_and_baseline_binding
+"$PY" -I "$HERE/cycle_binding.py" verify "$PROFILE" --refs "$tmp/refs.json" --checkout "$GITHUB_WORKSPACE" || exit 3
 stage=stage_public_inputs
 export HARNESS_SHA="$GITHUB_SHA"
-if [[ "$PROFILE" == full ]]; then stagecap=12m; buildcap=300; checkcap=600; else stagecap=5m; buildcap=180; checkcap=180; fi
-timeout --kill-after=5s "$stagecap" "$PY" -I "$HERE/stage.py" --refs "$tmp/refs.json" --repo "$GITHUB_WORKSPACE" --dest "$tmp/input" --profile "$PROFILE" || exit 3
+stagecap=12m; buildcap=300; checkcap=600
+timeout --kill-after=5s "$stagecap" "$PY" -I "$HERE/stage.py" --refs "$tmp/refs.json" --repo "$GITHUB_WORKSPACE" --dest "$tmp/input" --profile full || exit 3
 root=$(sudo -n mktemp -d /opt/trishul-smi-bench.XXXXXXXX)
 sudo -n chmod 755 "$root"
 sudo -n cp -R --no-preserve=ownership "$HERE" "$root/harness"
@@ -142,12 +136,12 @@ unit() {
 for arm in A B; do
     stage="build_$arm"
     unit "build-$arm" "$root/build-$arm" "$buildcap" "$PY" -I -B "$root/harness/build_arm.py" \
-        --input "$root/input" --arm "$arm" --out "$root/build-$arm" --profile "$PROFILE" || exit 3
+        --input "$root/input" --arm "$arm" --out "$root/build-$arm" --profile full || exit 3
 done
 stage=correctness_and_same_work
 unit prepare "$root/measure" "$checkcap" "$PY" -I -B "$root/harness/compose.py" --root "$root" --profile "$PROFILE" || exit 3
 stage=measurement
-if [[ "$PROFILE" == smoke ]]; then cap=900; else cap=3960; fi
+if [[ "$PROFILE" == full ]]; then cap=3960; else cap=1260; fi
 unit measure "$root/measure" "$cap" "$PY" -I -B "$root/harness/bench_core.py" \
     --manifest "$root/measure/stage.json" --profile "$PROFILE" --out "$root/measure/receipts" || exit $?
 stage=completed

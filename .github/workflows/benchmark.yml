@@ -1,8 +1,8 @@
-name: One-shot Python SMI v0.6.3 comparison
+name: One-shot Python SMI optimization comparison
 
 on:
   push:
-    branches: [bench/python-smi-v063-20261231t0613z]
+    branches: [bench/python-smi-v063-optcycle-20261231-v1]
 
 permissions:
   contents: read
@@ -10,7 +10,7 @@ permissions:
 jobs:
   validate:
     name: Check benchmark protocol (no timing)
-    if: github.repository == 'tosumitdhaka/trishul-smi' && github.event_name == 'push' && github.ref == 'refs/heads/bench/python-smi-v063-20261231t0613z' && github.event.created == true && github.event.deleted == false && github.run_attempt == 1
+    if: github.repository == 'tosumitdhaka/trishul-smi' && github.event_name == 'push' && github.ref == 'refs/heads/bench/python-smi-v063-optcycle-20261231-v1' && github.event.repository.private == false && github.event.created == true && github.event.deleted == false && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -26,13 +26,17 @@ jobs:
           python -I -B -m unittest discover -s benchmarks/ci -p 'test_*.py'
 
   compare:
-    name: Same-VM paired comparison (informational)
+    name: Paired on one VM (${{ matrix.profile }})
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [full, incremental]
     needs: validate
-    if: github.repository == 'tosumitdhaka/trishul-smi' && github.event_name == 'push' && github.ref == 'refs/heads/bench/python-smi-v063-20261231t0613z' && github.event.created == true && github.event.deleted == false && github.run_attempt == 1
+    if: github.repository == 'tosumitdhaka/trishul-smi' && github.event_name == 'push' && github.ref == 'refs/heads/bench/python-smi-v063-optcycle-20261231-v1' && github.event.repository.private == false && github.event.created == true && github.event.deleted == false && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 105
+    timeout-minutes: ${{ matrix.profile == 'full' && 105 || 65 }}
     concurrency:
-      group: smi-linux-release-benchmark
+      group: smi-optimization-one-shot-${{ matrix.profile }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,9 +49,7 @@ jobs:
       - name: Resolve exact revisions, require equivalent output, compare on one VM
         env:
           BENCH_RUNNER_ENVIRONMENT: ${{ runner.environment }}
-          CANDIDATE: affc0fe94a1da18a71e5eb3d3d71880b9bc8fb2b
-          BASELINE: v0.6.2
-          PROFILE: full
+          PROFILE: ${{ matrix.profile }}
         run: bash benchmarks/ci/run.sh
       - name: Preserve a preparation failure receipt if no launcher receipt exists
         if: always()
@@ -61,7 +63,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: smi-benchmark-${{ github.run_id }}-${{ github.run_attempt }}
+          name: smi-benchmark-${{ matrix.profile }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/smi-bench-report/
           if-no-files-found: warn
           retention-days: 30

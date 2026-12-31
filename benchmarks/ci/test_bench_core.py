@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench_core as core
 import bench_host as host
 import bench_refs as refs
+import cycle_method as method
 
 
 def manifest():
@@ -263,7 +264,11 @@ class TestControls(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             root = Path(t)
             m = root / "m.json"
-            m.write_text(json.dumps(manifest()))
+            doc = manifest()
+            doc.update(protocol=method.PROTOCOL, cohort="full", panels=method.panels(),
+                       sentinel=method.SENTINEL, sentinel_reps=1,
+                       sentinel_witness={"case":method.SENTINEL, "units":16,"semantic_sha256":"a"*64})
+            m.write_text(json.dumps(doc))
             with (
                 patch.object(core, "Host", side_effect=RuntimeError("no cgroups")),
                 patch.object(core, "run_child") as run,
@@ -287,12 +292,17 @@ class TestControls(unittest.TestCase):
             self.assertIn("HOLD", (out / "summary.md").read_text())
 
     def test_control_flow_without_real_timing(self):
-        for profile, expect_calls in [("smoke", 18), ("full", 324)]:
+        for profile, expect_calls in [("incremental", 36), ("full", 324)]:
             with tempfile.TemporaryDirectory() as t:
                 c = object.__new__(core.Controller)
                 m = manifest()
                 m["panels"][0]["reps"] = 8
                 c.m = core.validate(m)
+                c.m.update(
+                    protocol=method.PROTOCOL, cohort=profile, panels=method.panels(),
+                    sentinel=method.SENTINEL, sentinel_reps=1,
+                    sentinel_witness={"case": method.SENTINEL, "units": 16, "semantic_sha256": "f"*64},
+                )
                 c.profile = profile
                 c.report = core.Report(Path(t) / "out")
                 c.host = type(
@@ -312,7 +322,9 @@ class TestControls(unittest.TestCase):
 
                 def one(arm, case, reps, phase, block, calls=calls):
                     calls.append((arm, case, reps, phase, block))
-                    return {**{k: 300000000 for k in core.KPIS}, "units": reps}
+                    if phase == "correctness":
+                        c.expected[case] = ("f" * 64, 16 if case == method.SENTINEL else 1)
+                    return {**{k: 300000000 for k in core.KPIS}, "units": 16 if case == method.SENTINEL else 1}
 
                 c.one = one
                 with (
@@ -330,11 +342,13 @@ class TestControls(unittest.TestCase):
                     c.execute()
                     self.assertTrue(evaluate.called)
                 self.assertEqual(sum(x[3] == "measure" for x in calls), expect_calls)
-                self.assertEqual(sum(x[3] == "sentinel" and x[2] == 512 for x in calls), 24)
-                self.assertTrue(
-                    all(k[2] == 8 for k in calls if k[3] == "measure" and k[1] == "case0")
-                )
-                self.assertIn(("A0", "case0", 8, "correctness", -1), calls)
+                qual = [x for x in calls if x[3] == "sentinel"]
+                self.assertEqual(len(qual), 24)
+                self.assertTrue(all(x[1:3] == (method.SENTINEL, 1) for x in qual))
+                self.assertEqual([x[0] for x in qual], ["A0", "A1", "A1", "A0"] * 6)
+                self.assertTrue(all(x[2] == 1 for x in calls))
+                self.assertEqual(len([x for x in calls if x[1:4] == (method.SENTINEL, 1, "measure")]), 36)
+                self.assertIn(("A0", method.SENTINEL, 1, "correctness", -1), calls)
                 self.assertEqual(calls[0][3], "correctness")
 
     def test_functional_subprocess_and_owned_timeout(self):
