@@ -1,6 +1,6 @@
 # v0.6.3 optimization checkpoint (2026-12-31)
 
-**Correctness GO; targeted performance improvement demonstrated; full release performance HOLD.** The eight optimization commits in [PR #106](https://github.com/tosumitdhaka/trishul-smi/pull/106) preserve the prior candidate's corpus output and improve one prespecified incremental cold strict workload. The published-release comparison was incomplete and cannot establish universal non-regression or release approval. This is an unreleased candidate.
+**Correctness GO; targeted performance improvement demonstrated; full release performance HOLD.** The eight optimization commits in [PR #106](https://github.com/tosumitdhaka/trishul-smi/pull/106) preserve the prior candidate's corpus output and improve one prespecified incremental cold strict workload. The published-release comparison was incomplete and cannot establish universal non-regression or release approval. The runtime was unreleased at the time of measurement.
 
 This checkpoint concerns the exact reviewed runtime [ca1ed3d3](https://github.com/tosumitdhaka/trishul-smi/commit/ca1ed3d32e319476fc075bf24fa150e4d2836532), Git tree `d68189823397eb6e3a65edf99ace123d1141b846`. The [Dec 30 candidate validation](v063-final-candidate-validation.md) and [earlier benchmark history](benchmarks.md) are preserved as observations on earlier source revisions, including their adverse measurements. The present document adds evidence; it does not reclassify an earlier HOLD.
 
@@ -143,7 +143,20 @@ Candidate tree `d68189823397eb6e3a65edf99ace123d1141b846`; sdist `abdd2d9714a515
 
 The reported paired metric is the median of log(candidate/geomean(A0,A1)), back-transformed, with 4,000 fixed-seed bootstrap draws (seed 621063). The percentage in the tables is (candidate ratio − 1)×100; a negative latency or RSS change is a reduction. Ratio ≤ 1/0.95 for timing and ≤1.10 for RSS is the non-inferiority bound, subject to the baseline interval and host checks. The incremental improvement needs native wall ratio upper95 <1 plus all four qualified guards, which it achieved. Six-block panels are descriptive. Unit rate medians are separate per-arm medians and are not the same estimator as the paired gain. One real16 invocation compiles sixteen requested targets plus the actual verified dependency closure.
 
-**Release recommendation:** retain all valid measured gains and the partial full HOLD; leave the release unapproved on performance grounds until the specified gating decision is resolved. These measurements do not justify cross-VM or universal performance claims.
+**Recommendation at the measurement checkpoint:** retain all valid measured gains
+and the partial full HOLD; leave the release unapproved on performance grounds until
+the specified gating decision is resolved. These measurements do not justify
+cross-VM or universal performance claims.
+
+**Maintainer decision (2026-12-31 UTC):** proceed with the v0.6.3 patch release
+with the full performance HOLD explicitly disclosed, subject to the usual release
+checks. This is acceptance of measured uncertainty, not a reclassification of the
+benchmark result or a claim that the missing workloads passed. The optimized
+runtime and its subsequent documentation-only checkpoint
+[CI run 53020740096](https://github.com/tosumitdhaka/trishul-smi/actions/runs/53020740096)
+both passed all nine ordinary CI jobs, including macOS. This decision does not
+alter any source-pinned benchmark receipts, raw hashes, measured package identities,
+or prior adverse results. See the [changelog](CHANGELOG.md#063--2026-12-31).
 
 ### Raw official evidence
 

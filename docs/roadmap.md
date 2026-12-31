@@ -341,7 +341,7 @@ Pre-flight MIB input validation, smart `--mib-dir` auto-discovery, and permissiv
 | Security, correctness, and performance hardening | done | #88–94, remaining #95 fixes, #96–98; see the [changelog](CHANGELOG.md#062--2026-12-21). |
 | README, benchmark documentation, and offline walkthrough | done | #77, #79, #83, #85. |
 
-## v0.6.3 — release preparation
+## v0.6.3 — patch release scope (2026-12-31)
 
 | Item | Status | Notes |
 |------|--------|-------|
@@ -350,7 +350,10 @@ Pre-flight MIB input validation, smart `--mib-dir` auto-discovery, and permissiv
 | Qualified OIDs across import cycles | done | #80: bounded local/explicit import parent resolution within each true SCC; unresolved cycles stay unresolved. |
 | Vendor notification descriptors | done | #100 notification bucket only: uppercase-initial non-reserved SMIv2 NOTIFICATION-TYPE descriptors and references in notification OBJECTS / notification-group NOTIFICATIONS; permissive only, with source-located strict rejection. |
 | Release-action pin and README contributor badge | done | #103; XERJ Corpus Hub badge. |
-| Version bump, documentation, release checks | in progress | Reviewed runtime `affc0fe` passed independent corpus classification; 4,177 strict / 4,602 permissive successes of 4,820. Alternate runner held before candidate measurement; required macOS CI remains uncleared. See [final-candidate validation](v063-final-candidate-validation.md). |
+| Hot-path parser, reader, OID and formatter optimizations | done | Optimized runtime `ca1ed3d3` preserves prior output and reduces deterministic work/allocation; paired native real16 cold strict latency is 2.93% lower versus `affc0fe`. |
+| Version bump, corpus and runtime CI | done | Version 0.6.3; 4,177 strict / 4,602 permissive successes of 4,820, all 9,640 outcomes equal prior candidate. Exact runtime CI and evidence-only checkpoint each passed 9/9. |
+| Full release performance qualification | deferred | 90/108 paired triplets; 23/24 completed primary gates passed, one HOLD for baseline noise, two workloads unmeasured after host guard. Maintainer elected to proceed with disclosed uncertainty. See [optimization validation](v063-optimization-validation.md). |
+| Release publication checks | in progress | Follow [release checklist](release-checklist.md); full performance HOLD is retained and no release-wide non-regression claim is made. |
 
 ## Backlog
 

@@ -8,9 +8,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [0.6.3] — 2026-12-30
+## [0.6.3] — 2026-12-31
 
-Release candidate, not tagged or published. Set the release date at publication.
+Patch release notes. The maintainer elected to proceed with the release with the
+separate full performance gate still HOLD; the measured uncertainty, missing
+workloads and prior adverse evidence remain documented below.
 
 ### Fixed
 
@@ -44,7 +46,7 @@ Release candidate, not tagged or published. Set the release date at publication.
 ### Changed
 
 - **Python native cache migration** ([#105]): the v0.6.2 schema was 2;
-  this candidate uses 4. Within the same default or explicit cache root,
+  v0.6.3 uses 4. Within the same default or explicit cache root,
   Python reads/writes only `compiled-python/`. The old `compiled/` folder is
   retained unchanged, not converted. Re-prime with source in the intended
   mode before going offline, even with TTL zero. Stale fingerprints now miss
@@ -65,8 +67,9 @@ Release candidate, not tagged or published. Set the release date at publication.
   size guard, resolver/IR/cache contracts and emitted bytes.
 - [Optimization validation](v063-optimization-validation.md): the pinned
   9,640-outcome corpus matches the previous candidate in both modes.
-  Incremental real16 cold strict native latency improved 2.93% with all
-  four preregistered metric gates passing. The v0.6.2-to-candidate hosted
+  Incremental real16 cold strict native latency improved 2.93% from
+  `affc0fe` to `ca1ed3d3`, with all four preregistered metric gates passing.
+  The v0.6.2-to-optimized-runtime hosted
   comparison completed only 90/108 triplets (23/24 completed primary metrics
   passed; one baseline-noise HOLD). The full release performance gate
   remains on HOLD after an invalid baseline host-pressure observation;
@@ -82,17 +85,18 @@ Release candidate, not tagged or published. Set the release date at publication.
   included, and the other vendor syntax buckets are deferred. The broader
   vendor/parser work in [#78] and strict enum/BITS trailing commas (#87)
   remain deferred.
-- The [final-candidate corpus and release gates](v063-final-candidate-validation.md)
-  record 4,177 strict successes and 4,602 permissive successes among 4,820
-  eligible direct targets per mode. Compared with the earlier candidate,
-  three further vendor targets are accepted permissively without new strict
-  acceptance/rejection; PBN's unresolved member names remain unresolved.
-  The [earlier timing evidence](benchmarks.md) is retained as historical
-  evidence (performance HOLD; a previous alternate-runner attempt stopped
-  before candidate timing). That earlier candidate also had a pre-start
-  macOS CI cancellation. The optimized runtime subsequently passed all nine
-  ordinary CI jobs, but its separate full performance gate remains HOLD as
-  detailed in the [optimization checkpoint](v063-optimization-validation.md).
+- The [optimized runtime corpus and performance report](v063-optimization-validation.md)
+  records 4,177 strict successes and 4,602 permissive successes among 4,820
+  eligible direct targets per mode. Relative to v0.6.2, strict rejects four
+  malformed inputs and blocks two dependents; permissive accepts six more
+  targets. All 9,640 outcomes match the prior reviewed v0.6.3 runtime.
+  PBN's unresolved member names remain unresolved.
+  The [Dec 30 candidate report](v063-final-candidate-validation.md) and
+  [earlier timing evidence](benchmarks.md) remain historical observations.
+  Earlier CI cancellation and zero-candidate timing are not reclassified:
+  optimized runtime CI and the evidence-only documentation checkpoint passed
+  9/9 jobs, while full performance remains HOLD. The maintainer's release
+  decision accepts that disclosed uncertainty, not a performance PASS.
 
 ---
 

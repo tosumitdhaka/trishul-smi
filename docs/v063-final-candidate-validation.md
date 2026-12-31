@@ -1,5 +1,11 @@
 # v0.6.3 candidate: correctness, cache interoperability and performance gates
 
+> Historical snapshot of the December 30 candidate. Its observation-era
+> statuses and limitations are retained below. See the
+> [December 31 optimization validation and release decision](v063-optimization-validation.md)
+> for the later optimized runtime, completed ordinary CI, actual paired
+> measurements and unresolved full performance HOLD.
+
 **Disposition: correctness passed independently; performance and release remain on hold.** This addendum describes the reviewed Python candidate runtime as of 2026-12-30. It does not supersede the measured results for the earlier runtime in [benchmarks.md](benchmarks.md). No release has been published.
 
 ## Revisions and comparison contract
