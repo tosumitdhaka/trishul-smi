@@ -57,6 +57,21 @@ Release candidate, not tagged or published. Set the release date at publication.
 - Release workflow pins `softprops/action-gh-release` v3.1.1 ([#103]).
 - README adds the XERJ Corpus Hub contributor badge.
 
+### Performance
+
+- Reduce repeated OBJECT-TYPE traversal, bounded dialect masking and numeric
+  OID fanout work; avoid oversized temporary local-read allocations and
+  unnecessary OID JSON formatting work. Keep existing parser diagnostics,
+  size guard, resolver/IR/cache contracts and emitted bytes.
+- [Optimization validation](v063-optimization-validation.md): the pinned
+  9,640-outcome corpus matches the previous candidate in both modes.
+  Incremental real16 cold strict native latency improved 2.93% with all
+  four preregistered metric gates passing. The v0.6.2-to-candidate hosted
+  comparison completed only 90/108 triplets (23/24 completed primary metrics
+  passed; one baseline-noise HOLD). The full release performance gate
+  remains on HOLD after an invalid baseline host-pressure observation;
+  two panels lack completed measurements. No overall non-regression claim.
+
 ### Known Limitations
 
 - Rust parser parity for supported empty binary/hexadecimal defaults and scoped
@@ -72,11 +87,12 @@ Release candidate, not tagged or published. Set the release date at publication.
   eligible direct targets per mode. Compared with the earlier candidate,
   three further vendor targets are accepted permissively without new strict
   acceptance/rejection; PBN's unresolved member names remain unresolved.
-  The [earlier timing evidence](benchmarks.md) is retained separately
-  (performance HOLD; the one-shot alternate runner stopped on its active
-  host-quality guard before any candidate measurement). Required macOS CI
-  was cancelled before recorded steps. No overall speedup or regression-free
-  claim.
+  The [earlier timing evidence](benchmarks.md) is retained as historical
+  evidence (performance HOLD; a previous alternate-runner attempt stopped
+  before candidate timing). That earlier candidate also had a pre-start
+  macOS CI cancellation. The optimized runtime subsequently passed all nine
+  ordinary CI jobs, but its separate full performance gate remains HOLD as
+  detailed in the [optimization checkpoint](v063-optimization-validation.md).
 
 ---
 
