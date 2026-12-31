@@ -484,26 +484,42 @@ class MibTransformer(Transformer[Token, MibModule]):
 
     def object_type_assignment(self, children: list[Any]) -> MibObject:
         name = self._validate_descriptor(children[0], kind="OBJECT-TYPE descriptor")
-        oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children), self.warnings)
-        index_info = next((c for c in children if isinstance(c, _IndexInfo)), None)
-        augments_info = next((c for c in children if isinstance(c, _AugmentsInfo)), None)
-        syntax_info = next((c for c in children if isinstance(c, _SyntaxInfo)), None)
-        constraint = syntax_info.constraint if syntax_info else None
-        units_info = next((c for c in children if isinstance(c, _UnitsInfo)), None)
+        oid = syntax = access = status = description = index = augments = units = None
+        # Keep the first wrapper itself, not its (possibly empty) payload.
+        # OBJECT-TYPE is common and the optional clauses need only one scan.
+        for child in children:
+            if syntax is None and isinstance(child, _SyntaxInfo):
+                syntax = child
+            elif access is None and isinstance(child, _AccessInfo):
+                access = child
+            elif status is None and isinstance(child, _StatusInfo):
+                status = child
+            elif description is None and isinstance(child, _DescriptionInfo):
+                description = child
+            elif index is None and isinstance(child, _IndexInfo):
+                index = child
+            elif augments is None and isinstance(child, _AugmentsInfo):
+                augments = child
+            elif units is None and isinstance(child, _UnitsInfo):
+                units = child
+            elif oid is None and isinstance(child, list) and child and isinstance(child[0], Tree):
+                oid = child
+        oid_str, oid_path, oid_parent = _resolve_oid(oid or [], self.warnings)
+        constraint = syntax.constraint if syntax is not None else None
         return MibObject(
             name=name,
             oid=oid_str,
             oid_path=oid_path,
             object_type="OBJECT-TYPE",
-            syntax=self._syntax(children),
-            max_access=self._access(children),
-            status=self._status(children),
-            description=self._description(children),
-            index=index_info.columns if index_info else None,
-            augments=augments_info.row if augments_info else None,
+            syntax=syntax.value if syntax is not None else None,
+            max_access=access.value if access is not None else None,
+            status=status.value if status is not None else None,
+            description=description.value if description is not None else None,
+            index=index.columns if index is not None else None,
+            augments=augments.row if augments is not None else None,
             oid_parent=oid_parent,
             constraints=constraint.to_dict() if constraint else None,
-            units=units_info.value if units_info else None,
+            units=units.value if units is not None else None,
         )
 
     # ------------------------------------------------------------------
