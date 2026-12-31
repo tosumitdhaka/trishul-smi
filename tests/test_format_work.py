@@ -13,7 +13,7 @@ from trishul_smi.config import CompilerConfig
 from trishul_smi.models.mib_module import MibModule
 from trishul_smi.models.mib_object import MibObject
 from trishul_smi.models.mib_type import MibType
-from trishul_smi.output.json_contract import object_class
+from trishul_smi.output.json_contract import derive_nodetypes, object_class, runtime_oid
 from trishul_smi.output.json_fmt import JsonFormatter
 
 
@@ -128,3 +128,56 @@ async def test_enabling_manifest_during_module_write_keeps_the_emitted_module(
     assert all(r.status == "compiled" for r in rows)
     manifest = json.loads((tmp_path / "manifest.json").read_bytes())
     assert [m["module"] for m in manifest["modules"]] == ["ONE-MIB"]
+
+
+def test_scalar_modules_need_no_parent_path_slices():
+    slices = []
+
+    class MeasuredPath(list):
+        def __getitem__(self, key):
+            if isinstance(key, slice):
+                slices.append(key)
+            return super().__getitem__(key)
+
+    module = _module("SCALARS", ["Integer32"] * 25)
+    for obj in module.objects.values():
+        obj.oid_path = MeasuredPath(obj.oid_path)
+    assert derive_nodetypes(module) == dict.fromkeys(module.objects, "scalar")
+    assert slices == []
+
+
+@pytest.mark.parametrize("row_last", [True, False])
+def test_nodetypes_keep_duplicate_oid_precedence_and_mapping_keys(row_last):
+    module = MibModule(name="MIXED", language="SMIv2")
+    module.types["Entry"] = MibType("Entry", "SEQUENCE")
+    row = MibObject("realRow", "", [1, 3], "OBJECT-TYPE", "Entry")
+    table = MibObject("table", "", [1, 3], "OBJECT-TYPE", "SEQUENCE OF Entry")
+    parents = [("table", table), ("manual-key", row)]
+    for key, obj in parents if row_last else reversed(parents):
+        module.objects[key] = obj
+    module.objects["child"] = MibObject("child", "", [1, 3, 1], "OBJECT-TYPE", "Integer32")
+    module.objects["unresolved"] = MibObject(
+        "unresolved", "", [1, 3, 2], "OBJECT-TYPE", "Integer32", oid_parent="missing"
+    )
+    assert derive_nodetypes(module) == {
+        "manual-key": "scalar",
+        "table": "table",
+        "child": "column" if row_last else "scalar",
+        "unresolved": "scalar",
+    }
+
+
+@pytest.mark.parametrize(
+    "arcs,parent,expected",
+    [([1, 3, 0, 128], None, "1.3.0.128"), ([8], "missing", None), ([], None, None)],
+)
+def test_runtime_oid_uses_only_resolved_numeric_path(arcs, parent, expected):
+    obj = MibObject("leaf", "9.9.9", arcs, "OBJECT-TYPE", oid_parent=parent)
+    assert runtime_oid(obj) == expected
+    module = MibModule(name="OID-MIB", objects={"leaf": obj}, language="SMIv2")
+    emitted = json.loads(JsonFormatter().format(module))["objects"]["leaf"]
+    assert emitted["oid_path"] == arcs
+    if expected is None:
+        assert "oid" not in emitted
+    else:
+        assert emitted["oid"] == expected
