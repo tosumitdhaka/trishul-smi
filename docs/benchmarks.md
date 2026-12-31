@@ -1,6 +1,184 @@
 # Benchmarks & Performance Reference
 
-This document records both the **real-world 4,822-MIB LibreNMS corpus benchmark** (`trishul-smi 0.6.1` vs `pysmi 2.0.1`) and the **synthetic corpus benchmarks** (`trishul-smi v0.5.5`, `trishul-smi v0.5.4`, and `pysmi 2.0.0`), along with the stage profiling baseline, the `v0.5.5` optimization breakdown, and concrete levers for future work.
+This document records the v0.6.3 candidate release evidence and the historical **real-world 4,822-MIB LibreNMS corpus benchmark** (`trishul-smi 0.6.1` vs `pysmi 2.0.1`) and **synthetic corpus benchmarks** (`trishul-smi v0.5.5`, `trishul-smi v0.5.4`, and `pysmi 2.0.0`), along with the stage profiling baseline, the `v0.5.5` optimization breakdown, and concrete levers for future work.
+
+---
+
+## v0.6.2 vs v0.6.3 candidate — release evidence (2026-12-30)
+
+**Disposition: correctness GO; performance HOLD.** The measured code is the
+frozen Python v0.6.3 runtime candidate, not a published release. The full
+correctness comparison was independently classified with no unresolved
+differences. The timed comparison stopped at the original 7,200-second
+deadline with one material guard failure and an incomplete final panel.
+This result does not establish an overall speedup, absence of regressions,
+or a cause of the observed slowdown.
+
+### Provenance and parity contract
+
+| Item | Fixed measurement input |
+|---|---|
+| A — published v0.6.2 | Tag commit `ba19baf6814e4ab5d853ad161c8abfc10cf50baf`; PyPI wheel SHA-256 `8a23813252c3af4c08ec3ddc66c3f70e4914f076dc6694555fe776f865b34338` |
+| B — v0.6.3 runtime candidate | [Commit `0c7c4511058ab11709e4ebe4edc98a8eeedf4d53`](https://github.com/tosumitdhaka/trishul-smi/commit/0c7c4511058ab11709e4ebe4edc98a8eeedf4d53), tree `5cbcac3ade21db4dcac66d0eaeec731f4d842ff7`; clean wheel build SHA-256 `ad1db07e48d4999d99cc0ec18a1a9febae37ffe18d09f2586cfc619cbfacb9bf` |
+| Build provenance | CPython 3.12.16; `python -m build --wheel --no-isolation`, build 1.6.1, Hatchling 1.33.0, `SOURCE_DATE_EPOCH=1798626635`; builder dependency versions and runtime dependency wheel hashes in evidence JSON |
+| Host | Linux 6.18.64 x86_64, AMD EPYC 7763, process affinity CPUs 0–1 (9 available), ext4; each child capped at 4 GiB virtual address space (`RLIMIT_AS`); cgroup CPU/memory quotas not observable; no exclusive host claimed |
+| Corpus | [LibreNMS `511b1b61a75a7b485be817f888434a9ac23a628b`](https://github.com/librenms/librenms/tree/511b1b61a75a7b485be817f888434a9ac23a628b/mibs), 4,984 files in 418 reader directories, 4,822 distinct filename stems, 4,820 size-eligible direct targets and 364,152,375 eligible source bytes |
+| Exclusions | `AX-SMC-MIB`, `METASWITCH-MIB`: over the existing 10 MiB direct input size limit; excluded identically |
+| Corpus / fixtures | Archive SHA-256 `9cd6b8b9e24fec81396c8d857350b83b4185062d053f3426cbcafedd34415f68`; input-manifest SHA-256 `e1cf72bf236d437afddcc8885e692c8eeca77e6baf2843ab376115931b1c2b45`; synthetic-manifest SHA-256 `7158d9764b290036eb3794c4414578e464b4f0d54d0db5d4b61cf5008191a176` |
+
+Both packages ran from separate installed environments outside their source
+checkouts, with identical dependency wheel bytes (all 22 hashes recorded in
+the evidence JSON). Only local FileReader inputs were used; no CLI online
+flags; API IP connect/lookup audited; no independent OS network namespace
+was available. OS page cache was not dropped. The tested output schema is
+JSON IR 1.1 in both arms. Compiled caches are version-native (A schema 2,
+B schema 3); no cross-version cache reuse in timing. The separate upgrade
+test checked source-present rebuild and source-missing rejection of older
+schema-2 entries even with TTL=0, current native warm/offline reuse, and
+strict rejection of permissive-only offline cache entries.
+
+### Full correctness comparison
+
+Ten deterministic 500-target chunks per mode and version (last chunk 320),
+40 completed arms, 19,280 direct request outcomes including cache hits.
+These attempted-corpus counts are **correctness**, not same-work performance
+ratios: acceptance rules changed.
+
+| Mode | A successful (compiled + cached) | B successful (compiled + cached) | A failed | B failed | Expected change |
+|---|---:|---:|---:|---:|---|
+| Strict | 4,183 (3,962 + 221) | 4,177 (3,957 + 220) | 637 | 643 | −6 |
+| Permissive | 4,596 (4,364 + 232) | 4,599 (4,367 + 232) | 224 | 221 | +3 |
+
+All changes were classified; no held/unmapped cases. Strict loses four
+direct malformed-input successes due to #105 and two dependent requests
+whose imported module is now rejected. Permissive gains ENLOGIC-PDU-MIB,
+MOXA-EDSG512E-MIB and MOXA-EDSG516E-MIB due to the #100 notification bucket,
+retaining names, members and numeric trap OIDs. New #105 warnings are
+source-located, retained on native cache hits, and reflected by manifest
+warning counts. Certain previously failed inputs still fail, with the
+diagnostic potentially advancing to another invalid construct. The
+established collision policy is retained: the ENLOGIC rescue removes 374
+now-ambiguous reverse-index keys and adds 72 unique keys; the two MOXA
+rescues add 1,346 unique index entries with no old mapping removed or
+changed. The unchanged semantic output and request/alias distinctions
+were checked during classification; the full per-chunk findings are in
+the evidence file.
+
+No absolute OID numeric changes attributable to #80 were observed in this
+corpus; it would be incorrect to claim a vendor-corpus rescue from that
+fix. A separate untimed directed regression fixture demonstrated the
+intended combined behavior: the B permissive candidate retained an
+uppercase notification descriptor and resolved SCC-derived leaf and
+notification OIDs 1.3.7 and 1.3.8, with warm/offline cached and index/IR
+parity. A failed in both modes, and B strict failed as expected for that
+notification input.
+Independent unit and integration checks separately cover #80 resolvable
+and truly cyclic OID chains.
+
+### Same-work timing
+
+The measured scenarios include startup/version/help, direct parse, cold
+compile, directory discovery, warm and source-missing native-cache API/CLI
+paths, and a deterministic real-vendor cohort. Synthetic fixtures have
+1×25, 10×25, 50×50 and 1×500 objects (2, 2, 2 and 50 textual conventions per
+module respectively); exact scenarios, input names, pairing order and
+fixture hashes are in the evidence file. Seed 621063 selected 64 real
+vendor targets from the common identical valid closure, 16 per byte-size
+quartile. The eligible population was 4,177 strict and 4,574 permissive;
+their intersection was 4,177. Vendor-cohort SHA-256
+`911a255d6fd3658b4ed6e1f751ede1b9b5639da06595838e2a0cad790ae579ab`.
+A fresh grouped gate and each completed pair checked actual expected
+result/cache states and exact normalized artifacts. Changed or unequal
+work was excluded. Tracing was used for correctness, not timing.
+
+Balanced fresh process pairs used predetermined AB/BA order. Report
+separate absolute medians and paired median B/A ratios (time >1 slower,
+RSS >1 higher), with fixed-seed 4,000-draw paired bootstrap heuristic 95%
+intervals, not universal confidence or tail percentiles. The time guard
+is B/A ≤ 1/0.95 (5% reciprocal throughput-loss limit); RSS guard ≤1.10.
+An upper interval bound within threshold passes; a lower bound above
+threshold is a material failure; a straddling interval is inconclusive.
+Wall includes interpreter startup, work and result serialization. The
+native API compilation clock surrounds `asyncio.run(MibCompiler.compile(...))`;
+parse-only sums `parser.parse` time. CPU and Linux `wait4` highwater are per
+waited child. All valid outliers retained, no repeat-to-green.
+
+**Observed:** 35/36 complete panels; 372 verified pairs in complete panels,
+plus five verified pairs in the unfinished permissive vendor panel
+(377 actual pairs total of 384 planned). Four complete panels passed the
+paired guard, 30 were inconclusive, one was a material guard failure. The
+final permissive vendor B arm in pair 6 was interrupted by the original
+deadline (21.239 s elapsed, return code −9); its A arm never launched.
+No completed-panel ratio or gate is assigned to those five partial-panel
+pairs.
+
+Selected measured rows (absolute medians of each arm are not themselves the
+paired-ratio estimator):
+
+| Scenario / metric | Pairs | A median | B median | Median paired B/A [heuristic 95% interval] | Guard |
+|---|---:|---:|---:|---|---|
+| API offline permissive — compile-call time | 12 | 7.536 ms | 8.607 ms | 1.22649 [1.12686, 1.36605] | **Material HOLD** |
+| API offline permissive — whole-child wall | 12 | 297.257 ms | 333.683 ms | 1.18672 [0.96740, 1.30922] | Inconclusive |
+| CLI offline permissive — whole-child wall | 12 | 445.060 ms | 414.419 ms | 0.92560 [0.88560, 1.03784] | Pass |
+| Real-vendor strict, 64 direct targets — compile-call time | 12 | 18.614 s | 19.922 s | 1.00874 [0.94459, 1.13318] | Inconclusive |
+| Real-vendor strict — whole-child wall | 12 | 18.976 s | 20.356 s | 1.01508 [0.94362, 1.10541] | Inconclusive |
+| Real-vendor strict — wait4 peak RSS | 12 | 137,086,976 B | 136,675,328 B | 1.00149 [0.99145, 1.00451] | Pass |
+
+The offline permissive inner API result is +22.65% paired elapsed time
+(−18.47% reciprocal throughput); 10/12 pairs exceeded the time threshold.
+Its whole-child wall interval includes 1 and crosses the guard; the CLI
+offline permissive guard passed but is not evidence against the separately
+measured inner call. The small absolute workload and noisy pairs do not
+establish cause. Same-work outliers include 84.13/5.55 ms (offline strict)
+and 343.20/7.42 ms (warm permissive), illustrating the importance of
+timing variation.
+
+Memory caveat: 345/372 complete pairs had identical reported wait4 peak
+RSS. The highwater for tiny processes may reflect the inherited
+fork/pre-exec parent highwater, not their actual post-exec footprint.
+The real-vendor strict RSS row is useful above that observed floor; it
+does not establish general memory equivalence.
+
+### Data and proposed next diagnostic
+
+[Normalized benchmark evidence JSON](data/trishul-smi-v063-public-benchmark-evidence.json)
+(SHA-256 `152f3ff25b3a363d8562402b4b942565d4e86c4386618de6cf68676b7bf8dd6e`)
+contains the 377 verified raw pairs, 35 complete summary rows, partial
+panel and interrupted-child metadata, exact scenario plan, host/dependency
+and corpus metadata, and the complete correctness classification. It
+retains original proof digests including raw subprocess receipts
+`98772a76340a88420f44beadf642931a9dfc2cf9494297d14fcd1ff58f32c5c5`,
+summary `edaf530b81a5f40818147840bc32b5ff4708320369018218bafcecf1f3bdc2cc`,
+timing provenance `d85d0d08d04dbddf2e0fa4a5edf9376d6ec26ad7b471c0ba1c55d25fc4106924`
+and correctness provenance
+`2e5baa5532793c22df210dbccacdd8223609de80d3dab5bdc9b057ddc20280a9`.
+The normalized file does not contain private execution paths or raw vendor
+sources; original receipt digests identify the exact measured source data.
+Independent audit recalculated all completed-panel summaries, matched all
+377 valid pairs to the planned order, and found no summary discrepancy.
+
+**Proposed follow-up, pending a separate decision (not executed):**
+First distinguish environmental timing noise from candidate code changes
+on a stable isolated runner with two exclusive pinned CPUs, observable
+cgroup limits and load logging. Predeclare fixed pair counts, AB/BA order,
+A/A same-build noise controls, exact A/B wheels and the existing guard
+thresholds; retain every outlier, with no rerun-to-green. Add 100–500-MIB
+acyclic and genuine SCC fixtures alongside the existing tiny control,
+strict/permissive native-cache and offline paths, validating exact outputs
+on each arm. Measure post-exec VmHWM (or isolated process RSS) rather than
+inherited highwater. Profile cache read/decode, OID resolution, JSON
+serialization/atomic writes and setup/teardown separately with per-stage
+wall and CPU clocks. Candidate hypotheses to test, not findings, include
+schema-3 native-cache decode/read, alias/cycle-hint fast-path overhead
+(including the empty-cycle hint), parser-warning handling, output writes
+and `asyncio.run` setup/teardown. Optional code-only ablation variants
+must be isolated from the release branch, use identical runtime dependencies
+and be compared on the same valid work. The inner compile-call metric is
+aggregate: attributing it solely to #80 or to a single subsystem is not
+supported by this run.
+
+The performance gate remains HOLD. No aggregate speedup, regression-free
+claim, retry, merge, tag, or publication is inferred from this evidence.
 
 ---
 

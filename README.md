@@ -15,7 +15,7 @@
 <br/>
 [![XERJ Corpus Hub contributor](https://hub.xerj.org/contributors/tosumitdhaka/badge.svg)](https://hub.xerj.org/contributors/tosumitdhaka)
 
-**Up to 15× faster CLI & 11× cached** · **95.35%** LibreNMS coverage · **JSON IR v1.1** bundles · **SARIF 2.1.0** linting
+**95.48%** pinned LibreNMS permissive coverage (v0.6.3) · **JSON IR v1.1** bundles · **SARIF 2.1.0** linting
 
 [Features](#features) · [Quick Start](#quick-start) · [CLI](#cli-commands) · [Python API](#python-api) · [Benchmarks](#benchmarks--pysmi-comparison) · [Docs](#documentation)
 
@@ -135,6 +135,22 @@ Hint: Named-number label must start with a lowercase letter (RFC 2578 §7.1.4).
   |         ^
 ```
 
+**Upgrading from v0.6.2:** v0.6.3 also rejects trailing hyphens in INTEGER/BITS
+labels and trailing commas in INDEX and OBJECTS lists in strict mode.
+Use `--permissive` for vendor MIBs that need those constructs, with warnings.
+The option also accepts uppercase-initial non-reserved SMIv2 NOTIFICATION-TYPE
+descriptors, their OBJECTS member references and NOTIFICATION-GROUP
+NOTIFICATIONS member references. Spelling and member order are preserved;
+strict mode still rejects these uppercase descriptors and references. The resolver now completes resolvable explicit-provider OID chains across
+circular imports without inventing OIDs for true cycles or missing parents.
+The cache root stays the same. Python writes its native schema-4 entries under
+`compiled-python/` and leaves old `compiled/` files untouched. Before going
+offline, compile once from trusted MIB sources in the mode you intend to use,
+even with an unlimited TTL. Use a fresh output directory and check the required
+module statuses and numeric OIDs before switching consumers. A file left by an
+earlier successful compile is not proof that a later strict compile succeeded.
+See the [changelog](docs/CHANGELOG.md#063--2026-12-31).
+
 ---
 
 ## CLI Commands
@@ -193,13 +209,41 @@ See the [Python API guide](docs/python-api.md) for `HttpReader`, `ZipReader`, `R
 
 ## Benchmarks & PySMI Comparison
 
-All benchmarks below follow an apples-to-apples Python ecosystem contract: **pre-sprint baseline (`trishul-smi 0.5.3`, 2026-09-29)** vs **current release (`trishul-smi 0.6.1`)** vs **Python ecosystem flagbearer (`pysmi 2.0.1`)**, 100% offline (`texts=ON`, JSON output, isolated virtualenvs, `PYTHONPATH` unset).
+**v0.6.3 correctness (2026-12-31):** Across 4,820 eligible direct targets
+from the pinned LibreNMS corpus, the optimized runtime (`ca1ed3d3`) achieved
+4,177 strict successes (86.66%) and 4,602 permissive successes (95.48%).
+Compared with v0.6.2, four malformed inputs are intentionally rejected in
+strict mode and two dependent requests are blocked; permissive mode accepts
+six additional targets. All 9,640 outcomes and the canonical outputs match
+the prior reviewed v0.6.3 runtime (`affc0fe`). PBN-MIB's new syntax acceptance
+preserves unresolved member names; this is not full standards conformance.
+
+**Measured optimization:** Compared with that prior candidate (`affc0fe`),
+the optimized runtime (`ca1ed3d3`) reduced paired native compile/format
+latency by **2.93%** for the prespecified 16-MIB cold strict workload
+(12/12 triplets, four qualified metric gates passed). The separate v0.6.2
+comparison on standard GitHub-hosted Linux completed 90/108 triplets;
+23/24 completed primary metric gates passed, one was held for baseline noise,
+and two workloads were unmeasured after a host-pressure stop. No measured
+completed material regression gate occurred, but the full performance gate
+remains **HOLD**. No release-wide speedup or non-regression is claimed.
+The maintainer elected to proceed with the patch release with this measured
+uncertainty disclosed. Ordinary CI on the optimized runtime and the
+evidence-only documentation checkpoint passed all nine jobs, including macOS.
+
+For the exact sources, same-host timings, throughput, peak RSS, corpus
+and cache migration, see [v0.6.3 optimization validation](docs/v063-optimization-validation.md).
+[Dec 30 candidate validation](docs/v063-final-candidate-validation.md) and
+[earlier benchmark evidence](docs/benchmarks.md) are retained as historical
+observations, including adverse and incomplete results.
+
+The following historical benchmarks follow an apples-to-apples Python ecosystem contract: **pre-sprint baseline (`trishul-smi 0.5.3`, 2026-09-29)** vs **measured release (`trishul-smi 0.6.1`)** vs **Python ecosystem flagbearer (`pysmi 2.0.1`)**, 100% offline (`texts=ON`, JSON output, isolated virtualenvs, `PYTHONPATH` unset). These are historical v0.6.1 results; they have not been re-measured for v0.6.3.
 
 ### CLI Startup, Pre-Flight Check & Synthetic Compilation (`v0.5.3` vs `v0.6.1` vs `pysmi 2.0.1`)
 
 Measured on Linux x86_64 (Intel Xeon 6985P-C, 2 vCPUs, 7.8 GiB RAM, Python 3.13.18), **5-run medians** with 100% compiled-module count verification:
 
-| Workload | v0.5.3 (Pre-Sprint) | v0.6.1 (Current) | pysmi 2.0.1 | vs v0.5.3 | vs pysmi |
+| Workload | v0.5.3 (Pre-Sprint) | v0.6.1 (Measured) | pysmi 2.0.1 | vs v0.5.3 | vs pysmi |
 |---|---:|---:|---:|---:|---:|
 | CLI `--version`¹ | 483.3 ms | **14.6 ms** | 228.9 ms | **33.2×** | **15.7×** |
 | CLI `--help` | 313.1 ms | **69.9 ms** | 167.4 ms | **4.48×** | **2.40×** |
@@ -272,7 +316,8 @@ See [docs/benchmarks.md](docs/benchmarks.md) for the pinned commit, 2×2 overlap
 - [JSON Bundle Contract](docs/json-bundles.md) — atomic module JSON, optional sidecars, and runtime guarantees
 - [smilint Conformance Matrix](docs/smilint-conformance.md) — smilint levels 1–9 mapping, profiles, and SARIF
 - [Architecture](docs/architecture.md) — package structure, data flow, and design principles
-- [Benchmarks](docs/benchmarks.md) — real-world 4,822-MIB LibreNMS & synthetic PySMI comparisons, stage profiling, and optimization notes
+- [Benchmarks](docs/benchmarks.md) — historical real-world 4,822-MIB LibreNMS & synthetic PySMI comparisons, stage profiling, and optimization notes
+- [v0.6.3 optimization validation](docs/v063-optimization-validation.md) — current corpus parity, paired timing and disclosed performance uncertainty
 - [Roadmap](docs/roadmap.md) — planned features and known limitations
 - [Changelog](docs/CHANGELOG.md) — version history
 

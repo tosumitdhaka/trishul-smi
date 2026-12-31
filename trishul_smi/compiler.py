@@ -202,7 +202,11 @@ class MibCompiler:
         chain = ReaderChain(*self._readers)
         resolver = MibResolver(chain, self._parser, self._cache, permissive=self._config.permissive)
         resolve_result = await resolver.resolve(list(mib_names))
-        resolve_oids(resolve_result.modules)
+        resolve_oids(
+            resolve_result.modules,
+            cycle_members=resolve_result.cycle_members,
+            resolver_aliases=resolve_result.aliases,
+        )
 
         json_artifact_metadata: JsonArtifactMetadata | None = None
         formatters = self._formatters

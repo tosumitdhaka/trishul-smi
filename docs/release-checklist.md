@@ -28,16 +28,26 @@ Follow this checklist for every release. Steps must be completed in order.
   ```bash
   .venv/bin/trishul-smi compile --mib-dir ~/test/mibs -f json --cache-dir "" --verbose
   ```
-  Every MIB in the corpus must show ✅ before tagging.
+  All known-valid fixtures must compile before tagging. For a mixed vendor corpus, compare
+  strict and permissive results against the previous release: counts, expected error classes
+  and source diagnostics, and expected permissive warnings and retained members. Malformed
+  fixtures must meet their intended strict/permissive outcomes; investigate unexpected
+  differences before tagging.
   Judge success by the CLI result rows, not by output file count: alias source files such as
   `*-V1SMI.my` can declare the same canonical module name and overwrite the same artifact path.
+- [ ] After changing the native cache layout, verify cold, warm and source-unavailable
+  behavior in both modes, with default and explicit roots. Preserve legacy and other
+  producer files. Use fresh output directories for upgrade checks; verify statuses
+  and the expected numeric OIDs before pointing downstream tools at the new artifacts.
+- [ ] Before attributing corpus or performance results to a new runtime revision,
+  compare that exact candidate with the published release. Earlier frozen results
+  describe only their recorded revisions.
 
 ---
 
 ## 2. Version bump
 
-- [ ] Update `version` in `pyproject.toml`
-- [ ] Update `VERSION` in `trishul_smi/version.py`
+- [ ] Update `VERSION` in `trishul_smi/version.py` (Hatch is configured in `pyproject.toml` to read this file dynamically; do not add a static duplicate).
 - [ ] Add a new section to `docs/CHANGELOG.md` following the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format:
   - Date in `YYYY-MM-DD`
   - `### Added` / `### Changed` / `### Fixed` / `### Removed` as applicable
