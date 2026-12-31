@@ -181,3 +181,33 @@ def test_runtime_oid_uses_only_resolved_numeric_path(arcs, parent, expected):
         assert "oid" not in emitted
     else:
         assert emitted["oid"] == expected
+
+
+def test_pretty_format_releases_object_payload_before_compaction(monkeypatch):
+    import gc
+    import weakref
+
+    refs = []
+    original_obj_dict = formats._obj_dict
+    original_compact = formats._compact_int_arrays
+
+    class TrackedDict(dict):
+        pass
+
+    def track_object(*args, **kwargs):
+        result = TrackedDict(original_obj_dict(*args, **kwargs))
+        refs.append(weakref.ref(result))
+        return result
+
+    def compact(data):
+        # Temporary per-object dictionaries are no longer needed once the
+        # serializer has produced bytes, even on a non-refcounting runtime.
+        gc.collect()
+        assert refs and all(ref() is None for ref in refs)
+        return original_compact(data)
+
+    monkeypatch.setattr(formats, "_obj_dict", track_object)
+    monkeypatch.setattr(formats, "_compact_int_arrays", compact)
+    module = _module("FORMAT-MIB", ["Integer32"] * 3)
+    emitted = json.loads(JsonFormatter().format(module))
+    assert [x["oid_path"] for x in emitted["objects"].values()] == [[1, 3, n] for n in (1, 2, 3)]

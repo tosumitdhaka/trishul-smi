@@ -355,4 +355,7 @@ class JsonFormatter:
 
         if self._compact:
             return orjson.dumps(payload)
-        return _compact_int_arrays(orjson.dumps(payload, option=orjson.OPT_INDENT_2))
+        data = orjson.dumps(payload, option=orjson.OPT_INDENT_2)
+        # Compaction only needs the serialized bytes, not the per-object dictionaries.
+        del payload
+        return _compact_int_arrays(data)
