@@ -1,0 +1,73 @@
+name: Python SMI CI107 single premerge smoke qualification
+
+on:
+  push:
+    branches: [bench/python-smi-v063-ci107-smoke-20270101-v1]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.repository == 'tosumitdhaka/trishul-smi' && github.event.repository.full_name == github.repository && github.event.repository.private == false && github.event_name == 'push' && github.ref == 'refs/heads/bench/python-smi-v063-ci107-smoke-20270101-v1' && github.event.created == true && github.event.deleted == false && github.event.forced == false && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha && github.run_attempt == 1
+    name: Check benchmark protocol (no timing)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12.16'
+      - name: Offline unit and syntax checks
+        run: |
+          bash -n benchmarks/ci/run.sh
+          bash -n benchmarks/ci/ci107_once.sh
+          python -I -B -m unittest discover -s benchmarks/ci -p 'test_*.py'
+
+  compare:
+    name: Same-VM paired comparison (informational)
+    needs: validate
+    if: github.repository == 'tosumitdhaka/trishul-smi' && github.event.repository.full_name == github.repository && github.event.repository.private == false && github.event_name == 'push' && github.ref == 'refs/heads/bench/python-smi-v063-ci107-smoke-20270101-v1' && github.event.created == true && github.event.deleted == false && github.event.forced == false && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    concurrency:
+      group: smi-ci107-single-smoke
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12.16'
+      - name: Resolve exact revisions, require equivalent output, compare on one VM
+        env:
+          BENCH_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          CANDIDATE: '0b52e6f7f7c353f2f9a562f2b2f347f866e9a2d8'
+          BASELINE: 'v0.6.2'
+          PROFILE: smoke
+        run: bash benchmarks/ci/ci107_once.sh
+      - name: Record failure before launcher receipt, if the runner can still execute
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/smi-bench-report"
+          [[ ! -L $report ]]
+          mkdir -p -m 700 -- "$report"
+          if [[ ! -e "$report/workflow.json" ]]; then
+            (set -o noclobber; printf '%s\n' '{"status":"HOLD","stage":"no_launcher_receipt","exit_code":null}' > "$report/workflow.json")
+            echo "Benchmark HOLD: launcher receipt absent; no clearance." >> "$GITHUB_STEP_SUMMARY"
+            exit 3
+          fi
+      - name: Preserve evidence even when the comparison is inconclusive
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smi-benchmark-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/smi-bench-report/
+          if-no-files-found: error
+          retention-days: 30
