@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import logging
+import sys
+from os import fstat
 from pathlib import Path
+from stat import S_ISREG
+from typing import BinaryIO
 
 from trishul_smi.config import validate_mib_name
 from trishul_smi.errors import MibNotFoundError, MibSizeLimitError
@@ -10,6 +14,38 @@ from trishul_smi.reader.base import AbstractReader
 _logger = logging.getLogger("trishul_smi.reader")
 
 _EXTENSIONS = ["", ".mib", ".txt", ".my"]
+
+
+def _read_bounded(fh: BinaryIO, max_size: int, candidate: Path) -> bytes:
+    limit = max_size + 1
+    request = limit
+    if isinstance(limit, int) and 1 < limit <= sys.maxsize:
+        try:
+            metadata = fstat(fh.fileno())
+        except (AttributeError, OSError):
+            pass  # No usable hint: keep the original bounded read.
+        else:
+            if S_ISREG(metadata.st_mode) and metadata.st_size >= 0:
+                request = min(limit, metadata.st_size + 1)
+
+    data = fh.read(request)
+    if len(data) < request:
+        return data  # EOF on a blocking buffered file, usually in one small read.
+    if len(data) <= max_size:
+        # The file grew, or a pseudo-file reported zero. Continue on the same
+        # descriptor; check actual bytes before joining any parts.
+        parts = [data]
+        total = len(data)
+        while total < limit:
+            request = min(64 * 1024, limit - total)
+            chunk = fh.read(request)
+            total += len(chunk)
+            if total > max_size:
+                break
+            parts.append(chunk)
+            if len(chunk) < request:
+                return b"".join(parts)
+    raise MibSizeLimitError(f"{candidate} exceeds size limit of {max_size} bytes")
 
 
 class FileReader(AbstractReader):
@@ -37,15 +73,9 @@ class FileReader(AbstractReader):
                         resolved_dir,
                     )
                     continue
-                # Open first, check size after read to avoid TOCTOU race
-                # between stat() and open(). Read max_size+1 bytes so we can
-                # detect an overrun without reading the entire file.
+                # An opened-file size is only an allocation hint, never a validation.
                 with open(resolved_candidate, "rb") as fh:
-                    data = fh.read(self._max_size + 1)
-                if len(data) > self._max_size:
-                    raise MibSizeLimitError(
-                        f"{candidate} exceeds size limit of {self._max_size} bytes"
-                    )
+                    data = _read_bounded(fh, self._max_size, candidate)
                 try:
                     return data.decode("utf-8"), candidate
                 except UnicodeDecodeError:
