@@ -13,17 +13,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PANELS = [
-    ("tiny-offline-permissive", "primary", 24, True),
-    ("tiny-offline-strict", "primary", 12, False),
-    ("tiny-warm-permissive", "primary", 12, True),
-    ("real16-offline-permissive", "primary", 12, False),
-    ("real16-cold-strict", "primary", 12, False),
-    ("real16-cold-permissive", "primary", 12, False),
-    ("real16-warm-permissive", "descriptive", 6, False),
-    ("real16-offline-strict", "descriptive", 6, False),
-    ("enum-format-strict", "primary", 12, False),
-]
+sys.path.insert(0, str(HERE))
+from protocol import PANELS, PROTOCOL, REPS, SENTINEL, panels  # noqa: E402
 
 
 def require(ok, msg):
@@ -111,15 +102,18 @@ def cli_smoke(runtime, tmp, version, data):
         yield mode, hashes
 
 
+def check_cases(profile):
+    selected = [x[0] for x in PANELS if profile == "full" or x[3]]
+    return list(dict.fromkeys([SENTINEL, "tiny-cold-strict", "tiny-offline-strict", *selected]))
+
+
 def compose(root, work, profile):
     data = root / "input"
     provenance = json.loads((data / "provenance.json").read_bytes())
     arms = {}
     builds = {}
     proofs = {}
-    selected = [x[0] for x in PANELS if profile == "full" or x[3]]
-    # Even smoke checks strict and permissive syntax, cold and cached compilation.
-    cases = list(dict.fromkeys(["tiny-cold-strict", "tiny-offline-strict", *selected]))
+    cases = check_cases(profile)
     for arm in ("A", "B"):
         path = root / ("build-" + arm)
         b = json.loads((path / "build.json").read_bytes())
@@ -190,8 +184,12 @@ def compose(root, work, profile):
         "arms": arms,
         "provenance": provenance,
         "library_dirs": [runtime_libdir()],
-        "sentinel": "tiny-offline-permissive",
-        "panels": [{"case": c, "kind": k, "blocks": n, "smoke": s} for c, k, n, s in PANELS],
+        "protocol": PROTOCOL,
+        "cohort": profile,
+        "sentinel": SENTINEL,
+        "sentinel_reps": REPS,
+        "sentinel_witness": proofs["A"][SENTINEL],
+        "panels": panels(),
     }
 
 

@@ -63,7 +63,7 @@ class TestSourceCorrections(unittest.TestCase):
             self.call(candidate=self.shas[2])
         self.assertEqual(self.call(candidate="v1.0.3")["candidate"]["release_id"], 88)
 
-    def test_job_token_only_on_trusted_resolver_event(self):
+    def test_public_metadata_refuses_credentials(self):
         with patch.dict(
             os.environ,
             {
@@ -85,7 +85,6 @@ class TestSourceCorrections(unittest.TestCase):
             patch.dict(
                 os.environ,
                 {
-                    "BENCH_REF_TOKEN": "testtoken",
                     "GITHUB_EVENT_NAME": "workflow_dispatch",
                     "GITHUB_REF": "refs/heads/main",
                     "GITHUB_REPOSITORY": "example/repo",
@@ -99,7 +98,7 @@ class TestSourceCorrections(unittest.TestCase):
         self.assertEqual(
             req.full_url, "https://api.github.com/repos/example/repo/releases?per_page=100&page=1"
         )
-        self.assertEqual(req.get_header("Authorization"), "Bearer testtoken")
+        self.assertIsNone(req.get_header("Authorization"))
 
 
 class TestControllerCorrections(unittest.TestCase):

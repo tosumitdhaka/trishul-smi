@@ -27,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bench_host import RSS_GUARD, TIME_GUARD, Host, assess, order, sentinel
+from protocol import PROTOCOL, REPS, SENTINEL, panels
 
 CASE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 HEX = re.compile("[0-9a-f]{64}")
@@ -144,6 +145,34 @@ def validate(m):
         type(m.get("sentinel")) is str and CASE.fullmatch(m["sentinel"]), "invalid_sentinel_case"
     )
     return m
+
+
+def validate_cohort(m, profile):
+    require(
+        profile in ("full", "smoke")
+        and m.get("protocol") == PROTOCOL
+        and m.get("cohort") == profile,
+        "wrong_cohort_protocol",
+    )
+    require(
+        m.get("sentinel") == SENTINEL
+        and type(m.get("sentinel_reps")) is int
+        and m["sentinel_reps"] == REPS,
+        "wrong_active_control",
+    )
+    require(m["panels"] == panels(), "changed_frozen_panel_schedule")
+    w = m.get("sentinel_witness")
+    require(
+        type(w) is dict
+        and set(w) == {"case", "semantic_sha256", "units"}
+        and w["case"] == SENTINEL
+        and type(w["units"]) is int
+        and w["units"] == 16
+        and type(w["semantic_sha256"]) is str
+        and HEX.fullmatch(w["semantic_sha256"]),
+        "invalid_installed_real16_compile_witness",
+    )
+    return [p for p in m["panels"] if profile == "full" or p["smoke"]]
 
 
 def enforce_limits(info, cpus):
@@ -299,7 +328,7 @@ class Report:
         self.count = 0
         self.hash = hashlib.sha256()
         self.panels = {}
-        self.summary = {"schema": 1, "protocol": "public-hosted-same-vm-v1", "panels": self.panels}
+        self.summary = {"schema": 1, "protocol": PROTOCOL, "panels": self.panels}
         with (self.dir / "rows.csv").open("x", newline="") as f:
             csv.writer(f).writerow(FIELDS)
 
@@ -574,11 +603,17 @@ class Controller:
         return data
 
     def execute(self):
-        items = [p for p in self.m["panels"] if self.profile == "full" or p["smoke"]]
+        items = validate_cohort(self.m, self.profile)
         checks = [(self.m["sentinel"], 1)] + [(p["case"], p["reps"]) for p in items]
         for case, reps in dict.fromkeys(checks):
             for arm in ARMS:
                 self.one(arm, case, reps, "correctness", -1)
+        w = self.m["sentinel_witness"]
+        require(
+            self.expected.get(SENTINEL) == (w["semantic_sha256"], w["units"]),
+            "active_control_disagrees_with_installed_compile_witness",
+            BenchmarkHoldError,
+        )
         self.report.event("parity_preflight_passed", cases=len(self.expected))
         for i in range(5):
             s = self.host.snap()
@@ -592,7 +627,7 @@ class Controller:
         for i in range(12):
             pair = {}
             for arm in ("A0", "A1") if i % 2 == 0 else ("A1", "A0"):
-                x = self.one(arm, self.m["sentinel"], 512, "sentinel", i)
+                x = self.one(arm, SENTINEL, REPS, "sentinel", i)
                 require(
                     x["native_wall_ns"] >= 250_000_000,
                     "active_sentinel_under_250ms",
@@ -606,7 +641,13 @@ class Controller:
                 "active_AA_hold_" + key,
                 BenchmarkHoldError,
             )
-        self.report.event("active_AA_passed", pairs=len(pairs), calls_per_child=512)
+        self.report.event(
+            "active_AA_passed",
+            case=SENTINEL,
+            pairs=len(pairs),
+            calls_per_child=REPS,
+            targets_per_child=16,
+        )
         self.deadline = end
         held = False
         for p in items:
@@ -671,6 +712,7 @@ def main(argv=None):
             raw = f.read(65537)
         require(len(raw) <= 65536, "manifest_too_large")
         m = validate(json.loads(raw))
+        validate_cohort(m, a.profile)
         report.summary.update(
             profile=a.profile,
             manifest_sha256=hashlib.sha256(raw).hexdigest(),
@@ -681,6 +723,8 @@ def main(argv=None):
             profile=a.profile,
             schedule=m["panels"],
             sentinel=m["sentinel"],
+            calls_per_child=REPS,
+            sentinel_witness=m["sentinel_witness"],
             manifest_sha256=report.summary["manifest_sha256"],
         )
         Controller(m, a.profile, report).execute()

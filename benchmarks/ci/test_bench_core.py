@@ -263,7 +263,16 @@ class TestControls(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             root = Path(t)
             m = root / "m.json"
-            m.write_text(json.dumps(manifest()))
+            fixtures = manifest()
+            fixtures.update(
+                panels=core.panels(),
+                protocol=core.PROTOCOL,
+                cohort="full",
+                sentinel=core.SENTINEL,
+                sentinel_reps=1,
+                sentinel_witness=dict(case=core.SENTINEL, semantic_sha256="a" * 64, units=16),
+            )
+            m.write_text(json.dumps(fixtures))
             with (
                 patch.object(core, "Host", side_effect=RuntimeError("no cgroups")),
                 patch.object(core, "run_child") as run,
@@ -287,11 +296,18 @@ class TestControls(unittest.TestCase):
             self.assertIn("HOLD", (out / "summary.md").read_text())
 
     def test_control_flow_without_real_timing(self):
-        for profile, expect_calls in [("smoke", 18), ("full", 324)]:
+        for profile, expect_calls in [("smoke", 36), ("full", 324)]:
             with tempfile.TemporaryDirectory() as t:
                 c = object.__new__(core.Controller)
                 m = manifest()
-                m["panels"][0]["reps"] = 8
+                m.update(
+                    panels=core.panels(),
+                    protocol=core.PROTOCOL,
+                    cohort=profile,
+                    sentinel=core.SENTINEL,
+                    sentinel_reps=1,
+                    sentinel_witness=dict(case=core.SENTINEL, semantic_sha256="a" * 64, units=16),
+                )
                 c.m = core.validate(m)
                 c.profile = profile
                 c.report = core.Report(Path(t) / "out")
@@ -310,8 +326,9 @@ class TestControls(unittest.TestCase):
                 c.deadline = time.monotonic() + 100
                 calls = []
 
-                def one(arm, case, reps, phase, block, calls=calls):
+                def one(arm, case, reps, phase, block, calls=calls, ctrl=c):
                     calls.append((arm, case, reps, phase, block))
+                    ctrl.expected[case] = ("a" * 64, 16 if case.startswith("real16-") else 1)
                     return {**{k: 300000000 for k in core.KPIS}, "units": reps}
 
                 c.one = one
@@ -330,11 +347,12 @@ class TestControls(unittest.TestCase):
                     c.execute()
                     self.assertTrue(evaluate.called)
                 self.assertEqual(sum(x[3] == "measure" for x in calls), expect_calls)
-                self.assertEqual(sum(x[3] == "sentinel" and x[2] == 512 for x in calls), 24)
-                self.assertTrue(
-                    all(k[2] == 8 for k in calls if k[3] == "measure" and k[1] == "case0")
+                self.assertEqual(
+                    sum(x[3] == "sentinel" and x[2] == 1 and x[1] == core.SENTINEL for x in calls),
+                    24,
                 )
-                self.assertIn(("A0", "case0", 8, "correctness", -1), calls)
+                self.assertTrue(all(k[2] == 1 for k in calls if k[3] == "measure"))
+                self.assertIn(("A0", core.SENTINEL, 1, "correctness", -1), calls)
                 self.assertEqual(calls[0][3], "correctness")
 
     def test_functional_subprocess_and_owned_timeout(self):

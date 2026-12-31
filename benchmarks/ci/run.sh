@@ -19,7 +19,8 @@ stop_owned_unit() {
     [[ $state == inactive || $state == failed ]]
 }
 export_work() {
-    local status=$1 file
+    local status=$1 file disposition
+    if [[ $status != 0 ]]; then disposition=HOLD; elif [[ $stage == skip_* ]]; then disposition=SKIP; else disposition=COMPLETED; fi
     if [[ -n "${active_unit:-}" ]]; then
         if ! stop_owned_unit; then
             echo '{"stage":"service_cleanup_unconfirmed","exit_code":3}' > "$report/workflow.json"; return 3
@@ -37,9 +38,9 @@ export_work() {
         done
     fi
     if [[ -f "$report/summary.json" ]]; then /usr/bin/python3 -I "$HERE/render.py" "$report/summary.json" >> "$GITHUB_STEP_SUMMARY"; fi
-    printf '{"stage":"%s","exit_code":%s}\n' "$stage" "$status" > "$report/workflow.json"
-    if [[ $stage == no_recent_source_change ]]; then
-        echo "Scheduled comparison skipped: no relevant changes in the last seven days." >> "$GITHUB_STEP_SUMMARY"
+    printf '{"stage":"%s","status":"%s","exit_code":%s}\n' "$stage" "$disposition" "$status" > "$report/workflow.json"
+    if [[ $disposition == SKIP ]]; then
+        printf 'Benchmark SKIP (%s): zero timing samples; not a performance pass. See policy receipts.\n' "$stage" >> "$GITHUB_STEP_SUMMARY"
     elif [[ $status == 0 ]]; then
         printf 'Benchmark finished. See the paired metrics, sample counts and limits in the benchmark artifact.\n' >> "$GITHUB_STEP_SUMMARY"
     else
@@ -56,11 +57,15 @@ PY=$(command -v python3)
 [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]
 # Preserve prior adverse data: this workflow does not rerun the same run id.
 [[ "$GITHUB_RUN_ATTEMPT" == 1 ]] || { stage=rerun_refused; exit 3; }
-if [[ "$GITHUB_EVENT_NAME" == schedule ]] && [[ -z $(git log -1 --since='7 days ago' --format=%H -- trishul_smi pyproject.toml benchmarks/ci) ]]; then
-    stage=no_recent_source_change; exit 0
-fi
 stage=host_preflight
 [[ ${BENCH_RUNNER_ENVIRONMENT:-} == github-hosted && ${RUNNER_OS:-} == Linux && ${RUNNER_ARCH:-} == X64 && ${ImageOS:-} == ubuntu24 && -n ${ImageVersion:-} ]] || exit 3
+policy() {
+    local phase=$1 rc=0; shift
+    "$PY" -I "$HERE/auto_policy.py" --repo-dir "$GITHUB_WORKSPACE" --event "$GITHUB_EVENT_NAME" --sha "$GITHUB_SHA" --out "$report/policy-$phase.json" "$@" || rc=$?
+    case $rc in 0) return 0;; 10) stage=skip_$phase; exit 0;; *) stage=policy_$phase; exit 3;; esac
+}
+stage=event_policy
+policy event --event-file "${GITHUB_EVENT_PATH:?}"
 cpus=$("$PY" -I - <<'PY'
 from pathlib import Path
 import os,shutil,platform
@@ -86,9 +91,10 @@ if ! "$PY" -I "$HERE/bench_refs.py" --git-dir "$GITHUB_WORKSPACE" --repo tosumit
     exit 3
 fi
 cp "$tmp/refs.json" "$report/refs.json"
+policy selected --refs "$tmp/refs.json"
 stage=stage_public_inputs
 export HARNESS_SHA="$GITHUB_SHA"
-if [[ "$PROFILE" == full ]]; then stagecap=12m; buildcap=300; checkcap=600; else stagecap=5m; buildcap=180; checkcap=180; fi
+stagecap=12m; buildcap=300; checkcap=600  # both profiles stage the frozen real16 sentinel
 timeout --kill-after=5s "$stagecap" "$PY" -I "$HERE/stage.py" --refs "$tmp/refs.json" --repo "$GITHUB_WORKSPACE" --dest "$tmp/input" --profile "$PROFILE" || exit 3
 root=$(sudo -n mktemp -d /opt/trishul-smi-bench.XXXXXXXX)
 sudo -n chmod 755 "$root"

@@ -48,9 +48,9 @@ jobs:
   compare:
     name: Same-VM paired comparison (informational)
     needs: validate
-    if: github.repository == 'tosumitdhaka/trishul-smi' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.repository == 'tosumitdhaka/trishul-smi' && github.event.repository.full_name == github.repository && github.event.repository.private == false && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.profile == 'full') && 105 || 32 }}
+    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.profile == 'full') && 105 || 55 }}
     concurrency:
       group: smi-linux-release-benchmark
       cancel-in-progress: false
@@ -69,11 +69,24 @@ jobs:
           BASELINE: ${{ inputs.baseline || 'previous' }}
           PROFILE: ${{ inputs.profile || (github.event_name == 'schedule' && 'full') || 'smoke' }}
         run: bash benchmarks/ci/run.sh
+      - name: Record failure before launcher receipt, if the runner can still execute
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/smi-bench-report"
+          [[ ! -L $report ]]
+          mkdir -p -m 700 -- "$report"
+          if [[ ! -e "$report/workflow.json" ]]; then
+            (set -o noclobber; printf '%s\n' '{"status":"HOLD","stage":"no_launcher_receipt","exit_code":null}' > "$report/workflow.json")
+            echo "Benchmark HOLD: launcher receipt absent; no clearance." >> "$GITHUB_STEP_SUMMARY"
+            exit 3
+          fi
       - name: Preserve evidence even when the comparison is inconclusive
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: smi-benchmark-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/smi-bench-report/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30

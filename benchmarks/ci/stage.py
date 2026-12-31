@@ -157,6 +157,11 @@ def check_wheels(folder):
         )
 
 
+def stage_profile_corpus(dest, profile):
+    require(profile in ("smoke", "full"), "unsupported corpus profile")
+    fetch_corpus(dest / "mibs")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", required=True, type=Path)
@@ -210,8 +215,7 @@ def main():
         stdout=subprocess.DEVNULL,
     )
     check_wheels(wheels)
-    if a.profile == "full":
-        fetch_corpus(dest / "mibs")
+    stage_profile_corpus(dest, a.profile)
     (dest / "provenance.json").write_text(
         json.dumps(
             {

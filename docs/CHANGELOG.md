@@ -14,6 +14,10 @@ Patch release notes. The maintainer elected to proceed with the release with the
 separate full performance gate still HOLD; the measured uncertainty, missing
 workloads and prior adverse evidence remain documented below.
 
+- Add a [hosted release-comparison workflow](../benchmarks/README.md) for reviewed
+  Python revisions. It checks equal outputs and resource qualification before timing;
+  a skipped or inconclusive comparison does not certify a release.
+
 ### Fixed
 
 - **Strict/permissive parser edge cases** ([#105], [#101]; thanks to [@bbckfy]):

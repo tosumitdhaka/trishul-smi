@@ -39,18 +39,8 @@ def api(repo, tail):
     # SHA values, or URL-quoted tag names. Do not accept arbitrary URLs/tokens.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "trishul-bench-ref-v1"}
-    # Only the trusted main-branch metadata step may supply the short-lived
-    # contents:read job token; never accept it as CLI input or pass it to git.
-    token = os.environ.get("BENCH_REF_TOKEN")
-    if token:
-        if (
-            os.environ.get("GITHUB_EVENT_NAME") not in {"workflow_dispatch", "schedule", "push"}
-            or os.environ.get("GITHUB_REF") != "refs/heads/main"
-            or os.environ.get("GITHUB_REPOSITORY") != repo
-            or not re.fullmatch(r"[A-Za-z0-9_./+=-]{1,2048}", token)
-        ):
-            raise ResolutionError("credential not allowed in this resolver context")
-        headers["Authorization"] = "Bearer " + token
+    if os.environ.get("BENCH_REF_TOKEN"):
+        raise ResolutionError("credential not allowed for public metadata")
     request = urllib.request.Request(
         "https://api.github.com/repos/" + repo + "/" + tail,
         headers=headers,
