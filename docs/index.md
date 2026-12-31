@@ -14,6 +14,7 @@
 | [JSON Bundle Contract](json-bundles.md) | Atomic module JSON, optional sidecars, and runtime guarantees |
 | [smilint Conformance](smilint-conformance.md) | Lint profiles (`core`/`strict`), `smilint` levels 1–9 matrix, and SARIF usage |
 | [Architecture](architecture.md) | Package structure, module contracts, data flow, and design principles |
+| [Hosted release benchmark](../benchmarks/README.md) | Same-VM previous-release comparisons, host qualification and reading HOLD results |
 | [Benchmarks](benchmarks.md) | Apples-to-apples PySMI comparison, stage profiling baseline, and optimization notes |
 | [v0.6.3 Dec 30 candidate validation](v063-final-candidate-validation.md) | Historical exact-revision corpus correctness, cache interoperability, and then-outstanding performance/CI gates |
 | [v0.6.3 optimization validation](v063-optimization-validation.md) | Current runtime corpus parity, measured incremental improvement, full performance HOLD and release decision |
