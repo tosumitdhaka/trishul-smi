@@ -95,7 +95,7 @@ policy selected --refs "$tmp/refs.json"
 stage=stage_public_inputs
 export HARNESS_SHA="$GITHUB_SHA"
 stagecap=12m; buildcap=300; checkcap=600  # both profiles stage the frozen real16 sentinel
-timeout --kill-after=5s "$stagecap" "$PY" -I "$HERE/stage.py" --refs "$tmp/refs.json" --repo "$GITHUB_WORKSPACE" --dest "$tmp/input" --profile "$PROFILE" || exit 3
+timeout --kill-after=5s "$stagecap" "$PY" -I "$HERE/stage.py" --refs "$tmp/refs.json" --selection-policy "$report/policy-selected.json" --repo "$GITHUB_WORKSPACE" --dest "$tmp/input" --profile "$PROFILE" || exit 3
 root=$(sudo -n mktemp -d /opt/trishul-smi-bench.XXXXXXXX)
 sudo -n chmod 755 "$root"
 sudo -n cp -R --no-preserve=ownership "$HERE" "$root/harness"

@@ -264,6 +264,7 @@ class TestControls(unittest.TestCase):
             root = Path(t)
             m = root / "m.json"
             fixtures = manifest()
+            fixtures["provenance"]["comparison_kind"] = "distinct_runtime_inputs"
             fixtures.update(
                 panels=core.panels(),
                 protocol=core.PROTOCOL,

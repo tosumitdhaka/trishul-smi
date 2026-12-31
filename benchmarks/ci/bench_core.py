@@ -172,7 +172,9 @@ def validate_cohort(m, profile):
         and HEX.fullmatch(w["semantic_sha256"]),
         "invalid_installed_real16_compile_witness",
     )
-    return [p for p in m["panels"] if profile == "full" or p["smoke"]]
+    if profile == "full":
+        return [dict(p) for p in m["panels"]]
+    return [{**p, "kind": "descriptive", "blocks": 6} for p in m["panels"] if p["smoke"]]
 
 
 def enforce_limits(info, cpus):
@@ -652,8 +654,8 @@ class Controller:
         held = False
         for p in items:
             case = p["case"]
-            primary = self.profile == "full" and p["kind"] == "primary"
-            n = p["blocks"] if self.profile == "full" else 6
+            primary = p["kind"] == "primary"
+            n = p["blocks"]
             rows = []
             for i in range(n):
                 start = self.host.snap()
@@ -712,8 +714,14 @@ def main(argv=None):
             raw = f.read(65537)
         require(len(raw) <= 65536, "manifest_too_large")
         m = validate(json.loads(raw))
-        validate_cohort(m, a.profile)
+        schedule = validate_cohort(m, a.profile)
+        comparison = m["provenance"].get("comparison_kind")
+        require(
+            comparison in ("distinct_runtime_inputs", "manual_same_runtime_control"),
+            "invalid_comparison_kind",
+        )
         report.summary.update(
+            comparison_kind=comparison,
             profile=a.profile,
             manifest_sha256=hashlib.sha256(raw).hexdigest(),
             provenance=m["provenance"],
@@ -721,18 +729,20 @@ def main(argv=None):
         report.event(
             "start",
             profile=a.profile,
-            schedule=m["panels"],
+            schedule=schedule,
+            comparison_kind=comparison,
             sentinel=m["sentinel"],
             calls_per_child=REPS,
             sentinel_witness=m["sentinel_witness"],
             manifest_sha256=report.summary["manifest_sha256"],
         )
         Controller(m, a.profile, report).execute()
-        status, reason, code = (
-            ("PASS", "all_primary_gates_passed", 0)
-            if a.profile == "full"
-            else ("DESCRIPTIVE", "smoke_not_a_release_gate", 0)
-        )
+        if comparison == "manual_same_runtime_control":
+            status, reason, code = "CONTROL", "manual_same_runtime_not_a_product_comparison", 0
+        elif a.profile == "full":
+            status, reason, code = "PASS", "all_primary_gates_passed", 0
+        else:
+            status, reason, code = "DESCRIPTIVE", "smoke_not_a_release_gate", 0
     except BenchmarkHoldError as e:
         status, reason, code = "HOLD", str(e), 3
     except BenchmarkInputError as e:

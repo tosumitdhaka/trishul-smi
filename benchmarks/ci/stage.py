@@ -157,6 +157,26 @@ def check_wheels(folder):
         )
 
 
+def compare_kind(policy, refs):
+    require(
+        policy.get("status") == "PROCEED"
+        and policy["left"]["commit"] == refs["baseline"]["sha"]
+        and policy["right"]["commit"] == refs["candidate"]["sha"],
+        "invalid policy revisions",
+    )
+    same = policy["left"]["objects"] == policy["right"]["objects"]
+    require(
+        (not same and policy["reason"] == "changed_selected_runtime")
+        or (
+            same
+            and policy["reason"] == "manual_same_runtime_control"
+            and policy["event"] == "workflow_dispatch"
+        ),
+        "unexpected runtime comparison",
+    )
+    return "manual_same_runtime_control" if same else "distinct_runtime_inputs"
+
+
 def stage_profile_corpus(dest, profile):
     require(profile in ("smoke", "full"), "unsupported corpus profile")
     fetch_corpus(dest / "mibs")
@@ -166,12 +186,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", required=True, type=Path)
     ap.add_argument("--refs", required=True, type=Path)
+    ap.add_argument("--selection-policy", required=True, type=Path)
     ap.add_argument("--dest", required=True, type=Path)
     ap.add_argument("--profile", choices=("smoke", "full"), required=True)
     a = ap.parse_args()
     require(sys.version_info[:3] == (3, 12, 16), "unsupported interpreter")
     repo, dest = a.repo.resolve(), a.dest.resolve()
     refs = json.loads(a.refs.read_text())
+    comparison = compare_kind(json.loads(a.selection_policy.read_bytes()), refs)
     require(refs["repo"] == "tosumitdhaka/trishul-smi", "unsupported repository")
     dest.mkdir(mode=0o755)
     sys.path.insert(0, str(HERE))
@@ -221,6 +243,7 @@ def main():
             {
                 "format": 1,
                 "refs": refs,
+                "comparison_kind": comparison,
                 "trees": trees,
                 "profile": LOCK["profile"],
                 "inputs_lock_sha256": digest(HERE / "inputs.lock.json"),
