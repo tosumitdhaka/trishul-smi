@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Trusted main-branch harness only. Never run this launcher from a fork or target ref.
+# One authorized canonical branch creation only. Never run from a fork or target ref.
 set -euo pipefail
 umask 022
 : "${RUNNER_TEMP:?}" "${GITHUB_STEP_SUMMARY:?}" "${GITHUB_SHA:?}" "${GITHUB_WORKSPACE:?}"
@@ -50,15 +50,24 @@ trap 's=$?; trap - EXIT; export_work "$s" || s=3; exit "$s"' EXIT
 trap 'exit 3' HUP INT TERM
 HERE="$GITHUB_WORKSPACE/benchmarks/ci"
 PY=$(command -v python3)
-[[ "$GITHUB_REPOSITORY" == tosumitdhaka/trishul-smi && "$GITHUB_REF" == refs/heads/main ]]
-[[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_EVENT_NAME" == push || "$GITHUB_EVENT_NAME" == schedule ]]
-[[ "$PROFILE" == smoke || "$PROFILE" == full ]]
+[[ "$GITHUB_REPOSITORY" == tosumitdhaka/trishul-smi && "$GITHUB_REF" == refs/heads/bench/python-smi-v063-20261231t0613z ]]
+[[ "$GITHUB_EVENT_NAME" == push && "$PROFILE" == full ]]
+[[ "$CANDIDATE" == affc0fe94a1da18a71e5eb3d3d71880b9bc8fb2b && "$BASELINE" == v0.6.2 ]]
+# The exact branch may be created only once, not advanced or rerun.
+stage=launch_identity
+"$PY" -I - <<'CHECK_PUSH' || exit 3
+import json, os
+from pathlib import Path
+p = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+assert p["created"] is True and p["deleted"] is False
+assert p["before"] == "0" * 40
+assert p["after"] == os.environ["GITHUB_SHA"]
+assert p["ref"] == os.environ["GITHUB_REF"]
+assert p["repository"]["full_name"] == "tosumitdhaka/trishul-smi"
+CHECK_PUSH
 [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]
 # Preserve prior adverse data: this workflow does not rerun the same run id.
 [[ "$GITHUB_RUN_ATTEMPT" == 1 ]] || { stage=rerun_refused; exit 3; }
-if [[ "$GITHUB_EVENT_NAME" == schedule ]] && [[ -z $(git log -1 --since='7 days ago' --format=%H -- trishul_smi pyproject.toml benchmarks/ci) ]]; then
-    stage=no_recent_source_change; exit 0
-fi
 stage=host_preflight
 [[ ${BENCH_RUNNER_ENVIRONMENT:-} == github-hosted && ${RUNNER_OS:-} == Linux && ${RUNNER_ARCH:-} == X64 && ${ImageOS:-} == ubuntu24 && -n ${ImageVersion:-} ]] || exit 3
 cpus=$("$PY" -I - <<'PY'
@@ -86,6 +95,17 @@ if ! "$PY" -I "$HERE/bench_refs.py" --git-dir "$GITHUB_WORKSPACE" --repo tosumit
     exit 3
 fi
 cp "$tmp/refs.json" "$report/refs.json"
+stage=exact_release_binding
+"$PY" -I - "$tmp/refs.json" <<'CHECK_REFS' || exit 3
+import json, sys
+from pathlib import Path
+r = json.loads(Path(sys.argv[1]).read_bytes())
+assert r["repo"] == "tosumitdhaka/trishul-smi"
+assert r["candidate"]["sha"] == "affc0fe94a1da18a71e5eb3d3d71880b9bc8fb2b"
+b = r["baseline"]
+assert b["sha"] == "ba19baf6814e4ab5d853ad161c8abfc10cf50baf"
+assert b["tag"] == "v0.6.2" and b["release_id"] and b["published_at"]
+CHECK_REFS
 stage=stage_public_inputs
 export HARNESS_SHA="$GITHUB_SHA"
 if [[ "$PROFILE" == full ]]; then stagecap=12m; buildcap=300; checkcap=600; else stagecap=5m; buildcap=180; checkcap=180; fi
