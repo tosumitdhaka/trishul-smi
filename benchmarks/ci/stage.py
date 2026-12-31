@@ -163,6 +163,7 @@ def main():
     ap.add_argument("--refs", required=True, type=Path)
     ap.add_argument("--dest", required=True, type=Path)
     ap.add_argument("--profile", choices=("smoke", "full"), required=True)
+    ap.add_argument("--baseline-only", action="store_true")
     a = ap.parse_args()
     require(sys.version_info[:3] == (3, 12, 16), "unsupported interpreter")
     repo, dest = a.repo.resolve(), a.dest.resolve()
@@ -174,9 +175,12 @@ def main():
 
     materialize(dest / "fixtures", LOCK)
     (dest / "refs.json").write_text(json.dumps(refs, sort_keys=True) + "\n")
+    arms = (("A", "baseline"),) if a.baseline_only else (("A", "baseline"), ("B", "candidate"))
+    if a.baseline_only:
+        require(a.profile == "full" and "candidate" not in refs, "invalid baseline-only stage")
     trees = {
         arm: export_source(repo, refs[key]["sha"], dest / arm)
-        for arm, key in (("A", "baseline"), ("B", "candidate"))
+        for arm, key in arms
     }
     wheels = dest / "wheels"
     wheels.mkdir()

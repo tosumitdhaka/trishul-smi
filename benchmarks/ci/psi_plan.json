@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "protocol": "baseline-psi-attribution-v1",
+  "purpose": "diagnosis only; no timing qualification, candidate, release decision, or retries",
+  "baseline": {
+    "tag": "v0.6.2",
+    "sha": "ba19baf6814e4ab5d853ad161c8abfc10cf50baf",
+    "release_id": 491305711,
+    "tree": "a933fe9ebef028cc07ad1447459cda3d3deded74",
+    "wheel_sha256": "6a0a723271a7b2b6c7b393649fbcb76dd71c91ed3bec140dbae005c9035b3d28",
+    "sdist_sha256": "a28072656e1698aad07a67430cc3a5e12c3166564a342c74c36a0501c67c7357"
+  },
+  "synthetic_iterations_per_task": 8000000,
+  "synthetic_xor_constant": 1515870810,
+  "cases": [
+    "solo",
+    "same_core",
+    "spread",
+    "tiny512",
+    "real16_cold"
+  ],
+  "blocks": 5,
+  "order": "cases[(index+block)%5], fixed index permutation [0,1,3,2,4]",
+  "observation_period_ms": 20,
+  "max_samples_per_child": 600,
+  "max_live_tasks": 64,
+  "max_distinct_task_identities": 4096,
+  "max_child_seconds": 12,
+  "max_diagnostic_seconds": 420,
+  "max_evidence_bytes": 12582912,
+  "idle_probes": 5,
+  "pressure_limits": {
+    "leaf_some": 0.1,
+    "leaf_full": 0.02
+  },
+  "decision": {
+    "clean_cases": [
+      "solo",
+      "spread",
+      "real16_cold"
+    ],
+    "all_clean_count": 5,
+    "real16_min_native_wall_ms": 250,
+    "elevated_cases": [
+      "same_core",
+      "tiny512"
+    ],
+    "elevated_count": 4,
+    "sampled_live_tasks_min": 2,
+    "observed_worker_wait_fraction_min": 0.1,
+    "runnable_overlap_snapshots_min": 2,
+    "synthetic_min_native_wall_ms": 250,
+    "wait4_cpu_fraction_min": 0.95,
+    "spread_both_slots_snapshots_min": 2,
+    "solo_exact_task_identities": 1,
+    "run_delay_evidence": "first-to-last observed schedstat wait delta only, >=2 samples with stable worker affinity",
+    "tiny512_min_native_wall_ms": 250,
+    "observer_cpu_fraction_max": 0.1
+  },
+  "case_receipts": {
+    "tiny512": {
+      "case": "tiny-offline-permissive",
+      "reps": 512,
+      "units": 512,
+      "digest": "9113e7dc40adf3f44047a1b515f50e754989deee53de15d345cc7f7fc1aebe2d"
+    },
+    "real16_cold": {
+      "case": "real16-cold-strict",
+      "reps": 1,
+      "units": 16,
+      "digest": "2f01af86c7ce0f69fbb6c6c833ac7ac6be885b7bf43bf39fd07342a1cb6f4402"
+    }
+  },
+  "index_order": [
+    0,
+    1,
+    3,
+    2,
+    4
+  ],
+  "cooldown_seconds": 1,
+  "synthetic_expected_value": 1171846912,
+  "max_snapshot_late_ms": 20
+}

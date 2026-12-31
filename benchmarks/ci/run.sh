@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Trusted main-branch harness only. Never run this launcher from a fork or target ref.
+# Single baseline-only diagnostic. Never launch from a fork, main or another ref.
 set -euo pipefail
 umask 022
 : "${RUNNER_TEMP:?}" "${GITHUB_STEP_SUMMARY:?}" "${GITHUB_SHA:?}" "${GITHUB_WORKSPACE:?}"
@@ -36,29 +36,25 @@ export_work() {
             fi
         done
     fi
-    if [[ -f "$report/summary.json" ]]; then /usr/bin/python3 -I "$HERE/render.py" "$report/summary.json" >> "$GITHUB_STEP_SUMMARY"; fi
     printf '{"stage":"%s","exit_code":%s}\n' "$stage" "$status" > "$report/workflow.json"
-    if [[ $stage == no_recent_source_change ]]; then
-        echo "Scheduled comparison skipped: no relevant changes in the last seven days." >> "$GITHUB_STEP_SUMMARY"
-    elif [[ $status == 0 ]]; then
-        printf 'Benchmark finished. See the paired metrics, sample counts and limits in the benchmark artifact.\n' >> "$GITHUB_STEP_SUMMARY"
-    else
-        printf 'No benchmark clearance: %s exited %s. See the recorded evidence; do not rerun to green.\n' "$stage" "$status" >> "$GITHUB_STEP_SUMMARY"
-    fi
+    printf 'Baseline-only PSI diagnostic: %s exited %s. No performance inference. See the bounded raw artifact.\n' "$stage" "$status" >> "$GITHUB_STEP_SUMMARY"
 }
 trap 's=$?; trap - EXIT; export_work "$s" || s=3; exit "$s"' EXIT
 trap 'exit 3' HUP INT TERM
 HERE="$GITHUB_WORKSPACE/benchmarks/ci"
 PY=$(command -v python3)
-[[ "$GITHUB_REPOSITORY" == tosumitdhaka/trishul-smi && "$GITHUB_REF" == refs/heads/main ]]
-[[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_EVENT_NAME" == push || "$GITHUB_EVENT_NAME" == schedule ]]
-[[ "$PROFILE" == smoke || "$PROFILE" == full ]]
-[[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]
-# Preserve prior adverse data: this workflow does not rerun the same run id.
-[[ "$GITHUB_RUN_ATTEMPT" == 1 ]] || { stage=rerun_refused; exit 3; }
-if [[ "$GITHUB_EVENT_NAME" == schedule ]] && [[ -z $(git log -1 --since='7 days ago' --format=%H -- trishul_smi pyproject.toml benchmarks/ci) ]]; then
-    stage=no_recent_source_change; exit 0
-fi
+[[ "$GITHUB_REPOSITORY" == tosumitdhaka/trishul-smi && "$GITHUB_REF" == refs/heads/bench/python-smi-psi-20261231 ]]
+[[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+stage=launch_identity
+"$PY" -I - <<'CHECK_PUSH' || exit 3
+import json, os
+from pathlib import Path
+p = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+assert p["created"] is True and p["deleted"] is False
+assert p["before"] == "0" * 40 and p["after"] == os.environ["GITHUB_SHA"]
+assert p["ref"] == os.environ["GITHUB_REF"]
+assert p["repository"]["full_name"] == "tosumitdhaka/trishul-smi"
+CHECK_PUSH
 stage=host_preflight
 [[ ${BENCH_RUNNER_ENVIRONMENT:-} == github-hosted && ${RUNNER_OS:-} == Linux && ${RUNNER_ARCH:-} == X64 && ${ImageOS:-} == ubuntu24 && -n ${ImageVersion:-} ]] || exit 3
 cpus=$("$PY" -I - <<'PY'
@@ -80,21 +76,20 @@ PY
 [[ "$cpus" =~ ^[0-9]+,[0-9]+$ ]]
 stage=resolve_refs
 tmp=$(mktemp -d "$RUNNER_TEMP/smi-bench-stage.XXXXXXXX")
-if ! "$PY" -I "$HERE/bench_refs.py" --git-dir "$GITHUB_WORKSPACE" --repo tosumitdhaka/trishul-smi \
-    --default-sha "$GITHUB_SHA" --candidate "${CANDIDATE:-auto}" --baseline "${BASELINE:-previous}" --out "$tmp/refs.json"; then
+if ! "$PY" -I "$HERE/psi_refs.py" --repo "$GITHUB_WORKSPACE" --out "$tmp/refs.json"; then
     if [[ -f "$tmp/refs.json" ]]; then cp "$tmp/refs.json" "$report/refs.json"; fi
     exit 3
 fi
 cp "$tmp/refs.json" "$report/refs.json"
 stage=stage_public_inputs
 export HARNESS_SHA="$GITHUB_SHA"
-if [[ "$PROFILE" == full ]]; then stagecap=12m; buildcap=300; checkcap=600; else stagecap=5m; buildcap=180; checkcap=180; fi
-timeout --kill-after=5s "$stagecap" "$PY" -I "$HERE/stage.py" --refs "$tmp/refs.json" --repo "$GITHUB_WORKSPACE" --dest "$tmp/input" --profile "$PROFILE" || exit 3
+stagecap=8m; buildcap=300
+timeout --kill-after=5s "$stagecap" "$PY" -I "$HERE/stage.py" --refs "$tmp/refs.json" --repo "$GITHUB_WORKSPACE" --dest "$tmp/input" --profile full --baseline-only || exit 3
 root=$(sudo -n mktemp -d /opt/trishul-smi-bench.XXXXXXXX)
 sudo -n chmod 755 "$root"
 sudo -n cp -R --no-preserve=ownership "$HERE" "$root/harness"
 sudo -n cp -R --no-preserve=ownership "$tmp/input" "$root/input"
-for dir in build-A build-B measure; do sudo -n install -d -m 0755 -o nobody -g nogroup "$root/$dir"; done
+for dir in build-A measure; do sudo -n install -d -m 0755 -o nobody -g nogroup "$root/$dir"; done
 lib=$("$PY" -I -c 'from pathlib import Path;import sys;p=Path(sys.base_prefix).resolve()/sys.platlibdir;assert p.is_dir() and ":" not in str(p);print(p)')
 unit() {
     local scope=$1 wd=$2 cap=$3 rc=0
@@ -119,15 +114,9 @@ unit() {
     active_unit=""
     return "$rc"
 }
-for arm in A B; do
-    stage="build_$arm"
-    unit "build-$arm" "$root/build-$arm" "$buildcap" "$PY" -I -B "$root/harness/build_arm.py" \
-        --input "$root/input" --arm "$arm" --out "$root/build-$arm" --profile "$PROFILE" || exit 3
-done
-stage=correctness_and_same_work
-unit prepare "$root/measure" "$checkcap" "$PY" -I -B "$root/harness/compose.py" --root "$root" --profile "$PROFILE" || exit 3
-stage=measurement
-if [[ "$PROFILE" == smoke ]]; then cap=900; else cap=3960; fi
-unit measure "$root/measure" "$cap" "$PY" -I -B "$root/harness/bench_core.py" \
-    --manifest "$root/measure/stage.json" --profile "$PROFILE" --out "$root/measure/receipts" || exit $?
+stage=build_A
+unit build-A "$root/build-A" "$buildcap" "$PY" -I -B "$root/harness/build_arm.py" \
+    --input "$root/input" --arm A --out "$root/build-A" --profile full || exit 3
+stage=baseline_psi_diagnostic
+unit measure "$root/measure" 440 "$PY" -I -B "$root/harness/psi_diagnostic.py" --root "$root" || exit $?
 stage=completed
