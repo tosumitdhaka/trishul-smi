@@ -29,6 +29,7 @@
 ## Quick links
 
 - **Install:** `pip install trishul-smi`
+- **Python requirements and CI-tested platforms:** [Installation](../README.md#installation)
 - **Repository:** https://github.com/tosumitdhaka/trishul-smi
 - **PyPI:** https://pypi.org/project/trishul-smi/
 - **Issues:** https://github.com/tosumitdhaka/trishul-smi/issues

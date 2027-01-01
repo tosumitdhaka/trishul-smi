@@ -71,6 +71,16 @@ pip install trishul-smi
 
 Requires **Python ≥ 3.10** on Linux, macOS, or Windows. Installing the package provides three equivalent CLI entry points: `tsmi`, `trishul-smi`, and `python -m trishul_smi`.
 
+**Repository CI (standard CPython):**
+
+| Platform | Tested Python versions |
+|---|---|
+| Linux | 3.10–3.15 |
+| macOS | 3.12, 3.14, 3.15 |
+| Windows | 3.12, 3.14, 3.15 |
+
+The [CI workflow](.github/workflows/ci.yml) tests the repository source (see the [15/15 passing matrix-expansion run](https://github.com/tosumitdhaka/trishul-smi/actions/runs/53150831491)). The Python versions badge reflects published PyPI metadata, not necessarily the latest source CI matrix.
+
 For local development (tests, `mypy`, `ruff`):
 
 ```bash
