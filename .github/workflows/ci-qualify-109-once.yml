@@ -1,0 +1,179 @@
+name: 'Python SMI #109 one-use ordinary CI equivalence'
+
+on:
+  push:
+    branches: [ci/qualify-109-8c991c0-20270101]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-qualify-109-8c991c0-20270101
+  cancel-in-progress: false
+
+jobs:
+  lint:
+    if: github.repository == 'tosumitdhaka/trishul-smi' && github.event.repository.full_name == github.repository && github.event.repository.private == false && github.event_name == 'push' && github.ref == 'refs/heads/ci/qualify-109-8c991c0-20270101' && github.event.created == true && github.event.deleted == false && github.event.forced == false && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha && github.run_attempt == 1
+    timeout-minutes: 15
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tosumitdhaka/trishul-smi
+          ref: '8c991c080d93d3ae615ea3a0f7b62ddc46e161df'
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify exact reviewed child source and ancestry
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '8c991c080d93d3ae615ea3a0f7b62ddc46e161df'
+          test "$(git rev-parse 'HEAD^{tree}')" = 'c1397fe396cbd569646eaaf3f8e2b3987ed63f4c'
+          test "$(git show -s --format=%P HEAD)" = 'a1fc139d6b6d2cb4e5e4d66d8d1bb10fef2d2fbe'
+          git merge-base --is-ancestor 'dd82e3d6104f3a37abb65ecd673b860fecdd628f' 'a1fc139d6b6d2cb4e5e4d66d8d1bb10fef2d2fbe'
+          git merge-base --is-ancestor 'a1fc139d6b6d2cb4e5e4d66d8d1bb10fef2d2fbe' '8c991c080d93d3ae615ea3a0f7b62ddc46e161df'
+          test -z "$(git status --porcelain --untracked-files=no)"
+          printf 'candidate_sha=%s\ncandidate_tree=%s\nparent_sha=%s\ntrusted_main_sha=%s\n' '8c991c080d93d3ae615ea3a0f7b62ddc46e161df' 'c1397fe396cbd569646eaaf3f8e2b3987ed63f4c' 'a1fc139d6b6d2cb4e5e4d66d8d1bb10fef2d2fbe' 'dd82e3d6104f3a37abb65ecd673b860fecdd628f'
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install ruff
+        run: pip install "ruff>=0.4"
+
+      - name: ruff check
+        run: ruff check trishul_smi tests scripts
+
+      - name: ruff format --check
+        run: ruff format --check trishul_smi tests scripts
+
+  typecheck:
+    if: github.repository == 'tosumitdhaka/trishul-smi' && github.event.repository.full_name == github.repository && github.event.repository.private == false && github.event_name == 'push' && github.ref == 'refs/heads/ci/qualify-109-8c991c0-20270101' && github.event.created == true && github.event.deleted == false && github.event.forced == false && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha && github.run_attempt == 1
+    timeout-minutes: 20
+    name: Type-check (mypy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tosumitdhaka/trishul-smi
+          ref: '8c991c080d93d3ae615ea3a0f7b62ddc46e161df'
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify exact reviewed child source and ancestry
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '8c991c080d93d3ae615ea3a0f7b62ddc46e161df'
+          test "$(git rev-parse 'HEAD^{tree}')" = 'c1397fe396cbd569646eaaf3f8e2b3987ed63f4c'
+          test "$(git show -s --format=%P HEAD)" = 'a1fc139d6b6d2cb4e5e4d66d8d1bb10fef2d2fbe'
+          git merge-base --is-ancestor 'dd82e3d6104f3a37abb65ecd673b860fecdd628f' 'a1fc139d6b6d2cb4e5e4d66d8d1bb10fef2d2fbe'
+          git merge-base --is-ancestor 'a1fc139d6b6d2cb4e5e4d66d8d1bb10fef2d2fbe' '8c991c080d93d3ae615ea3a0f7b62ddc46e161df'
+          test -z "$(git status --porcelain --untracked-files=no)"
+          printf 'candidate_sha=%s\ncandidate_tree=%s\nparent_sha=%s\ntrusted_main_sha=%s\n' '8c991c080d93d3ae615ea3a0f7b62ddc46e161df' 'c1397fe396cbd569646eaaf3f8e2b3987ed63f4c' 'a1fc139d6b6d2cb4e5e4d66d8d1bb10fef2d2fbe' 'dd82e3d6104f3a37abb65ecd673b860fecdd628f'
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install package + dev deps
+        run: pip install -e ".[dev]"
+
+      - name: mypy
+        run: mypy trishul_smi
+
+  security:
+    if: github.repository == 'tosumitdhaka/trishul-smi' && github.event.repository.full_name == github.repository && github.event.repository.private == false && github.event_name == 'push' && github.ref == 'refs/heads/ci/qualify-109-8c991c0-20270101' && github.event.created == true && github.event.deleted == false && github.event.forced == false && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha && github.run_attempt == 1
+    timeout-minutes: 15
+    name: Security (bandit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tosumitdhaka/trishul-smi
+          ref: '8c991c080d93d3ae615ea3a0f7b62ddc46e161df'
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify exact reviewed child source and ancestry
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '8c991c080d93d3ae615ea3a0f7b62ddc46e161df'
+          test "$(git rev-parse 'HEAD^{tree}')" = 'c1397fe396cbd569646eaaf3f8e2b3987ed63f4c'
+          test "$(git show -s --format=%P HEAD)" = 'a1fc139d6b6d2cb4e5e4d66d8d1bb10fef2d2fbe'
+          git merge-base --is-ancestor 'dd82e3d6104f3a37abb65ecd673b860fecdd628f' 'a1fc139d6b6d2cb4e5e4d66d8d1bb10fef2d2fbe'
+          git merge-base --is-ancestor 'a1fc139d6b6d2cb4e5e4d66d8d1bb10fef2d2fbe' '8c991c080d93d3ae615ea3a0f7b62ddc46e161df'
+          test -z "$(git status --porcelain --untracked-files=no)"
+          printf 'candidate_sha=%s\ncandidate_tree=%s\nparent_sha=%s\ntrusted_main_sha=%s\n' '8c991c080d93d3ae615ea3a0f7b62ddc46e161df' 'c1397fe396cbd569646eaaf3f8e2b3987ed63f4c' 'a1fc139d6b6d2cb4e5e4d66d8d1bb10fef2d2fbe' 'dd82e3d6104f3a37abb65ecd673b860fecdd628f'
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install bandit
+        run: pip install "bandit>=1.7"
+
+      - name: bandit
+        run: bandit -r trishul_smi -ll
+
+  test:
+    if: github.repository == 'tosumitdhaka/trishul-smi' && github.event.repository.full_name == github.repository && github.event.repository.private == false && github.event_name == 'push' && github.ref == 'refs/heads/ci/qualify-109-8c991c0-20270101' && github.event.created == true && github.event.deleted == false && github.event.forced == false && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha && github.run_attempt == 1
+    timeout-minutes: 30
+    name: Test (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        include:
+          - os: macos-latest
+            python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.12"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tosumitdhaka/trishul-smi
+          ref: '8c991c080d93d3ae615ea3a0f7b62ddc46e161df'
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify exact reviewed child source and ancestry
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '8c991c080d93d3ae615ea3a0f7b62ddc46e161df'
+          test "$(git rev-parse 'HEAD^{tree}')" = 'c1397fe396cbd569646eaaf3f8e2b3987ed63f4c'
+          test "$(git show -s --format=%P HEAD)" = 'a1fc139d6b6d2cb4e5e4d66d8d1bb10fef2d2fbe'
+          git merge-base --is-ancestor 'dd82e3d6104f3a37abb65ecd673b860fecdd628f' 'a1fc139d6b6d2cb4e5e4d66d8d1bb10fef2d2fbe'
+          git merge-base --is-ancestor 'a1fc139d6b6d2cb4e5e4d66d8d1bb10fef2d2fbe' '8c991c080d93d3ae615ea3a0f7b62ddc46e161df'
+          test -z "$(git status --porcelain --untracked-files=no)"
+          printf 'candidate_sha=%s\ncandidate_tree=%s\nparent_sha=%s\ntrusted_main_sha=%s\n' '8c991c080d93d3ae615ea3a0f7b62ddc46e161df' 'c1397fe396cbd569646eaaf3f8e2b3987ed63f4c' 'a1fc139d6b6d2cb4e5e4d66d8d1bb10fef2d2fbe' 'dd82e3d6104f3a37abb65ecd673b860fecdd628f'
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package + dev deps
+        run: pip install -e ".[dev]"
+
+      - name: pytest
+        run: >
+          pytest --tb=short --cov=trishul_smi
+          --cov-report=term-missing:skip-covered
+          --cov-report=xml --cov-fail-under=95 -q
+
+      - name: Upload coverage
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-xml
+          path: coverage.xml
+          retention-days: 7
