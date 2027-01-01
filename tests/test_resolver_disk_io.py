@@ -115,6 +115,7 @@ async def test_cancellation_skips_queued_disk_operation(monkeypatch, tmp_path):
     loop = asyncio.get_running_loop()
     pool = ThreadPoolExecutor(max_workers=1)
     monkeypatch.setattr(_disk_io, "_pool", pool)
+    monkeypatch.setattr(_disk_io, "_admission", _disk_io._Admission())
     occupied, release = asyncio.Event(), threading.Event()
 
     def occupy():
@@ -449,3 +450,310 @@ if sys.argv[2] == "fork":
         check=True,
         timeout=30,
     )
+
+
+def test_repeated_cancellation_does_not_queue_payloads_behind_occupied_workers(monkeypatch):
+    """Cancellation must not mint new work items while both native workers are held."""
+    import gc
+    import weakref
+    from concurrent.futures import ThreadPoolExecutor
+
+    from trishul_smi import _disk_io
+
+    held = threading.Barrier(3)
+    release = threading.Event()
+    refs = []
+    loop_refs = []
+    pool = ThreadPoolExecutor(max_workers=2)
+    monkeypatch.setattr(_disk_io, "_pool", pool)
+    admission = _disk_io._Admission()
+    monkeypatch.setattr(_disk_io, "_admission", admission)
+
+    def occupy():
+        held.wait(10)
+        assert release.wait(10)
+
+    def owner():
+        asyncio.run(_disk_io.run_disk_io(occupy))
+
+    class Payload:
+        pass
+
+    def consume(_):
+        pytest.fail("cancelled request executed")
+
+    async def cancel_many():
+        loop_refs.append(weakref.ref(asyncio.get_running_loop()))
+        for _ in range(64):
+            value = Payload()
+            refs.append(weakref.ref(value))
+            task = asyncio.create_task(_disk_io.run_disk_io(consume, value))
+            await asyncio.sleep(0)  # Allow the request to wait for a physical permit.
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            del value, task
+
+    with ThreadPoolExecutor(max_workers=2) as callers:
+        owners = [callers.submit(owner) for _ in range(2)]
+        try:
+            held.wait(10)
+            asyncio.run(cancel_many())
+            gc.collect()
+            assert admission._physical == 2
+            assert not admission._waiting
+            assert pool._work_queue.qsize() == 0
+            assert all(ref() is None for ref in refs)
+            assert loop_refs[0]() is None
+        finally:
+            release.set()
+            for owner_task in owners:
+                owner_task.result(10)
+            pool.shutdown(wait=True)
+    assert admission._physical == 0
+
+
+class _ManualExecutor:
+    """Let tests hold physical submissions before or after they are admitted."""
+
+    def __init__(self):
+        from collections import deque
+
+        self.pending = deque()
+        self.high = 0
+        self.fail_once = False
+
+    def submit(self, fn, *args):
+        from concurrent.futures import Future
+
+        future = Future()
+        self.pending.append((future, fn, args))
+        self.high = max(self.high, len(self.pending))
+        if self.fail_once:
+            self.fail_once = False
+            # The executor can have enqueued its work item before thread-start fails.
+            raise RuntimeError("executor refused submission")
+        return future
+
+    def step(self):
+        future, fn, args = self.pending.popleft()
+        future.set_running_or_notify_cancel()
+        try:
+            result = fn(*args)
+        except BaseException as exc:
+            future.set_exception(exc)
+            raise
+        else:
+            future.set_result(result)
+
+
+@pytest.mark.asyncio
+async def test_cancel_after_admission_keeps_physical_bound_and_releases_inputs(monkeypatch):
+    import gc
+    import weakref
+    from contextvars import ContextVar
+
+    from trishul_smi import _disk_io
+
+    pool, admission = _ManualExecutor(), _disk_io._Admission()
+    monkeypatch.setattr(_disk_io, "_disk_pool", lambda: pool)
+    monkeypatch.setattr(_disk_io, "_admission", admission)
+    context = ContextVar("native-request")
+
+    class Payload:
+        pass
+
+    def never(_):
+        pytest.fail("cancelled request executed")
+
+    refs = []
+    for _ in range(64):
+        argument, contextual = Payload(), Payload()
+        refs.extend((weakref.ref(argument), weakref.ref(contextual)))
+        token = context.set(contextual)
+        task = asyncio.create_task(_disk_io.run_disk_io(never, argument))
+        context.reset(token)
+        await asyncio.sleep(0)
+        task.cancel()
+        task.cancel()  # Repeated cancellation, before actual wrapper execution.
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        del argument, contextual, task, token
+    # The first two jobs were physically admitted. They must remain as *empty*
+    # wrappers rather than allow each cancellation to mint replacements.
+    # Flush cancellation notifications scheduled on this still-open caller loop.
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    gc.collect()
+    assert pool.high == len(pool.pending) == admission._physical == 2
+    assert admission._waiting == {}
+    assert all(ref() is None for ref in refs)
+    final = asyncio.create_task(_disk_io.run_disk_io(lambda: 7))
+    await asyncio.sleep(0)
+    assert len(admission._waiting) == 1
+    pool.step()  # First skipped wrapper frees exactly one slot, admits final.
+    assert len(pool.pending) == 2
+    pool.step()  # Other skipped wrapper.
+    pool.step()  # The final request actually runs.
+    assert await asyncio.wait_for(final, 10) == 7
+    assert admission._physical == 0 and not admission._waiting and not pool.pending
+
+
+def test_fifo_admission_skips_cancelled_abandoned_and_dead_loop_requests(monkeypatch):
+    import gc
+    import weakref
+    from concurrent.futures import Future
+
+    from trishul_smi import _disk_io
+
+    pool, admission = _ManualExecutor(), _disk_io._Admission()
+    monkeypatch.setattr(_disk_io, "_disk_pool", lambda: pool)
+    live, dead_admitted, dead_waiting = [asyncio.new_event_loop() for _ in range(3)]
+    order = []
+
+    def request(index, loop):
+        completion = Future()
+        req = _disk_io._Request(loop, completion, lambda: order.append(index))
+        admission.submit(req)
+        return req, completion
+
+    try:
+        a, fa = request(0, dead_admitted)
+        b, fb = request(1, live)
+        c, fc = request(2, live)
+        dead, fd = request(3, dead_waiting)
+        abandoned, fg = request(4, live)
+        e, fe = request(5, live)
+        f, ff = request(6, live)
+        assert len(pool.pending) == admission._physical == 2
+        assert len(admission._waiting) == 5
+        assert admission.cancel(c, fc)
+        assert admission.cancel(c, fc)  # No extra release on repeated cancel.
+        dead_admitted.close()
+        dead_waiting.close()
+        abandoned_ref = weakref.ref(abandoned)
+        del abandoned
+        gc.collect()
+        assert abandoned_ref() is None
+        assert len(admission._waiting) == 3
+        while pool.pending:
+            pool.step()
+        assert order == [1, 5, 6]
+        assert fa.cancelled() and fc.cancelled() and fd.cancelled()
+        assert fb.result() is None and fe.result() is None and ff.result() is None
+        assert not fg.done()  # Dropping the request didn't run or retain it.
+        assert a.invoke is b.invoke is c.invoke is dead.invoke is e.invoke is f.invoke is None
+        assert pool.high == 2 and admission._physical == 0 and not admission._waiting
+    finally:
+        live.close()
+        dead_admitted.close()
+        dead_waiting.close()
+
+
+@pytest.mark.asyncio
+async def test_submission_failure_stops_queueing_and_worker_error_releases_permit(monkeypatch):
+    from trishul_smi import _disk_io
+
+    pool, admission = _ManualExecutor(), _disk_io._Admission()
+    monkeypatch.setattr(_disk_io, "_disk_pool", lambda: pool)
+    monkeypatch.setattr(_disk_io, "_admission", admission)
+    pool.fail_once = True
+    with pytest.raises(RuntimeError, match="refused submission"):
+        await _disk_io.run_disk_io(lambda: 3)
+    assert admission._physical == 0
+    for _ in range(64):
+        with pytest.raises(RuntimeError, match="unavailable after a submission failure"):
+            await _disk_io.run_disk_io(lambda: pytest.fail("failed submit executed"))
+    assert len(pool.pending) == 1  # Even the failed submit's ghost is bounded and empty.
+    pool.step()
+    assert not pool.pending and not admission._waiting
+
+    admission = _disk_io._Admission()
+    monkeypatch.setattr(_disk_io, "_admission", admission)
+
+    def fail():
+        raise OSError("deliberate I/O failure")
+
+    failing = asyncio.create_task(_disk_io.run_disk_io(fail))
+    await asyncio.sleep(0)
+    pool.step()
+    with pytest.raises(OSError, match="I/O failure"):
+        await failing
+    assert admission._physical == 0
+    okay = asyncio.create_task(_disk_io.run_disk_io(lambda: 4))
+    await asyncio.sleep(0)
+    pool.step()
+    assert await okay == 4
+    assert admission._physical == 0
+
+
+def test_fork_child_can_collect_old_waiter_without_inherited_broker_lock():
+    import os
+    import subprocess
+    import sys
+
+    if not hasattr(os, "fork"):
+        pytest.skip("requires POSIX fork")
+    script = """
+import asyncio, gc, os, signal, threading
+from concurrent.futures import Future
+from trishul_smi import _disk_io
+loop = asyncio.new_event_loop(); broker = _disk_io._admission
+broker._physical = 2
+old = _disk_io._Request(loop, Future(), lambda: None)
+broker.submit(old)
+held, release = threading.Event(), threading.Event()
+def hold():
+    with broker._lock:
+        held.set()
+        assert release.wait(20)
+t = threading.Thread(target=hold)
+t.start()
+assert held.wait(10)
+try:
+    pid = os.fork()
+    if not pid:
+        signal.alarm(10)
+        del old
+        gc.collect()
+        assert _disk_io._admission is not broker
+        assert asyncio.run(_disk_io.run_disk_io(lambda: 42)) == 42
+        os._exit(0)
+    _, status = os.waitpid(pid, 0)
+    assert status == 0
+finally:
+    release.set()
+    t.join(10)
+    loop.close()
+"""
+    subprocess.run([sys.executable, "-c", script], check=True, timeout=30)
+
+
+def test_skipped_admitted_wrappers_do_not_retain_closed_caller_loop(monkeypatch):
+    import gc
+    import weakref
+
+    from trishul_smi import _disk_io
+
+    pool, admission = _ManualExecutor(), _disk_io._Admission()
+    monkeypatch.setattr(_disk_io, "_disk_pool", lambda: pool)
+    monkeypatch.setattr(_disk_io, "_admission", admission)
+    loop_refs = []
+
+    async def cancel_from_ephemeral_loop():
+        loop_refs.append(weakref.ref(asyncio.get_running_loop()))
+        for _ in range(64):
+            task = asyncio.create_task(_disk_io.run_disk_io(lambda: pytest.fail("canceled")))
+            await asyncio.sleep(0)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+    asyncio.run(cancel_from_ephemeral_loop())
+    gc.collect()
+    assert len(pool.pending) == admission._physical == 2
+    assert not admission._waiting
+    assert loop_refs[0]() is None
+    while pool.pending:
+        pool.step()
+    assert admission._physical == 0

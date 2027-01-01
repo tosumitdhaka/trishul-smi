@@ -304,8 +304,14 @@ declared/alias writes retain their original place in the result order. These
 operations use a private, lazily started pool (at most two threads per process),
 not the caller's default executor or the parser pool. At most one transaction
 runs per event loop. The pool does not retain idle loops, is recreated after
-fork, and joins its workers at normal interpreter shutdown. Native cache operations sharing a
-canonical directory are serialized within the process; other processes still use
+fork, and joins its workers at normal interpreter shutdown. Admission is FIFO
+across loops, before submission, with at most two outstanding native jobs in the
+executor (including not-yet-started jobs). Cancelling a waiting request removes
+its queue entry; cancelling a submitted but not-yet-started job discards its
+payload but keeps its physical slot until the wrapper completes. An executor
+submission failure fails the native pool closed until process restart or fork
+(rather than risk queuing replacements after a partially failed submission). Native cache
+operations sharing a canonical directory are serialized within the process; other processes still use
 the existing atomic file replacement, not a cross-process lock.
 
 Cancellation skips queued operations and waits for an already-started disk
