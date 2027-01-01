@@ -85,6 +85,13 @@ tsmi compile IF-MIB -d /usr/share/snmp/mibs --watch
 tsmi compile VENDOR-MIB -d /usr/share/snmp/mibs --permissive
 ```
 
+For a vendor range such as `Unsigned32 (0..0xffffffff)`, permissive mode
+warns and emits the numeric interval `[0, 4294967295]`. This exception applies
+only to the upper endpoint of a single SMIv2 `Unsigned32` range: the type
+must be imported unambiguously from `SNMPv2-SMI`, and the `0x` prefix must
+be followed by one to eight hex digits. It does not apply to defaults, other
+types, overflow or reversed ranges. Strict mode still rejects this spelling.
+
 **Sample output**
 
 ```

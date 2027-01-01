@@ -246,6 +246,7 @@ builtin_type : "INTEGER"       [constraint]                    -> integer_type
              | "Counter64"     [constraint]                    -> counter64_type
              | "Gauge32"       [constraint]                    -> gauge32_type
              | "Unsigned32"    [constraint]                    -> unsigned32_type
+             | "Unsigned32" "(" range_bound ".." U32_HEX_UPPER ")" -> vendor_unsigned32_range
              | "TimeTicks"     [constraint]                    -> timeticks_type
              | OPAQUE_KW       [size_constraint | constraint]  -> opaque_type
              | "Integer32"     [constraint]                    -> integer32_type
@@ -283,6 +284,8 @@ range_item  : range_bound ".." range_bound  -> range
 
 RANGE_MIN : "MIN"
 RANGE_MAX : "MAX"
+// This terminal belongs only to the upper endpoint of an Unsigned32 range.
+U32_HEX_UPPER.2 : /0x[0-9A-Fa-f]{1,8}(?![0-9A-Za-z_])/
 range_bound : signed_number | HEX_STRING | RANGE_MIN | RANGE_MAX | LOWER_ID | UPPER_ID
 
 size_constraint : "(" "SIZE" "(" range_items ")" ")"

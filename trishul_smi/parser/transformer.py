@@ -269,6 +269,7 @@ class MibTransformer(Transformer[Token, MibModule]):
         self.warnings: list[str] = []
         self._referenced_symbols: list[str] = []
         self._referenced_symbols_seen: set[str] = set()
+        self._vendor_unsigned32_token: Token | None = None
 
     def reset(self, *, permissive: bool = False, source: str = "") -> None:
         """Clear per-module mutable state before reusing this transformer inline."""
@@ -277,6 +278,7 @@ class MibTransformer(Transformer[Token, MibModule]):
         self.warnings.clear()
         self._referenced_symbols.clear()
         self._referenced_symbols_seen.clear()
+        self._vendor_unsigned32_token = None
 
     def _record_ref(self, symbol: str) -> None:
         if symbol and symbol not in self._referenced_symbols_seen:
@@ -346,6 +348,25 @@ class MibTransformer(Transformer[Token, MibModule]):
 
         for child in children:
             _process_child(child)
+
+        if (token := self._vendor_unsigned32_token) is not None:
+            # Validate after collecting declarations (including later local shadows).
+            # This guard applies only to the recovered extension, not ordinary ranges.
+            providers = {name for name, names in imports.items() if "Unsigned32" in names}
+            if providers != {"SNMPv2-SMI"} or any(
+                "Unsigned32" in declared for declared in (types, objects, notifications)
+            ):
+                from trishul_smi.parser.diagnostics import build_token_error
+
+                raise build_token_error(
+                    str(token),
+                    line=token.line,
+                    column=token.column,
+                    source=self._source,
+                    dialect=self._dialect,
+                    expected=("Unsigned32 FROM SNMPv2-SMI",),
+                    hint="The vendor hex bound requires an unambiguous SNMPv2-SMI Unsigned32.",
+                )
 
         # The language is the grammar dialect actually used to parse the
         # source (issue #41). SmiParser._detect_dialect already recognises
@@ -916,6 +937,31 @@ class MibTransformer(Transformer[Token, MibModule]):
     def unsigned32_type(self, children: list[Any]) -> _SyntaxInfo:
         c = next((x for x in children if isinstance(x, _ConstraintInfo)), None)
         return _SyntaxInfo("Unsigned32", constraint=c)
+
+    def vendor_unsigned32_range(self, children: list[Any]) -> _SyntaxInfo:
+        """Accept an unambiguous vendor upper bound without changing general ASN.1 numbers."""
+        lower, token = children
+        upper = int(token, 16)  # Grammar permits only 1–8 hexadecimal digits after 0x.
+        if not self._permissive or not isinstance(lower, int) or not 0 <= lower <= upper:
+            from trishul_smi.parser.diagnostics import build_token_error
+
+            # The ordinary parser consumes the leading 0 and reports the suffix.
+            raise build_token_error(
+                token[1:],
+                line=token.line,
+                column=token.column + 1 if token.column is not None else None,
+                source=self._source,
+                dialect=self._dialect,
+                expected=("')'", "'VBAR'"),
+                hint="Use decimal Unsigned32 endpoints in ascending order within 0..4294967295.",
+            )
+        self.warnings.append(
+            f"line {token.line}: non-standard Unsigned32 upper bound {token} "
+            f"read as {upper} in permissive mode"
+        )
+        if self._vendor_unsigned32_token is None:
+            self._vendor_unsigned32_token = token
+        return _SyntaxInfo("Unsigned32", constraint=_ConstraintInfo("range", [[lower, upper]]))
 
     def timeticks_type(self, children: list[Any]) -> _SyntaxInfo:
         c = next((x for x in children if isinstance(x, _ConstraintInfo)), None)
