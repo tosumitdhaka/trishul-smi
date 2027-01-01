@@ -19,9 +19,9 @@ from trishul_smi.models.mib_type import MibType
 
 # RFC 2578 section 3.7 (https://www.rfc-editor.org/rfc/rfc2578#section-3.7)
 # and the ASN.1 MACRO keyword already recognized by this grammar. This exact,
-# case-sensitive set bounds only the new permissive NOTIFICATION-TYPE route:
-# other assignments retain their existing identifier policy.
-_RESERVED_NOTIFICATION_DESCRIPTORS = frozenset(
+# case-sensitive set bounds only vendor recovery routes (notification descriptors
+# and provider names in repaired IMPORTS). Standard assignments are unchanged.
+_RESERVED_SMI_WORDS = frozenset(
     """
     ABSENT ACCESS AGENT-CAPABILITIES ANY APPLICATION AUGMENTS BEGIN BIT BITS BOOLEAN BY
     CHOICE COMPONENT COMPONENTS CONTACT-INFO Counter32 Counter64 CREATION-REQUIRES DEFAULT
@@ -36,6 +36,8 @@ _RESERVED_NOTIFICATION_DESCRIPTORS = frozenset(
     VARIATION WITH WRITE-SYNTAX
     """.split()
 )
+
+_IMPORT_DELIMITERS = frozenset({"BEGIN", "END", "IMPORTS", "EXPORTS", "DEFINITIONS", "FROM"})
 
 # ---------------------------------------------------------------------------
 # Internal typed wrapper dataclasses
@@ -162,6 +164,12 @@ class _UnitsInfo:
 @dataclass
 class _ComplianceGroupInfo:
     name: str
+
+
+@dataclass
+class _RecoveredImport:
+    clause: dict[str, list[str]]
+    comma: Token
 
 
 @dataclass
@@ -392,7 +400,11 @@ class MibTransformer(Transformer[Token, MibModule]):
         with one entry per provider module.
         """
         result: dict[str, list[str]] = {}
+        recovery: Token | None = None
         for clause in children:
+            if isinstance(clause, _RecoveredImport):
+                recovery = clause.comma
+                clause = clause.clause
             if not isinstance(clause, dict):
                 continue
             for module, symbols in clause.items():
@@ -400,7 +412,39 @@ class MibTransformer(Transformer[Token, MibModule]):
                 for symbol in symbols:
                     if symbol not in merged:
                         merged.append(symbol)
+        if recovery is not None and any(
+            provider in _RESERVED_SMI_WORDS
+            or provider.endswith("-")
+            or not _IMPORT_DELIMITERS.isdisjoint(symbols)
+            for provider, symbols in result.items()
+        ):
+            # Do not turn a new recovery into an import of the delimiter or
+            # a reserved/malformed provider. Leave ordinary clauses untouched.
+            self._reject_import_comma(recovery, "Ambiguous IMPORTS provider or FROM delimiter.")
         return {"__imports__": result}
+
+    def _reject_import_comma(self, comma: Token, hint: str) -> None:
+        from trishul_smi.parser.diagnostics import build_token_error
+
+        raise build_token_error(
+            ",",
+            line=comma.line,
+            column=comma.column,
+            dialect=self._dialect,
+            source=self._source,
+            expected=("imported symbol",),
+            hint=hint,
+        )
+
+    def vendor_import_clause(self, children: list[Any]) -> _RecoveredImport:
+        symbols, comma, provider = children
+        if not self._permissive:
+            self._reject_import_comma(comma, "Remove the trailing comma before IMPORTS FROM.")
+        self.warnings.append(
+            f"line {comma.line}, column {comma.column}: trailing comma before IMPORTS FROM "
+            f"{provider} — accepted in permissive mode"
+        )
+        return _RecoveredImport({provider: symbols}, comma)
 
     def import_clause(self, children: list[Any]) -> dict[str, list[str]]:
         return {str(children[1]): children[0]}
@@ -529,11 +573,7 @@ class MibTransformer(Transformer[Token, MibModule]):
     # ------------------------------------------------------------------
 
     def _notification_descriptor(self, tok: Any, *, kind: str) -> str:
-        if (
-            isinstance(tok, Token)
-            and tok.type == "UPPER_ID"
-            and str(tok) in _RESERVED_NOTIFICATION_DESCRIPTORS
-        ):
+        if isinstance(tok, Token) and tok.type == "UPPER_ID" and str(tok) in _RESERVED_SMI_WORDS:
             from trishul_smi.parser.diagnostics import build_token_error
 
             raise build_token_error(

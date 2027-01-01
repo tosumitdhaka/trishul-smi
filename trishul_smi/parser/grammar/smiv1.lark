@@ -34,6 +34,13 @@ export_item : UPPER_ID | LOWER_ID
 imports : "IMPORTS" import_clause+ ";"
 
 import_clause : symbol_list "FROM" module_ref
+              | symbol_list IMPORT_COMMA "FROM" module_ref -> vendor_import_clause
+
+// Only a comma before a separate, exact FROM and uppercase provider token.
+// In particular FROM-MIB/FROMX can be ordinary imported symbols, and the
+// existing Earley parses such as "a, FROM FROMP" must not be re-bound:
+// decline this recovery for any provider starting with FROM.
+IMPORT_COMMA.1 : /,(?=[ \t\r\n]*FROM[ \t\r\n]+(?!FROM)[A-Z])/
 
 symbol_list : import_symbol ("," import_symbol)*
 
