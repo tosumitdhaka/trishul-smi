@@ -67,7 +67,10 @@ macro_assignment : UPPER_ID "MACRO" "::=" "BEGIN" "END"
 // OBJECT-TYPE (RFC 1212)
 // ---------------------------------------------------------------------------
 
-object_type_assignment : (LOWER_ID | UPPER_ID) "OBJECT-TYPE" "SYNTAX" syntax_type "ACCESS" access_value ["STATUS" smiv1_status_value] [description_clause] [reference_clause] [index_clause] [defval_clause] "::=" oid_value
+object_type_assignment : (LOWER_ID | UPPER_ID) "OBJECT-TYPE" "SYNTAX" syntax_type smiv1_vendor_units? "ACCESS" access_value ["STATUS" smiv1_status_value] [description_clause] [reference_clause] [index_clause] [defval_clause] "::=" oid_value
+
+// Vendor SMIv1 extension; the transformer rejects it unless permissive is enabled.
+smiv1_vendor_units : VENDOR_UNITS QUOTED_STRING
 
 description_clause : "DESCRIPTION" QUOTED_STRING
 
@@ -113,6 +116,7 @@ scalar_value : NUMBER | QUOTED_STRING | LOWER_ID
 reference_clause : "REFERENCE" QUOTED_STRING
 
 !smiv1_status_value : "mandatory" | "optional" | "obsolete" | "deprecated"
+                    | VENDOR_CURRENT -> smiv1_vendor_current
 
 !access_value : "read-only" | "read-write" | "write-only" | "not-accessible"
 
@@ -195,6 +199,10 @@ oid_component : (LOWER_ID | UPPER_ID) "(" NUMBER ")"  -> named_arc
 // Terminals
 // ---------------------------------------------------------------------------
 
+// Dynamic Earley can split adjacent tokens: require real identifier boundaries
+// on these extensions, while permitting an adjacent ASN.1 --comment--.
+VENDOR_UNITS  : /(?<![A-Za-z0-9_])(?<![A-Za-z0-9_]-)UNITS(?![A-Za-z0-9_]|-(?!-))/
+VENDOR_CURRENT: /(?<![A-Za-z0-9_])(?<![A-Za-z0-9_]-)current(?![A-Za-z0-9_]|-(?!-))/
 OCTET_KW      : "OCTET"
 OPAQUE_KW     : "Opaque"
 BIT_KW        : "BIT"

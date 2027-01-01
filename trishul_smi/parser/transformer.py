@@ -1038,6 +1038,45 @@ class MibTransformer(Transformer[Token, MibModule]):
     def smiv1_status_value(self, children: list[Any]) -> _StatusInfo:
         return _StatusInfo(str(children[0]))
 
+    def _smiv1_vendor_clause(
+        self, token: Token, clause: str, expected: tuple[str, ...], hint: str
+    ) -> None:
+        """Preserve a witness for each opt-in SMIv2 clause in a legacy OBJECT-TYPE."""
+        if not self._permissive:
+            from trishul_smi.parser.diagnostics import build_token_error
+
+            raise build_token_error(
+                str(token),
+                line=token.line,
+                column=token.column,
+                source=self._source,
+                dialect=self._dialect,
+                expected=expected,
+                hint=hint,
+            )
+        self.warnings.append(
+            f"line {token.line}, col {token.column}: {clause} in an SMIv1 OBJECT-TYPE"
+            " — accepted in permissive mode"
+        )
+
+    def smiv1_vendor_current(self, children: list[Any]) -> _StatusInfo:
+        self._smiv1_vendor_clause(
+            children[0],
+            "STATUS current",
+            ("mandatory", "optional", "obsolete", "deprecated"),
+            "Use an SMIv1 STATUS value or enable permissive mode for this vendor clause.",
+        )
+        return _StatusInfo("current")
+
+    def smiv1_vendor_units(self, children: list[Any]) -> _UnitsInfo:
+        self._smiv1_vendor_clause(
+            children[0],
+            "UNITS",
+            ("ACCESS",),
+            "UNITS before ACCESS is not standard SMIv1; enable permissive mode to retain it.",
+        )
+        return _UnitsInfo(_unquote(children[1]))
+
     def access_value(self, children: list[Any]) -> _AccessInfo:
         return _AccessInfo(str(children[0]))
 

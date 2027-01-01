@@ -46,6 +46,13 @@ files alone and never uses them as an offline fallback. Before going offline,
 recompile in the intended mode with the MIB source available (a local
 `--mib-dir` suffices), even with `--cache-ttl-days 0`.
 
+**Legacy SMIv1 OBJECT-TYPEs:** With `--permissive`, a quoted `UNITS` clause
+between `SYNTAX` and `ACCESS`, and the SMIv2 status spelling `STATUS current`
+after `ACCESS`, are accepted without changing the module's SMIv1 dialect.
+Each occurrence emits a source-located warning. The original units string,
+access, status and constraints are preserved. These extensions remain errors
+by default and do not relax other status values or clause ordering.
+
 **Exit codes:** `0` all compiled — `1` any failure — `2` bad option or no source configured.
 
 **Examples**

@@ -439,8 +439,8 @@ def compile(  # noqa: A001
         bool,
         typer.Option(
             "--permissive",
-            help="Accept non-strict SMIv2 constructs (such as uppercase-initial "
-            "enumeration/BITS labels) and emit warnings instead of parse errors.",
+            help="Accept supported vendor SMI syntax with warnings, including SMIv1 "
+            "OBJECT-TYPE UNITS / STATUS current and non-standard SMIv2 labels.",
         ),
     ] = False,
     verbose: Annotated[
@@ -724,8 +724,8 @@ def lint(
         bool,
         typer.Option(
             "--permissive",
-            help="Accept non-strict SMIv2 constructs (such as uppercase-initial "
-            "enumeration/BITS labels) and emit warnings instead of parse errors.",
+            help="Accept supported vendor SMI syntax with warnings, including SMIv1 "
+            "OBJECT-TYPE UNITS / STATUS current and non-standard SMIv2 labels.",
         ),
     ] = False,
 ) -> None:
@@ -1138,8 +1138,8 @@ def check(
         bool,
         typer.Option(
             "--permissive",
-            help="Accept non-strict SMIv2 constructs (such as uppercase-initial "
-            "enumeration/BITS labels) and emit warnings instead of parse errors.",
+            help="Accept supported vendor SMI syntax with warnings, including SMIv1 "
+            "OBJECT-TYPE UNITS / STATUS current and non-standard SMIv2 labels.",
         ),
     ] = False,
     fast: Annotated[
