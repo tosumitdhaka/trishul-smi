@@ -63,10 +63,11 @@ tsmi compile IF-MIB --online --verbose
 
 ## CI
 
-Pull requests must pass all three CI gates before merge:
+Pull requests must pass all four CI gates before merge:
 
 1. **Lint** — `ruff check` + `ruff format --check`
 2. **Typecheck** — `mypy trishul_smi`
-3. **Tests** — `pytest` across Python 3.10–3.13
+3. **Security** — `bandit -r trishul_smi -ll`
+4. **Tests** — `pytest` with at least 95% coverage on each job: Linux (Python 3.10–3.15) and macOS/Windows (Python 3.12, 3.14, 3.15).
 
 See [`workflows/ci.yml`](workflows/ci.yml).
