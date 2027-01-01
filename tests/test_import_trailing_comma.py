@@ -192,3 +192,106 @@ async def test_recovered_import_keeps_provider_oid_sidecars_and_cache_modes(tmp_
     out, result = await compile_to("missing", permissive=True, initial=("MISSING-MIB", "Q"))
     assert result["MISSING-MIB"].status == "failed"
     assert not (out / "MISSING-MIB.json").exists()
+
+
+@pytest.mark.parametrize("dialect", ["smiv1", "smiv2"])
+@pytest.mark.parametrize("earley", [False, True], ids=["lalr", "earley"])
+@pytest.mark.parametrize(
+    "clause,comma_column,providers",
+    [
+        ("parent, FROM P parent FROM Q", 15, ("P", "Q")),
+        ("parent FROM Q parent, FROM P", 29, ("Q", "P")),
+        ("parent, FROM Q parent FROM P", 15, ("Q", "P")),
+        ("parent FROM P parent, FROM Q", 29, ("P", "Q")),
+        ("parent, FROM P parent, FROM Q", 15, ("P", "Q")),
+    ],
+)
+def test_conflicting_providers_fail_at_recovered_comma(
+    monkeypatch, dialect, earley, clause, comma_column, providers
+):
+    parser, _ = _tracked(monkeypatch, dialect, earley)
+    with pytest.raises(ParseError) as excinfo:
+        parser.parse(_module(clause), permissive=True)
+    error = excinfo.value
+    assert (error.line, error.column, error.token) == (2, comma_column, ",")
+    assert "parent" in error.hint
+    assert all(provider in error.hint for provider in providers)
+
+
+@pytest.mark.parametrize("dialect", ["smiv1", "smiv2"])
+@pytest.mark.parametrize("earley", [False, True], ids=["lalr", "earley"])
+@pytest.mark.parametrize(
+    "clause,expected",
+    [
+        ("parent, FROM P parent FROM P", {"P": ["parent"]}),
+        ("parent FROM P parent, FROM P", {"P": ["parent"]}),
+        ("parent, FROM P parent, FROM P", {"P": ["parent"]}),
+        ("parent FROM P parent FROM Q", {"P": ["parent"], "Q": ["parent"]}),
+        (
+            "other, FROM R parent FROM P parent FROM Q",
+            {"R": ["other"], "P": ["parent"], "Q": ["parent"]},
+        ),
+        ("parent, FROM P Parent FROM Q", {"P": ["parent"], "Q": ["Parent"]}),
+    ],
+)
+def test_new_recovery_checks_only_exact_recovered_symbols(
+    monkeypatch, dialect, earley, clause, expected
+):
+    parser, _ = _tracked(monkeypatch, dialect, earley)
+    assert parser.parse(_module(clause), permissive=True).imports == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "clauses,expected_oid",
+    [
+        ("parent, FROM P parent FROM Q", None),
+        ("parent, FROM Q parent FROM P", None),
+        ("parent, FROM P parent FROM P", "1.3.6.1.4.1.4444.42"),
+        ("parent FROM P parent FROM Q", "1.3.6.1.4.1.5555.42"),
+        ("other, FROM P parent FROM P parent FROM Q", "1.3.6.1.4.1.5555.42"),
+        ("parent, FROM P Parent FROM Q", "1.3.6.1.4.1.4444.42"),
+    ],
+)
+async def test_recovered_symbol_provider_ambiguity_has_no_output(
+    tmp_path: Path, clauses, expected_oid
+):
+    source = tmp_path / "src"
+    source.mkdir()
+    for name, text in {
+        "P": (
+            "P DEFINITIONS ::= BEGIN parent OBJECT IDENTIFIER ::= { enterprises 4444 } "
+            "other OBJECT IDENTIFIER ::= { enterprises 4445 } END"
+        ),
+        "Q": (
+            "Q DEFINITIONS ::= BEGIN parent OBJECT IDENTIFIER ::= { enterprises 5555 } "
+            "Parent OBJECT IDENTIFIER ::= { enterprises 5556 } END"
+        ),
+        "TEST-MIB": _module(clauses),
+    }.items():
+        (source / (name + ".mib")).write_text(text, encoding="utf-8")
+
+    out = tmp_path / "out"
+    compiler = MibCompiler(
+        CompilerConfig(
+            output_dir=out,
+            cache_dir=tmp_path / "cache",
+            emit_manifest=True,
+            emit_oid_index=True,
+            reproducible=True,
+            permissive=True,
+        )
+    ).add_reader(FileReader(str(source)))
+    rows = {r.name: r for r in await compiler.compile("TEST-MIB", "P", "Q")}
+    output = out / "TEST-MIB.json"
+    index = json.loads((out / OID_INDEX_FILENAME).read_bytes())["oids"]
+    if expected_oid is None:
+        assert rows["TEST-MIB"].status == "failed"
+        assert "parent" in (rows["TEST-MIB"].error or "")
+        assert not output.exists()
+        assert all(entry["module"] != "TEST-MIB" for entry in index.values())
+    else:
+        assert rows["TEST-MIB"].status == "compiled"
+        assert json.loads(output.read_bytes())["objects"]["leaf"]["oid"] == expected_oid
+        assert index[expected_oid]["module"] == "TEST-MIB"
+        assert index[expected_oid]["object"] == "leaf"

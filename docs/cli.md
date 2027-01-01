@@ -89,7 +89,9 @@ In permissive mode, a vendor `IMPORTS foo, bar, FROM PROVIDER-MIB` preserves
 the ordered symbols and provider and warns at the extra comma. Only one comma
 after a nonempty list is recoverable, with whitespace between `FROM` and the
 provider. This recovery does not reinterpret names starting with `FROM` as
-providers. A missing provider is still an error; strict mode rejects the comma.
+providers. If a symbol in the repaired list occurs under different providers,
+the comma is not recoverable. Same-provider repeats are allowed. A missing
+provider is still an error; strict mode rejects the comma.
 
 **Sample output**
 

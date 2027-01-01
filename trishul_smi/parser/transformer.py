@@ -401,9 +401,15 @@ class MibTransformer(Transformer[Token, MibModule]):
         """
         result: dict[str, list[str]] = {}
         recovery: Token | None = None
+        recovered_symbols: dict[str, Token] | None = None
         for clause in children:
             if isinstance(clause, _RecoveredImport):
                 recovery = clause.comma
+                if recovered_symbols is None:
+                    recovered_symbols = {}
+                for symbols in clause.clause.values():
+                    for symbol in symbols:
+                        recovered_symbols.setdefault(symbol, recovery)
                 clause = clause.clause
             if not isinstance(clause, dict):
                 continue
@@ -421,6 +427,24 @@ class MibTransformer(Transformer[Token, MibModule]):
             # Do not turn a new recovery into an import of the delimiter or
             # a reserved/malformed provider. Leave ordinary clauses untouched.
             self._reject_import_comma(recovery, "Ambiguous IMPORTS provider or FROM delimiter.")
+        if recovered_symbols is not None:
+            # The resolver selects a provider per exact symbol. Do not expose a
+            # new arbitrary last-provider binding through a repaired clause.
+            # Check only symbols affected by the recovery, and only after all
+            # groups are merged, so clause order cannot conceal a conflict.
+            owners: dict[str, str] = {}
+            for provider, symbols in result.items():
+                for symbol in symbols:
+                    comma = recovered_symbols.get(symbol)
+                    if comma is None:
+                        continue
+                    prior = owners.setdefault(symbol, provider)
+                    if prior != provider:
+                        self._reject_import_comma(
+                            comma,
+                            f"Ambiguous IMPORTS symbol {symbol!r} from {prior!r} "
+                            f"and {provider!r}; specify one provider.",
+                        )
         return {"__imports__": result}
 
     def _reject_import_comma(self, comma: Token, hint: str) -> None:
