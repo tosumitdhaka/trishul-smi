@@ -1,0 +1,139 @@
+{
+  "scope": {
+    "python": "v0.6.3",
+    "rust": "v0.1.2",
+    "librenms": "511b1b61a75a7b485be817f888434a9ac23a628b",
+    "mode": "permissive",
+    "direct_targets": 4820,
+    "both_accepted_source_verified": 4600,
+    "rust_only_source_verified": 185,
+    "both_rejected": 33,
+    "python_only": 0,
+    "rust_identity_holds": 2,
+    "excluded": "future/unmerged Rust code; label/source holds; direct parser outcomes are not semantic approvals"
+  },
+  "common": {
+    "counting_unit": "module-qualified descriptor across 4600 direct target artifacts; a descriptor in two sections retains both records",
+    "distinct_object_or_notification_names_per_arm": 878106,
+    "missing_distinct_names_either_direction": 0,
+    "type_names_per_arm": 66558,
+    "missing_type_names_either_direction": 0,
+    "within_same_sections": {
+      "matched_objects": 827606,
+      "matched_notifications": 42629,
+      "raw_name_sets_and_absolute_oid_agree_modules": 4414,
+      "denominator": 4600,
+      "unresolved_descriptors_python_suffix_rust_empty": 3553,
+      "absolute_versus_path_disagreements_within_either_arm_for_joint_same_section_records": 0,
+      "different_dotted_oids_among_joint_notifications": 24,
+      "different_dotted_oids_note": "Rust selects the TRAP declaration in two vendors which emit duplicate same-name TRAP/NOTIFICATION definitions; Python retains both in separate sections. These are not 24 ordinary defects in valid unique source.",
+      "rust_resolves_python_unresolved_objects": 2,
+      "equal_index_and_augments_for_all_matched_records": true,
+      "nontrivial_other_field_differences": [
+        [
+          "object members",
+          3559,
+          1467
+        ],
+        [
+          "object enum maps",
+          18355,
+          1691
+        ],
+        [
+          "object nodetype",
+          2382,
+          45
+        ],
+        [
+          "module language",
+          40,
+          40
+        ]
+      ],
+      "field_count_note": "[field, differing records, affected direct modules]. Raw values/order-preserving comparisons, not defect counts. Example: AATS-MIB aatsBasicCompliance retains members in Python but loses them in Rust. Cases such as unrolled type enums, union-vs-flat constraint forms and optional nodetype require separate contracts."
+    },
+    "cross_section": {
+      "single_python_object_to_rust_notification_relocations": 7871,
+      "all_relocated_class": "traptype in both",
+      "equal_dotted_oid_among_relocated": 7868,
+      "rust_resolves_python_unresolved_relocated_traps": 3,
+      "python_dual_declared_names_collapsed_to_one_rust_record": 61,
+      "duals_by_module": {
+        "DELL-SHADOW-MIB": 12,
+        "IBM-3200-MIB": 12,
+        "SN-MSPS-SCX200-MIB": 37
+      },
+      "note": "Every ordinary relocation preserved class, object_type, ordered members, enterprise, trap_number, INDEX and AUGMENTS. All relocated Rust notification records additionally carry nodetype=notification. No case-fold or section-flattening used."
+    },
+    "numeric_resolution_examples": [
+      [
+        "DISMAN-EVENT-MIB",
+        "sysUpTimeInstance",
+        "Python suffix [0]",
+        "1.3.6.1.2.1.1.3.0",
+        "declared import sysUpTime FROM SNMPv2-MIB line 23; declaration line 579"
+      ],
+      [
+        "NETONIX-SWITCH-MIB",
+        "netonixSwitchGroup",
+        "unresolved Python",
+        "1.3.6.1.6.3.1.2.2.8",
+        "snmpMIBGroups FROM SNMPv2-MIB"
+      ],
+      [
+        "DRAGONWAVE-HORIZON-IDU-MIB",
+        "coldStart/linkDown/linkUp",
+        "unresolved Python",
+        "1.3.6.1.2.1.11.0.{0,1,2}",
+        "SMIv1 ENTERPRISE snmp; examine original source and provider before adoption"
+      ]
+    ],
+    "duplicate_example": "DELL-SHADOW-MIB eventBrowserLogin NOTIFICATION-TYPE L787 (...4.11), TRAP-TYPE L896 (...4.0.11). Both maintained by Python at different sections; Rust publishes a single TRAP (...4.0.11). Do not implicitly unify on the last declaration or count either as canonical."
+  },
+  "sidecars": {
+    "scope": "both arms' 10 permissive batch manifests and OID indexes, including dependencies; counts cumulative per chunk, not distinct corpus-wide OIDs",
+    "complete_manifest_membership": true,
+    "python_unique_index_owners": 960892,
+    "rust_unique_index_owners": 1018932,
+    "python_ambiguous_keys_omitted": 21080,
+    "rust_ambiguous_keys_omitted": 22934,
+    "false_index_owner_or_sole_owner_omitted": 0,
+    "caveat": "Internal integrity is not proof the arms emitted the same dependencies or selected the same numeric OID."
+  },
+  "rust_only": {
+    "targets": 185,
+    "missing_source_declared_provider_artifact_anywhere_in_released_rust_reachable_closure": 60,
+    "including_immediate": 50,
+    "transitive_only": 10,
+    "root_missing_some_absolute_oid": 32,
+    "missing_root_descriptors_absolute_oid": 2628,
+    "both_flags_overlap": 24,
+    "either_flag": 68,
+    "some_INDEX_AUGMENTS_or_ordered_member_lacks_exact_object_witness": 59,
+    "additional_outside_first_two_flags": 40,
+    "any_screen_flag": 108,
+    "none_of_these_three_flags": 77,
+    "exact_reference_occurrences_without_witness_by_category": {
+      "member_absent_provider": 274,
+      "member_absent_symbol_in_present_provider": 1581,
+      "index_absent_provider": 28,
+      "index_no_declared_import_or_local_object": 184,
+      "index_absent_symbol_in_present_provider": 108,
+      "augments_absent_provider": 3
+    },
+    "caveat": "Screen-only, not conformance verdicts: typed SMIv1 INDEX, aliases/base modules, ambiguities, or invalid vendor references need manual source disambiguation. 77 is not a safe-fixes count. Missing native missing_dependencies in the released Rust Python binding was not taken as success. CISCO-FRAME-RELAY-MIB has three unwitnessed AUGMENTS plus unwitnessed INDEX refs on RFC1315-MIB."
+  },
+  "gates": [
+    "Retain source path + raw bytes + decoded text + exact declared name, mode, cache namespace, direct root vs dependency identity; same status alone is insufficient.",
+    "Compare all object/notification records as a multiset keyed by declared module, section, name and class. Preserve duplicate declarations, ordered member/module pairs, INDEX, AUGMENTS, inheritance/default/constraints, type identity, and full numeric OID with provider-qualified witnesses.",
+    "Sidecar assertions: output manifest exactly enumerates eligible artifacts; one OID/one unambiguous owner and no index entry for true collisions. Record unresolved path separately, never promote suffix-only paths to absolute OIDs. Consumer-first cross-package contract before changing producer shape.",
+    "For each Rust-only target require dependency/export witness and valid source for permissive recovery, or document intentionally malformed/unsupported/unsafe behavior. Preserve strict outcomes, structural limits and real fixtures. Semantic projection is bounded; no blanket statement of parity."
+  ],
+  "derivation_hashes": {
+    "per_common_target_counts_jsonl": "2927e2764dbcbeda5ed57563760bd752035e88b0b0c8fda63994e205777d45d7",
+    "all_common_summary": "dc926d344e630734ca488ae76d145295040b020defc9f8161812b6ac1321b594",
+    "cross_section_counts": "039a8dc2568d1ca4ec269ef917e3239062c7a858a31b3201ec116d4d77588add",
+    "per_rust_only_reference_counts_jsonl": "7d501dfdbbb50268c5a720a9c04751dc7db7a3149dd3653c68974c3847944138"
+  }
+}
