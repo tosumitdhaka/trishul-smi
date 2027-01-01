@@ -352,7 +352,8 @@ async def test_cancel_in_alias_write_finishes_pristine_pair_but_not_the_next_mod
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("entry", ["reader", "resolver"])
-async def test_sync_bridge_may_occupy_the_only_default_worker(tmp_path, entry):
+@pytest.mark.parametrize("line_ending", ["\n", "\r\n"], ids=["lf", "crlf"])
+async def test_sync_bridge_may_occupy_the_only_default_worker(tmp_path, entry, line_ending):
     """The default worker is the *caller*; it cannot also service the read."""
     from concurrent.futures import ThreadPoolExecutor
 
@@ -375,13 +376,15 @@ async def test_sync_bridge_may_occupy_the_only_default_worker(tmp_path, entry):
 
     pool = WitnessPool(max_workers=1)
     loop.set_default_executor(pool)
-    (tmp_path / "X-MIB").write_text(SOURCE, encoding="utf-8")
+    # FileReader preserves source bytes; text-mode writes translate LF on Windows.
+    source = SOURCE.replace("\n", line_ending)
+    (tmp_path / "X-MIB").write_bytes(source.encode("utf-8"))
     reader = FileReader(tmp_path)
     resolver = MibResolver(reader, SmiParser(), MibCache(tmp_path / "cache"))
 
     async def target():
         if entry == "reader":
-            assert await reader.fetch("X-MIB") == SOURCE
+            assert await reader.fetch("X-MIB") == source
         else:
             got = await resolver.resolve(["X-MIB"])
             assert got.ok and [m.name for m in got.modules] == ["X-MIB"]
