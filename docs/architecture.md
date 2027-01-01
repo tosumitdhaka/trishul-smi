@@ -297,6 +297,22 @@ amortizing executor scheduling overhead; `SmiParser` caches compiled inline-LALR
 parsers per thread so concurrent worker threads never share mutable parser state. Fetches
 stay async and parse results are collected deterministically after each fetch wave.
 
+A local `FileReader` runs each scan, bounded read and decode off the event-loop
+thread, within the resolver's existing fetch-concurrency limit. The built-in disk
+cache checks source-backed keys in sorted batches; offline lookups and pristine
+declared/alias writes retain their original place in the result order. These
+operations use the loop's bounded worker pool with one active local-disk operation
+per event loop, as before. Native cache operations sharing a
+canonical directory are serialized within the process; other processes still use
+the existing atomic file replacement, not a cross-process lock.
+
+Cancellation skips queued operations and waits for an already-started disk
+transaction to finish, so a cache write does not outlive the cancelled resolve.
+Slow storage can therefore delay cancellation, but does not stall unrelated
+coroutines. The cache's direct synchronous API, construction and caller-supplied
+cache callbacks retain their synchronous behavior. This is a responsiveness
+boundary, not a throughput claim.
+
 ---
 
 ### 3.4 `resolver/`

@@ -7,6 +7,7 @@ from pathlib import Path
 from stat import S_ISREG
 from typing import BinaryIO
 
+from trishul_smi._disk_io import run_disk_io
 from trishul_smi.config import validate_mib_name
 from trishul_smi.errors import MibNotFoundError, MibSizeLimitError
 from trishul_smi.reader.base import AbstractReader
@@ -59,6 +60,9 @@ class FileReader(AbstractReader):
     async def fetch_with_source(self, mib_name: str) -> tuple[str, Path | None]:
         """Read *mib_name* and return ``(text, path)`` atomically from one scan."""
         validate_mib_name(mib_name)
+        return await run_disk_io(self._read_with_source, mib_name)
+
+    def _read_with_source(self, mib_name: str) -> tuple[str, Path | None]:
         for directory, resolved_dir in zip(self._dirs, self._resolved_dirs, strict=True):
             for ext in _EXTENSIONS:
                 candidate = directory / f"{mib_name}{ext}"

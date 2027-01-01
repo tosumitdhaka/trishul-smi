@@ -52,9 +52,13 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
+from typing import TypeVar
 
+from trishul_smi._disk_io import run_disk_io
 from trishul_smi.config import validate_mib_name
 from trishul_smi.errors import MibNotFoundError, MibSizeLimitError
 from trishul_smi.models.mib_module import MibModule
@@ -90,6 +94,33 @@ def _cache_fingerprint(fingerprint: str, permissive: bool) -> str:
     strict (``permissive=False``) compile sharing the same ``cache_dir``.
     """
     return f"{fingerprint}:permissive" if permissive else fingerprint
+
+
+_T = TypeVar("_T")
+
+
+async def _cache_io(cache: MibCache, operation: Callable[[], _T]) -> _T:
+    if type(cache) is MibCache:
+        return await run_disk_io(cache._transaction, operation)
+    # Public MibResolver accepts caller-supplied cache implementations. Do not
+    # move their callbacks, possibly loop-affine, to another thread.
+    return operation()
+
+
+def _lookup_sources(
+    cache: MibCache, fingerprints: dict[str, str], permissive: bool
+) -> dict[str, MibModule]:
+    return {
+        name: module
+        for name, fingerprint in fingerprints.items()
+        if (module := cache.get(name, _cache_fingerprint(fingerprint, permissive))) is not None
+    }
+
+
+def _put_requested(cache: MibCache, name: str, module: MibModule, fingerprint: str) -> None:
+    cache.put(module.name, module, fingerprint)
+    if module.name != name:
+        cache.put(name, module, fingerprint)
 
 
 def _parse_wave_batch(
@@ -338,22 +369,22 @@ class MibResolver:
 
                 # Pre-check fingerprints and cache hits, then parse all
                 # cache-missing fetched texts in one batched off-loop worker call.
-                fingerprints: dict[str, str] = {}
+                fingerprints = {
+                    name: source_fingerprint(result[0])
+                    for name, result in zip(names_ordered, fetch_results, strict=True)
+                    if isinstance(result, tuple)
+                }
                 cache_hits: dict[str, MibModule] = {}
-                to_parse: list[tuple[str, str]] = []
-                for name, result in zip(names_ordered, fetch_results, strict=True):
-                    if isinstance(result, tuple):
-                        text, _ = result
-                        fp = source_fingerprint(text)
-                        fingerprints[name] = fp
-                        if self._cache is not None:
-                            cached_mod = self._cache.get(
-                                name, _cache_fingerprint(fp, self._permissive)
-                            )
-                            if cached_mod is not None:
-                                cache_hits[name] = cached_mod
-                                continue
-                        to_parse.append((name, text))
+                if self._cache is not None and fingerprints:
+                    cache_hits = await _cache_io(
+                        self._cache,
+                        partial(_lookup_sources, self._cache, fingerprints, self._permissive),
+                    )
+                to_parse = [
+                    (name, result[0])
+                    for name, result in zip(names_ordered, fetch_results, strict=True)
+                    if isinstance(result, tuple) and name not in cache_hits
+                ]
 
                 parsed_results: dict[str, MibModule | Exception] = {}
                 if to_parse:
@@ -396,9 +427,16 @@ class MibResolver:
                                 fingerprint = fingerprints[name]
                                 if self._cache is not None and name not in cache_hits:
                                     cache_fp = _cache_fingerprint(fingerprint, self._permissive)
-                                    self._cache.put(fresh_module.name, fresh_module, cache_fp)
-                                    if fresh_module.name != name:
-                                        self._cache.put(name, fresh_module, cache_fp)
+                                    await _cache_io(
+                                        self._cache,
+                                        partial(
+                                            _put_requested,
+                                            self._cache,
+                                            name,
+                                            fresh_module,
+                                            cache_fp,
+                                        ),
+                                    )
                                 self._record_module(
                                     fetched,
                                     declared_by,
@@ -429,7 +467,10 @@ class MibResolver:
                         raise result
                     elif isinstance(result, Exception):
                         if isinstance(result, MibNotFoundError) and self._cache is not None:
-                            cached_module = self._cache.get(name, allow_permissive=self._permissive)
+                            cached_module = await _cache_io(
+                                self._cache,
+                                partial(self._cache.get, name, allow_permissive=self._permissive),
+                            )
                             if cached_module is not None:
                                 warning = f"serving cached {name!r}; source unavailable"
                                 if warning not in cached_module.warnings:
@@ -485,9 +526,10 @@ class MibResolver:
                         # is never poisoned across runs.
                         if self._cache is not None:
                             cache_fp = _cache_fingerprint(fingerprint, self._permissive)
-                            self._cache.put(module.name, module, cache_fp)
-                            if module.name != name:
-                                self._cache.put(name, module, cache_fp)
+                            await _cache_io(
+                                self._cache,
+                                partial(_put_requested, self._cache, name, module, cache_fp),
+                            )
 
                         self._record_module(
                             fetched,

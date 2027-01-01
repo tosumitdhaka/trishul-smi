@@ -35,16 +35,20 @@ import contextlib
 import os
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import orjson
 
+from trishul_smi._disk_io import namespace_guard
 from trishul_smi.config import validate_mib_name
 from trishul_smi.errors import MibCacheError
 from trishul_smi.models.mib_module import MibModule
 from trishul_smi.models.mib_object import MibObject
 from trishul_smi.models.mib_type import MibType
+
+_T = TypeVar("_T")
 
 # Bump for incompatible payload changes or changes to parse results,
 # acceptance rules, or warnings. Cache hits do not re-run the parser.
@@ -276,6 +280,12 @@ class MibCache:
         allow_permissive: bool = True,
     ) -> MibModule | None:
         """Return cached MibModule or None if absent / stale / fingerprint-mismatched."""
+        with namespace_guard(self._resolved_dir):
+            return self._get(mib_name, fingerprint, allow_permissive)
+
+    def _get(
+        self, mib_name: str, fingerprint: str | None, allow_permissive: bool
+    ) -> MibModule | None:
         path = self._path(mib_name)
         if not path.is_file():
             return None
@@ -339,6 +349,10 @@ class MibCache:
         is recorded in the payload so a later ``get()`` can refuse the entry
         once the source changes.
         """
+        with namespace_guard(self._resolved_dir):
+            self._put(mib_name, module, source_fingerprint)
+
+    def _put(self, mib_name: str, module: MibModule, source_fingerprint: str | None) -> None:
         path = self._path(mib_name)
         fd: int | None = None
         tmp_name: str | None = None
@@ -355,14 +369,21 @@ class MibCache:
                 Path(tmp_name).unlink(missing_ok=True)
             raise MibCacheError(f"Cannot write cache for {mib_name}: {exc}") from exc
 
+    def _transaction(self, operation: Callable[[], _T]) -> _T:
+        """Hold ownership across an ordered lookup batch or declared/alias write pair."""
+        with namespace_guard(self._resolved_dir):
+            return operation()
+
     def invalidate(self, mib_name: str) -> None:
         """Remove a single cached entry."""
-        self._path(mib_name).unlink(missing_ok=True)
+        with namespace_guard(self._resolved_dir):
+            self._path(mib_name).unlink(missing_ok=True)
 
     def clear(self) -> None:
         """Delete all compiled cache files."""
         # _path checks resolved entry containment for single-entry operations;
         # do not glob a redirected producer directory in a bulk operation.
-        self._check_namespace()
-        for f in self._dir.glob("*.json"):
-            f.unlink(missing_ok=True)
+        with namespace_guard(self._resolved_dir):
+            self._check_namespace()
+            for f in self._dir.glob("*.json"):
+                f.unlink(missing_ok=True)
