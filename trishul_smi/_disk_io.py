@@ -1,12 +1,11 @@
-"""Run one owned disk operation on the event loop's bounded executor."""
+"""Run a bounded native disk transaction without borrowing the caller's executor."""
 
 from __future__ import annotations
 
 import asyncio
 import os
 from collections.abc import Callable
-from concurrent.futures import CancelledError as JobCancelled
-from concurrent.futures import Future
+from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from pathlib import Path
 from threading import Lock, RLock
@@ -22,10 +21,25 @@ _T = TypeVar("_T")
 _lanes: WeakValueDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = WeakValueDictionary()
 _namespaces: WeakValueDictionary[Path, RLock] = WeakValueDictionary()
 _index_lock = Lock()
+# Shared by loops, never by caller callbacks or the parser. A sync caller can
+# occupy its entire default executor while waiting for an async FileReader.
+# Fixed lifetime/bound: zero workers at import, at most two lazily started
+# threads per process, joined by ThreadPoolExecutor on interpreter shutdown.
+_pool: ThreadPoolExecutor | None = None
+
+
+def _disk_pool() -> ThreadPoolExecutor:
+    global _pool
+    with _index_lock:
+        if _pool is None:
+            _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="tsmi-disk")
+        return _pool
 
 
 def _reset_after_fork() -> None:
-    global _lanes, _namespaces, _index_lock
+    global _lanes, _namespaces, _index_lock, _pool
+    # Never call shutdown on the inherited pool: its parent threads are gone.
+    _pool = None
     _lanes = WeakValueDictionary()
     _namespaces = WeakValueDictionary()
     _index_lock = Lock()
@@ -76,19 +90,14 @@ async def _owned_io(
     *args: _P.args,
     **kwargs: _P.kwargs,
 ) -> _T:
-    ticket: Future[None] = Future()
-
-    def invoke() -> _T:
-        if not ticket.set_running_or_notify_cancel():
-            raise JobCancelled()
-        return operation(*args, **kwargs)
-
-    job = loop.run_in_executor(None, copy_context().run, invoke)
+    context = copy_context()
+    owned = _disk_pool().submit(lambda: context.run(operation, *args, **kwargs))
+    job = asyncio.wrap_future(owned, loop=loop)
     try:
         return await asyncio.shield(job)
     except asyncio.CancelledError:
-        if ticket.cancel():
-            job.cancel()  # Even a callback already entering invoke cannot start the operation.
+        if owned.cancel():
+            job.cancel()  # Genuine concurrent future: cancelled only before the operation began.
         else:
             while not job.done():
                 try:

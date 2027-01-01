@@ -301,8 +301,10 @@ A local `FileReader` runs each scan, bounded read and decode off the event-loop
 thread, within the resolver's existing fetch-concurrency limit. The built-in disk
 cache checks source-backed keys in sorted batches; offline lookups and pristine
 declared/alias writes retain their original place in the result order. These
-operations use the loop's bounded worker pool with one active local-disk operation
-per event loop, as before. Native cache operations sharing a
+operations use a private, lazily started pool (at most two threads per process),
+not the caller's default executor or the parser pool. At most one transaction
+runs per event loop. The pool does not retain idle loops, is recreated after
+fork, and joins its workers at normal interpreter shutdown. Native cache operations sharing a
 canonical directory are serialized within the process; other processes still use
 the existing atomic file replacement, not a cross-process lock.
 

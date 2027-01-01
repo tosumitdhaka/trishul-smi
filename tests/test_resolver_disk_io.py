@@ -110,16 +110,18 @@ async def test_cancellation_drains_active_work_and_never_starts_another_module(
 async def test_cancellation_skips_queued_disk_operation(monkeypatch, tmp_path):
     from concurrent.futures import ThreadPoolExecutor
 
+    from trishul_smi import _disk_io
+
     loop = asyncio.get_running_loop()
     pool = ThreadPoolExecutor(max_workers=1)
-    loop.set_default_executor(pool)
+    monkeypatch.setattr(_disk_io, "_pool", pool)
     occupied, release = asyncio.Event(), threading.Event()
 
     def occupy():
         loop.call_soon_threadsafe(occupied.set)
         assert release.wait(10)
 
-    other = loop.run_in_executor(None, occupy)
+    other = asyncio.wrap_future(pool.submit(occupy))
     reads = []
     reader = FileReader(tmp_path)
     monkeypatch.setattr(reader, "_read_with_source", lambda name: reads.append(name))
@@ -134,7 +136,8 @@ async def test_cancellation_skips_queued_disk_operation(monkeypatch, tmp_path):
         release.set()
         await other
     # FIFO barrier: if the cancelled operation ran its side effect is now visible.
-    await loop.run_in_executor(None, lambda: None)
+    await asyncio.wrap_future(pool.submit(lambda: None))
+    pool.shutdown(wait=True)
     assert reads == []
 
 
@@ -344,3 +347,105 @@ async def test_cancel_in_alias_write_finishes_pristine_pair_but_not_the_next_mod
         assert not module.aliases and not module.warnings
     assert cache.get("Z-MIB") is None
     assert not list((tmp_path / "out").glob("*.json"))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("entry", ["reader", "resolver"])
+async def test_sync_bridge_may_occupy_the_only_default_worker(tmp_path, entry):
+    """The default worker is the *caller*; it cannot also service the read."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from trishul_smi.parser.smi_parser import SmiParser
+    from trishul_smi.resolver.resolver import MibResolver
+
+    loop = asyncio.get_running_loop()
+    occupied, unblock = threading.Event(), threading.Event()
+    queued_behind_caller = []
+    handles = []
+
+    class WitnessPool(ThreadPoolExecutor):
+        def submit(self, *args, **kwargs):
+            behind = occupied.is_set()
+            queued = super().submit(*args, **kwargs)
+            if behind:
+                queued_behind_caller.append(True)
+                unblock.set()  # Break the observed circular wait, without waiting for a timeout.
+            return queued
+
+    pool = WitnessPool(max_workers=1)
+    loop.set_default_executor(pool)
+    (tmp_path / "X-MIB").write_text(SOURCE, encoding="utf-8")
+    reader = FileReader(tmp_path)
+    resolver = MibResolver(reader, SmiParser(), MibCache(tmp_path / "cache"))
+
+    async def target():
+        if entry == "reader":
+            assert await reader.fetch("X-MIB") == SOURCE
+        else:
+            got = await resolver.resolve(["X-MIB"])
+            assert got.ok and [m.name for m in got.modules] == ["X-MIB"]
+
+    def bridge():
+        occupied.set()
+        handle = asyncio.run_coroutine_threadsafe(target(), loop)
+        handles.append(handle)
+        handle.add_done_callback(lambda _: unblock.set())
+        assert unblock.wait(10)
+        occupied.clear()
+        return handle.done()
+
+    completed_with_caller_in_place = await loop.run_in_executor(None, bridge)
+    await asyncio.wait_for(asyncio.wrap_future(handles[0]), 10)
+    assert completed_with_caller_in_place and not queued_behind_caller
+
+
+@pytest.mark.parametrize("forked", [False, True])
+def test_pool_lifetime_and_interpreter_exit(tmp_path, forked):
+    import os
+    import subprocess
+    import sys
+
+    if forked and not hasattr(os, "fork"):
+        pytest.skip("requires POSIX fork")
+    (tmp_path / "X-MIB").write_text(SOURCE, encoding="utf-8")
+    # Use a disposable process: verify actual clean interpreter exit and, on
+    # POSIX, a successful fresh read in a child after parent workers existed.
+    script = """
+import asyncio, gc, os, sys, threading, weakref
+from trishul_smi import FileReader
+from trishul_smi import _disk_io
+
+assert _disk_io._pool is None
+reader = FileReader(sys.argv[1])
+refs = []
+async def read():
+    refs.append(weakref.ref(asyncio.get_running_loop()))
+    assert "X-MIB DEFINITIONS" in await reader.fetch("X-MIB")
+
+asyncio.run(read())
+original = _disk_io._pool
+assert original is not None
+for _ in range(4):
+    asyncio.run(read())
+assert _disk_io._pool is original
+gc.collect()
+assert all(ref() is None for ref in refs)
+assert 1 <= sum(t.name.startswith("tsmi-disk") for t in threading.enumerate()) <= 2
+
+if sys.argv[2] == "fork":
+    pid = os.fork()
+    if not pid:
+        try:
+            assert _disk_io._pool is None
+            asyncio.run(read())
+            assert _disk_io._pool is not original
+        except BaseException:
+            os._exit(1)
+        os._exit(0)
+    assert os.waitpid(pid, 0)[1] == 0
+"""
+    subprocess.run(
+        [sys.executable, "-c", script, str(tmp_path), "fork" if forked else "exit"],
+        check=True,
+        timeout=30,
+    )
