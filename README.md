@@ -143,13 +143,19 @@ descriptors, their OBJECTS member references and NOTIFICATION-GROUP
 NOTIFICATIONS member references. Spelling and member order are preserved;
 strict mode still rejects these uppercase descriptors and references. The resolver now completes resolvable explicit-provider OID chains across
 circular imports without inventing OIDs for true cycles or missing parents.
-The cache root stays the same. Python writes its native schema-4 entries under
+The cache root stayed the same. Version 0.6.3 writes its native schema-4 entries under
 `compiled-python/` and leaves old `compiled/` files untouched. Before going
 offline, compile once from trusted MIB sources in the mode you intend to use,
 even with an unlimited TTL. Use a fresh output directory and check the required
 module statuses and numeric OIDs before switching consumers. A file left by an
 earlier successful compile is not proof that a later strict compile succeeded.
 See the [changelog](docs/CHANGELOG.md#063--2026-12-31).
+
+**After v0.6.3 (development):** The bounded Unsigned32 parser change uses a
+new Python-only cache directory, `compiled-python-v5/`, under the same root.
+Recompile from source in the intended mode before going offline. Upgrades
+and downgrades leave the other version's cache intact. Portable bundle JSON
+and its schema are unchanged.
 
 ---
 

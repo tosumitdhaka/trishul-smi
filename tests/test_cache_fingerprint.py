@@ -87,7 +87,7 @@ class TestMibCacheFingerprint:
     def test_put_records_fingerprint_in_payload(self, tmp_path: Path):
         cache = MibCache(tmp_path, ttl_days=7)
         cache.put("IF-MIB", _make_module("IF-MIB"), _fp("raw v1"))
-        data = json.loads((tmp_path / "compiled-python" / "IF-MIB.json").read_bytes())
+        data = json.loads((tmp_path / "compiled-python-v5" / "IF-MIB.json").read_bytes())
         assert data["source_fingerprint"] == _fp("raw v1")
 
     def test_matching_fingerprint_hits(self, tmp_path: Path):
@@ -104,7 +104,7 @@ class TestMibCacheFingerprint:
         cache = MibCache(tmp_path, ttl_days=7)
         cache.put("IF-MIB", _make_module("IF-MIB"), _fp("raw v1"))
         cache.get("IF-MIB", _fp("raw v2"))
-        assert not (tmp_path / "compiled-python" / "IF-MIB.json").exists()
+        assert not (tmp_path / "compiled-python-v5" / "IF-MIB.json").exists()
 
     def test_entry_without_fingerprint_misses_when_checked(self, tmp_path: Path):
         """Pre-fingerprint entries (no recorded fingerprint) miss on a
@@ -119,7 +119,7 @@ class TestMibCacheFingerprint:
     def test_ttl_still_applies_with_fingerprint(self, tmp_path: Path):
         cache = MibCache(tmp_path, ttl_days=1)
         cache.put("IF-MIB", _make_module("IF-MIB"), _fp("raw v1"))
-        path = tmp_path / "compiled-python" / "IF-MIB.json"
+        path = tmp_path / "compiled-python-v5" / "IF-MIB.json"
         old = time.time() - 2 * 86_400
         os.utime(path, (old, old))
         assert cache.get("IF-MIB", _fp("raw v1")) is None
@@ -127,7 +127,7 @@ class TestMibCacheFingerprint:
     def test_ttl_zero_never_expires_with_fingerprint(self, tmp_path: Path):
         cache = MibCache(tmp_path, ttl_days=0)
         cache.put("IF-MIB", _make_module("IF-MIB"), _fp("raw v1"))
-        path = tmp_path / "compiled-python" / "IF-MIB.json"
+        path = tmp_path / "compiled-python-v5" / "IF-MIB.json"
         old = time.time() - 365 * 86_400
         os.utime(path, (old, old))
         assert cache.get("IF-MIB", _fp("raw v1")) is not None
@@ -255,7 +255,7 @@ class TestResolverFingerprintIntegration:
 
 @pytest.mark.parametrize("permissive", [False, True], ids=["strict", "permissive"])
 @pytest.mark.parametrize("source_available", [True, False], ids=["source", "offline"])
-@pytest.mark.parametrize("old_schema", [2, 3])
+@pytest.mark.parametrize("old_schema", [2, 3, 4])
 async def test_old_cache_cannot_bypass_new_parser_rules(
     tmp_path: Path, permissive: bool, source_available: bool, old_schema: int
 ) -> None:
@@ -276,7 +276,7 @@ END"""
     cache = MibCache(tmp_path, ttl_days=0)
     fingerprint = _fp(source) + (":permissive" if permissive else "")
     cache.put(name, old_module, fingerprint)
-    path = tmp_path / "compiled-python" / f"{name}.json"
+    path = tmp_path / "compiled-python-v5" / f"{name}.json"
     payload = json.loads(path.read_bytes())
     payload["cache_schema_version"] = old_schema
     path.write_text(json.dumps(payload), encoding="utf-8")

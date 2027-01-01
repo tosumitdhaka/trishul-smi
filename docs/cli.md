@@ -41,7 +41,9 @@ Compile one or more MIBs and all their transitive dependencies.
 | `--help` | — | Show help and exit. |
 
 **Upgrading a compiled cache:** Keep passing the same `--cache-dir` root. Python now stores
-schema-4 files in its `compiled-python/` subdirectory. It leaves old `compiled/`
+schema-5 files in its `compiled-python-v5/` subdirectory. The v0.6.3
+`compiled-python/` cache is neither read nor removed; old releases can still use it.
+Python also leaves old `compiled/`
 files alone and never uses them as an offline fallback. Before going offline,
 recompile in the intended mode with the MIB source available (a local
 `--mib-dir` suffices), even with `--cache-ttl-days 0`.

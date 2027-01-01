@@ -60,30 +60,31 @@ END
 
 
 class TestCacheSchemaAndCompactStorage:
-    def test_schema_version_mismatch_is_cache_miss_and_unlinked(self, tmp_path: Path):
+    def test_schema_version_mismatch_is_cache_miss_and_not_consumed(self, tmp_path: Path):
         cache = MibCache(tmp_path, ttl_days=7)
         mod = MibModule(name="A-MIB", language="SMIv2")
         cache.put("A-MIB", mod, source_fingerprint="fp1")
 
-        cache_file = tmp_path / "compiled-python" / "A-MIB.json"
+        cache_file = tmp_path / "compiled-python-v5" / "A-MIB.json"
         raw = cache_file.read_bytes()
         # Compact storage: no pretty-printing newlines.
         assert b"\n" not in raw
         payload = orjson.loads(raw)
         assert payload["cache_schema_version"] == CACHE_SCHEMA_VERSION
 
-        # Tamper with schema version -> must be treated as miss and deleted.
+        # A different epoch is not consumed or removed by lookup.
         payload["cache_schema_version"] = CACHE_SCHEMA_VERSION - 1
-        cache_file.write_bytes(orjson.dumps(payload))
+        other_epoch = orjson.dumps(payload)
+        cache_file.write_bytes(other_epoch)
         assert cache.get("A-MIB", "fp1") is None
-        assert not cache_file.exists()
+        assert cache_file.read_bytes() == other_epoch
 
     def test_missing_schema_version_is_cache_miss(self, tmp_path: Path):
         cache = MibCache(tmp_path, ttl_days=7)
         mod = MibModule(name="A-MIB", language="SMIv2")
         cache.put("A-MIB", mod, source_fingerprint="fp1")
 
-        cache_file = tmp_path / "compiled-python" / "A-MIB.json"
+        cache_file = tmp_path / "compiled-python-v5" / "A-MIB.json"
         payload = orjson.loads(cache_file.read_bytes())
         payload.pop("cache_schema_version")
         cache_file.write_bytes(orjson.dumps(payload))
