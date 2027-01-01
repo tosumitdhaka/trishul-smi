@@ -1036,7 +1036,7 @@ class MibTransformer(Transformer[Token, MibModule]):
         return _StatusInfo(str(children[0]))
 
     def smiv1_status_value(self, children: list[Any]) -> _StatusInfo:
-        return _StatusInfo(str(children[0]))
+        return _StatusInfo(str(children[1]))
 
     def _smiv1_vendor_clause(
         self, token: Token, clause: str, expected: tuple[str, ...], hint: str
@@ -1060,8 +1060,29 @@ class MibTransformer(Transformer[Token, MibModule]):
         )
 
     def smiv1_vendor_current(self, children: list[Any]) -> _StatusInfo:
+        status_token: Token = children[0]
+        pos = status_token.start_pos
+        # Lark can split a glued ACCESS value and STATUS literal. For this
+        # extension only, require a real source separator: ignored whitespace
+        # or the closing delimiter of an ignored ASN.1 comment.
+        if self._permissive and (
+            pos is None
+            or not 0 < pos < len(self._source)
+            or (self._source[pos - 1] not in " \t\n\r" and self._source[pos - 2 : pos] != "--")
+        ):
+            from trishul_smi.parser.diagnostics import build_token_error
+
+            raise build_token_error(
+                str(status_token),
+                line=status_token.line,
+                column=status_token.column,
+                source=self._source,
+                dialect=self._dialect,
+                expected=("whitespace or ASN.1 comment",),
+                hint="Separate ACCESS and STATUS with whitespace or an ASN.1 comment.",
+            )
         self._smiv1_vendor_clause(
-            children[0],
+            children[1],
             "STATUS current",
             ("mandatory", "optional", "obsolete", "deprecated"),
             "Use an SMIv1 STATUS value or enable permissive mode for this vendor clause.",

@@ -156,3 +156,35 @@ async def test_hybrid_module_cache_mode_and_offline(tmp_path: Path) -> None:
     assert not strict.ok and isinstance(strict.errors[name], ParseError)
     strict_offline = await MibResolver(offline_reader, parser, cache=cache).resolve([name])
     assert not strict_offline.ok and isinstance(strict_offline.errors[name], MibNotFoundError)
+
+
+@pytest.mark.parametrize("access", ["read-only", "read-write", "write-only", "not-accessible"])
+def test_vendor_current_requires_separator_before_status(parser, access):
+    # ACCESS and STATUS must not be recovered from a glued identifier.
+    source = _source(f"    ACCESS {access}STATUS current")
+    for permissive in (False, True):
+        with pytest.raises(ParseError) as exc:
+            parser.parse(source, permissive=permissive)
+        assert exc.value.token == ("STATUS" if permissive else "current")
+        assert exc.value.line == 4
+
+
+@pytest.mark.parametrize("separator", [" ", "\t", "\n    ", "-- note --", "-- note\n    "])
+def test_vendor_current_accepts_real_status_separators(parser, separator):
+    source = _source(f"    ACCESS read-only{separator}STATUS current")
+    module = parser.parse(source, permissive=True)
+    assert module.objects["delay"].status == "current"
+    assert len(module.warnings) == 1 and "STATUS current" in module.warnings[0]
+    with pytest.raises(ParseError) as exc:
+        parser.parse(source)
+    assert exc.value.token == "current"
+
+
+@pytest.mark.parametrize("status", ["mandatory", "optional", "obsolete", "deprecated"])
+def test_legacy_standard_status_gluing_remains_unchanged(parser, status):
+    # Existing standard-clause behavior is intentionally outside this extension.
+    source = _source(f"    ACCESS read-onlySTATUS {status}")
+    for permissive in (False, True):
+        module = parser.parse(source, permissive=permissive)
+        assert module.objects["delay"].status == status
+        assert not module.warnings

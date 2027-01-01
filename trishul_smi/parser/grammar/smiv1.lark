@@ -67,7 +67,7 @@ macro_assignment : UPPER_ID "MACRO" "::=" "BEGIN" "END"
 // OBJECT-TYPE (RFC 1212)
 // ---------------------------------------------------------------------------
 
-object_type_assignment : (LOWER_ID | UPPER_ID) "OBJECT-TYPE" "SYNTAX" syntax_type smiv1_vendor_units? "ACCESS" access_value ["STATUS" smiv1_status_value] [description_clause] [reference_clause] [index_clause] [defval_clause] "::=" oid_value
+object_type_assignment : (LOWER_ID | UPPER_ID) "OBJECT-TYPE" "SYNTAX" syntax_type smiv1_vendor_units? "ACCESS" access_value [smiv1_status_value] [description_clause] [reference_clause] [index_clause] [defval_clause] "::=" oid_value
 
 // Vendor SMIv1 extension; the transformer rejects it unless permissive is enabled.
 smiv1_vendor_units : VENDOR_UNITS QUOTED_STRING
@@ -115,8 +115,10 @@ scalar_value : NUMBER | QUOTED_STRING | LOWER_ID
 
 reference_clause : "REFERENCE" QUOTED_STRING
 
-!smiv1_status_value : "mandatory" | "optional" | "obsolete" | "deprecated"
-                    | VENDOR_CURRENT -> smiv1_vendor_current
+// Retain STATUS itself as a token: the vendor-only transformer checks its
+// source boundary without changing the legacy standard STATUS alternatives.
+!smiv1_status_value : "STATUS" ("mandatory" | "optional" | "obsolete" | "deprecated")
+                    | "STATUS" VENDOR_CURRENT -> smiv1_vendor_current
 
 !access_value : "read-only" | "read-write" | "write-only" | "not-accessible"
 
