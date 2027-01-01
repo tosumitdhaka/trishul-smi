@@ -1,0 +1,346 @@
+{
+  "baseline_batches": [
+    {
+      "assets": 574,
+      "batch": 0,
+      "commitments": {
+        "absolute_unique_oid_index": "be71ee18747da0654306072740ebcf9a229a410b359a28168e868b6aa3981a0d",
+        "all_owner_rows": "c592e7f526e45a4a4e55d3bc8861a14ae202adce76dbe6b7fd5aca8bd2584c8a",
+        "canonical_asset_hash_map": "c9d2deef373afc0d1342806a3f1d87f921c35b44c14c90f3ec35d608bf4dcb57",
+        "exact_target_order": "d6f890faa27b1cc1cdf6dad04961fbcb14a0287ee08b4177fb15c34201881d0c",
+        "full_ordered_result_rows": "b908e12c0614c599616ebd3b768599c5feadb4ea7237adae8787edfecffee4f8",
+        "normalized_result_groups": "2a6bb9bd4908779f1e7702bb8c043b6eac7aace16f376b1525e867876b360f98",
+        "normalized_target_ledger": "b0201b779f083feedea0f6140c7bc7702e5ea21c0da95ed9eacbea29b87e12f1",
+        "normalized_trace": "3897b4d01f97eca7b701fa8cc57d5924569a4bbb4788d8184894db7d948656f8",
+        "object_constraint_rows": "0b6173de58bb586b2260a4ed7b57b53893e7ff28513457b87e468f0d4fc37e18",
+        "ordered_reference_rows": "26867ed43935c602c0f8dcdcd1db0451b657a975e0ebf5484e0e1bf153a46a52",
+        "raw_output_hash_map": "ff2daa8f6e3a9b3cb81cdd4b22ab0106f2455c76f8a1611dc510649cde457946",
+        "requested_targets": "83c0560b575d688b2432a257f5423fe5731ce58880662faf37f90c21ad66a50a",
+        "typed_constraint_rows": "032b49cb3538b5f93efde8b7803b2aaa081df93b4a0107712d93ac7604b330e1"
+      },
+      "historical_native_cache_rows": "2fed3b9cd7d2e04cdb3937843738bb4bd21a2f3b0de4a3f5c16094ba4042d881",
+      "native_keys": 584,
+      "status_counts": {
+        "compiled": 474,
+        "failed": 26
+      },
+      "targets": 500,
+      "unique_index_entries": 106376
+    },
+    {
+      "assets": 575,
+      "batch": 1,
+      "commitments": {
+        "absolute_unique_oid_index": "334d20fe8617896e993b7f95664284db623f345a29d52df5e341422fb47b5461",
+        "all_owner_rows": "4faf710a6c795640821e81cd4dc98e528dab47505ba8f3281381316c30ac20f0",
+        "canonical_asset_hash_map": "1b171c8a665fd5a1d152e14616de2fb7c95f242e65bb99148ae09495c4363656",
+        "exact_target_order": "5dcedc3757cb975c7e0d96be9b09aea94d8369c86e3c864c3b1a081a32be3d6e",
+        "full_ordered_result_rows": "1adbd98970a97c5a61137e0d90d7a31b75054a93d356030b305d12e94701c20f",
+        "normalized_result_groups": "005e40b6dfa43af12cf8dbd5ecaa7edb55bf31218b2686f860e7e47cbd6ef174",
+        "normalized_target_ledger": "6babe7d30b62e99fde648fc7663615ab763b4270f632f010299652faf44663b4",
+        "normalized_trace": "dd9f0c126353a717bfcb530856bfb7d2fed9dfb9f35bdb0f33591803ac626ab7",
+        "object_constraint_rows": "ce8b7a067e50e7722c8958b9217160f54e6fb2afe6f206f117694eb38a36d16e",
+        "ordered_reference_rows": "cac6bf00acf485bcdfc1503dc28ad666a1ae252510891f3608f3f87429cc475c",
+        "raw_output_hash_map": "deff51b805193f1fc20149761fdccaa1226ee0bf35e43749ff47ca74e161570d",
+        "requested_targets": "6b31aead309ebf54595969df5fd4c0e8151b21237a1cf0505aab4c2410616a9e",
+        "typed_constraint_rows": "4882c570ab2b8871d3c3659d2d364aa4f6525ec6b9756ce068001440e9197f55"
+      },
+      "historical_native_cache_rows": "d6057575aa9400a20db1c91b926e20314620ee9cd9f0eee896912dc5e327bc0b",
+      "native_keys": 1110,
+      "status_counts": {
+        "cached": 7,
+        "compiled": 481,
+        "failed": 12
+      },
+      "targets": 500,
+      "unique_index_entries": 102221
+    },
+    {
+      "assets": 537,
+      "batch": 2,
+      "commitments": {
+        "absolute_unique_oid_index": "44cce253673f3fa3ec36b1762bc184f02a6b3bc937c89355329198269462a487",
+        "all_owner_rows": "6519af100a66a43c90f1bc0dcee0b1817c40d0e2deb048d41da5c241fccf2048",
+        "canonical_asset_hash_map": "d38d52ca5af0b9d5452bd81d5053d322e38eaa0e041848e18f3ae2adabcff6ea",
+        "exact_target_order": "6ba56debdf701ca06991766da3afbda0c3994dfc1aacd521a2752da53be3812c",
+        "full_ordered_result_rows": "f131a98476cc801c93ed96a53da496c8b08611f6031667398130759d6415bf8a",
+        "normalized_result_groups": "d97c38c44bdf153eaefeb015d1d3a13cf51ceecd50b196ac4b0321b9a8b7ad91",
+        "normalized_target_ledger": "1c7c0257b4b27b94f0ceeb8624ceea509c892dd7fd2fcbd56b691a0e0b995205",
+        "normalized_trace": "c0af22bbd1fa5942c89b816ac96bd8e9285ee3b8cbca9c1779d5a7d99b36b587",
+        "object_constraint_rows": "07c8f6dd8203a4b153c9b135390b2106deb0ab39007a2abc5dcbad30babf0aca",
+        "ordered_reference_rows": "ff465dd1c5cbcdd425104ab1bd8e51944dc24aa284b6ce08f2c18f5696a2535d",
+        "raw_output_hash_map": "dae951c8cff6f5777b7d7a5406e53a3751649b36914347d953d3164e4359ed3e",
+        "requested_targets": "e363c007354328645fe4ab81168d62a01f0e2b233d6b66ab9d40f0706400dbc0",
+        "typed_constraint_rows": "0dbd5968b62358b41125341200aa2ebb44403c52aa0f3d2da00579349241d04b"
+      },
+      "historical_native_cache_rows": "48f4ae8b4a650ed6efc40f721d4541ee90fb73b7e77bea3d5b0ba99c81dac860",
+      "native_keys": 1596,
+      "status_counts": {
+        "cached": 20,
+        "compiled": 442,
+        "failed": 38
+      },
+      "targets": 500,
+      "unique_index_entries": 62939
+    },
+    {
+      "assets": 561,
+      "batch": 3,
+      "commitments": {
+        "absolute_unique_oid_index": "801493e5afc97f3cf472a2a8e77441ab91ca5e92ef866e444caaa6106d10d559",
+        "all_owner_rows": "7a45321b5d7ccaeb7868cae1e219bc5da87c5f29c49033aa7e5ef13067512608",
+        "canonical_asset_hash_map": "dfa9310143b2cd79a8b25d30e9bd1d944515c1a38d825ef75dbb26c2b610aa10",
+        "exact_target_order": "b2ec69110afacbd79f3db707935cda278d61b84902d2e57ed35fbdd129357356",
+        "full_ordered_result_rows": "547101b6f11b27e401a6f8caafc1503c9ab28dc4e94a596b00d2d0d49d71be71",
+        "normalized_result_groups": "4fd4366b21e0fbf1dd81dca8abc28560a39835194d95955d02a99e76bf908f69",
+        "normalized_target_ledger": "ef1294179bf0c6d46325ca09dd2e9d032ea3eb35816db8544a9a10df0f870550",
+        "normalized_trace": "891aa553b4bed53944cde4e60770a6d8716497f71f421b6320e00c8d578a6861",
+        "object_constraint_rows": "bf100b56bc217ccef8a37d9ec70ec0a1cdec4e1b91951a385523711748bfff0f",
+        "ordered_reference_rows": "05fe43ae4e09f59f161d9c987e8cdeb0700a7ff2b543ade5759f2a72af0bd43a",
+        "raw_output_hash_map": "1ef8c4682ce8bced9eb040e52c43696b591ba85a2932671bd639991851e0c843",
+        "requested_targets": "9f1de260fc73e207b9ef33802909453b487ca21b5d000c404dd521a8ac6329ed",
+        "typed_constraint_rows": "554fc8020ead6a19cfb2a1af33520ae24cda0beada06b3281130800d16d49b2f"
+      },
+      "historical_native_cache_rows": "964493c26c5bbdc265636c58c9ebc63d2b8e44391e7463fd52a4007a3d76ad0d",
+      "native_keys": 2087,
+      "status_counts": {
+        "cached": 16,
+        "compiled": 457,
+        "failed": 27
+      },
+      "targets": 500,
+      "unique_index_entries": 128115
+    },
+    {
+      "assets": 580,
+      "batch": 4,
+      "commitments": {
+        "absolute_unique_oid_index": "0f6e403a1ec90a3fe8435eb69e8a880ba926f4267b705e9a61cdc5f71cc39741",
+        "all_owner_rows": "a3df8abd403b9a2aef38325c2e6427e29bd98ecc0329ea150b8d22d08c510f08",
+        "canonical_asset_hash_map": "b39c034b340a882b4b8d5e645885f97888b985828814cf944119dc25f8c34a80",
+        "exact_target_order": "f40147573aa2cc0654f795e8e0fee2398f095fe0d82188ab4b60ca81721cff78",
+        "full_ordered_result_rows": "3c74602a779d9c142f4f3a34bb944a1a86d9f7f0eb1ff6c0885a61eee5ceaee3",
+        "normalized_result_groups": "961ab7a2298c61ff64330b284a38a436d5ef4b683fa991781f90dbff7c4b3f7f",
+        "normalized_target_ledger": "40c9af4410215a1764ef78f1bb31afb92cb7b62ed5d84f1d1560d379455b7afc",
+        "normalized_trace": "715d5e0cfcce40ade0907c06d50d9db58b3d8135a8673cc05d2a14b0691cbefe",
+        "object_constraint_rows": "fed1b74dcc3d65e560ceb9cc453e9d43edf78f3c7c0bb34c505cb9ab6b6d8a93",
+        "ordered_reference_rows": "c24b318c13d6a7aa9cc770584dc2816650c107f7386c51fad92837e0a0bc100e",
+        "raw_output_hash_map": "cec22267581b67a5a2016937a6a7db92ced495c415980c66a7f8de7c9334a024",
+        "requested_targets": "aaa0c3a69c9358da57b8b1b511da24b08c04183a74844adf710a2577a1ea023b",
+        "typed_constraint_rows": "c9caae8fdf6eedb02990bbf8ffea0dec2cc60f4e90b181260d78479151627abb"
+      },
+      "historical_native_cache_rows": "ba354b2dfc307ef0a2c14c0cded5114305957084468fe391b77e74636e7e25de",
+      "native_keys": 2595,
+      "status_counts": {
+        "cached": 11,
+        "compiled": 483,
+        "failed": 6
+      },
+      "targets": 500,
+      "unique_index_entries": 74949
+    },
+    {
+      "assets": 577,
+      "batch": 5,
+      "commitments": {
+        "absolute_unique_oid_index": "a6c22adc485ec8b4f9919ee6e30e2a12691ae55a47241af020d955b685c1229e",
+        "all_owner_rows": "74e79efb8cd2f31358e626bba553cbf63079da430f7626a2eacf0389b396c9fc",
+        "canonical_asset_hash_map": "9cf0b05930bb16b63498a3e4ef718fa334676ce0db80174de2408983fc1851d8",
+        "exact_target_order": "f4399d4b19ea6445d2cbc0e8e2b4773d9fef84bf0d298a950c99ee529378d412",
+        "full_ordered_result_rows": "3cd3c2985ccf7009e3a891f1ca4b12d775724d68a3118b065dad4a5103ae7f6d",
+        "normalized_result_groups": "6ffb4a39e598da301215f6a53f2016cbd2b4e4e0f2b8f1ac4933e3c22db8f1b7",
+        "normalized_target_ledger": "083284f341e3efdcf369a4996a6095e9da94fd3f97af19ceb57d2370652d0e72",
+        "normalized_trace": "acd4649eecc81efe39a57fc263b62aff5748000ebb8dfc6be3259041daebd992",
+        "object_constraint_rows": "28a346792b04afd889918b89444f9f3575602a82f5dd365979a57b13d3925689",
+        "ordered_reference_rows": "aad5b4a354b64f0ce68c66a14b5cf50c54efdb0f3daf799a15a78876edd52a7a",
+        "raw_output_hash_map": "bf0c58ca47886e12821e9f9243c54e96f9dd7b4e23f5d069d4feab0bd52817de",
+        "requested_targets": "fa95c620e63c24fc8d3c444a61e818ee3522531301cd719132b18334f7f6aef7",
+        "typed_constraint_rows": "e1b4d531bcdc3c99b104a398827fa4aec7cba5d3bec47ce47a60e6c288b8d6f4"
+      },
+      "historical_native_cache_rows": "65b933147c72e1d5e55090e98327208e0c60d935ddadd815e9fbe0581e25205b",
+      "native_keys": 3054,
+      "status_counts": {
+        "cached": 49,
+        "compiled": 438,
+        "failed": 13
+      },
+      "targets": 500,
+      "unique_index_entries": 100572
+    },
+    {
+      "assets": 560,
+      "batch": 6,
+      "commitments": {
+        "absolute_unique_oid_index": "a4f2f9d907b944f8a0604e17c5b811c27e1ece481978c3873cfed440c2c44017",
+        "all_owner_rows": "3263653bd4747eee7170cff3ce60e4ee044686439b7ca2911619f5627f15c293",
+        "canonical_asset_hash_map": "918b9051f218e1374b0f4f468953aa6ee15af6c15506a4b4a00443571cf4b26b",
+        "exact_target_order": "02f0af8dd270d0c8b44ffa7ec720df379919307a9af8671181fcd1822ee26e44",
+        "full_ordered_result_rows": "3d6339f36bfd7828eeb401b5ec5f47ee18616d0c43aa7c64bb6e85a556fcc95a",
+        "normalized_result_groups": "2f82bc4ebd3702b2dd22aea7b082a69e0e6f54b0d263eb8d875e13df162ad493",
+        "normalized_target_ledger": "cf030e33039ed9c20de60423749659d8d030d28f6f43672522321dfa19878542",
+        "normalized_trace": "eb7ae5bf65f8d602af94e746c40ed9fc496a95d0ed0b24df56a55fc197fd769b",
+        "object_constraint_rows": "0d4048012d5d00c4afc239a1f484b4a7c265de839d9718420a083e5490f894a2",
+        "ordered_reference_rows": "b95fb60dadde4a86896a98847d05cae0f1c71fdf55f963c1f4fd33ab80daba3f",
+        "raw_output_hash_map": "2cd5ee79c01457e6858155ffc54ff8c3238b0ef0bda0d42e813dd2a26864325e",
+        "requested_targets": "8901231799dd78497c84d71de7eb358390aa555a40d95206e6dab5b29abcae57",
+        "typed_constraint_rows": "1e3cf1dbfe2e600fa3bf5b9ce089a93fd35025e52f76ae6c59409363ac71d524"
+      },
+      "historical_native_cache_rows": "22b03b15e4ccdeac46669214f6bbbcfbc99c362a9ef8c699c3522f930de4b65c",
+      "native_keys": 3518,
+      "status_counts": {
+        "cached": 32,
+        "compiled": 455,
+        "failed": 13
+      },
+      "targets": 500,
+      "unique_index_entries": 85589
+    },
+    {
+      "assets": 572,
+      "batch": 7,
+      "commitments": {
+        "absolute_unique_oid_index": "630fb4cf8e9cb6b919780190d9697aff78d909d72665c38e245098047056d7d5",
+        "all_owner_rows": "eab0664f479d96bd7158aa6648a862f07ab7978ff0363eb59dfb7287f9b73f95",
+        "canonical_asset_hash_map": "7201a456dfea8fc5d8930b4ecdadd5ae297ba7b4d77e33b8b3f1cd587c076370",
+        "exact_target_order": "6c6f38670393927c625b91c4f481f4edcbeddcb8d8c21d8f1d933b2e63eefbc9",
+        "full_ordered_result_rows": "dfe13842f07a154c8a6d10e800ee87d5c5e599da48fe81cb20f65b9cbc9464c0",
+        "normalized_result_groups": "e898e1ba2054427617aa3700ced073c0ddc10b24e4fc770621108519c3391c75",
+        "normalized_target_ledger": "1b63e9d71221407ad0d5e424c3abc6eb3a1277c1c334c524c68f18547dfb2877",
+        "normalized_trace": "143fdc9fe3f19e92d92bbcc69f5bc2465e7655c738febc55dada0beccaf4ba42",
+        "object_constraint_rows": "9e1df501cf2f023f6f6d03fae622a563577447569b2d532b8f7c1f48e95a8036",
+        "ordered_reference_rows": "4d24f750f16054d96ae5b71ec014ddbd2da2fa91d5b0ef22cc19de7730193298",
+        "raw_output_hash_map": "158ff08cf213ae4de70cc693cba1d2db586b27afad2047e29d1a8388d7ee17fe",
+        "requested_targets": "21c005e2c1c5e66811760a075d9ad5455f2b85418f05e49903111ef40be8aff2",
+        "typed_constraint_rows": "eb41bced037d32615fb09e79f9dd9b203278ceceb9f0d4da3d28ec88769fd46b"
+      },
+      "historical_native_cache_rows": "d7fd256136016c444c4239bd30da8756b0175c9fa62261610b7a60250aff9c4a",
+      "native_keys": 3979,
+      "status_counts": {
+        "cached": 31,
+        "compiled": 450,
+        "failed": 19
+      },
+      "targets": 500,
+      "unique_index_entries": 99682
+    },
+    {
+      "assets": 583,
+      "batch": 8,
+      "commitments": {
+        "absolute_unique_oid_index": "6f3221ba7beb151bbbbfe6eff43209a529f9b85a13f62e437dbdbd7e1f805599",
+        "all_owner_rows": "a4a36e8f96cc7808e9e8bed8d9af3f26273833f59ffcc68ad93f32416f2e4f2f",
+        "canonical_asset_hash_map": "ecd7a119b2ec31e8786716acd56294455d15d21d9b249fb6455ee1864fc046f1",
+        "exact_target_order": "19c4207bb820cbf2dbe77bf30232fa260779f603658e2afb5dcc643b756bc13f",
+        "full_ordered_result_rows": "971a6dc2784c876e4e62fcb06ad8ef86fb855db3f6bc577edaa8ad700f745671",
+        "normalized_result_groups": "325240dc3c86238c95c13538bc0b588f8f968b686755ebac067aefc4946370f0",
+        "normalized_target_ledger": "e9c81c295970314553234d90ae4b34193275c263a182aa715d77ea34667dc63e",
+        "normalized_trace": "68c091e57ce7235d56cf68b700c6b305bc2b556f86909e2d2471fdf55f6ed21d",
+        "object_constraint_rows": "7805fd27efd6b000309bc8f7d35df93f778c9040f4ad44483dc1e8298c65739a",
+        "ordered_reference_rows": "ce0cb858697bcfaa782c47187ac39b8766f88dd012245e8e7bfda3f280f1ce87",
+        "raw_output_hash_map": "9b9c1f4923740f79d965b28afa6480e054c556064d79f653811dd4bedd648275",
+        "requested_targets": "699dd82a8af3eaae5dedbfa8068957155ef23137baa2db96848e22c355d2706d",
+        "typed_constraint_rows": "ba05f41fe38e17088ea012779367a878939871bf4850ec9acb50fdb3efb53284"
+      },
+      "historical_native_cache_rows": "43cfd89b83d4973e0c5a0df974f7b1117c5d1d6cd60e3d55e3afd031d1a4d76b",
+      "native_keys": 4432,
+      "status_counts": {
+        "cached": 42,
+        "compiled": 450,
+        "failed": 8
+      },
+      "targets": 500,
+      "unique_index_entries": 153869
+    },
+    {
+      "assets": 314,
+      "batch": 9,
+      "commitments": {
+        "absolute_unique_oid_index": "cc280441751d7119b3abd60f0446e23e06a0c0fa226365e8ac0fa6f5fc7d4cee",
+        "all_owner_rows": "11d82b7e1a8f152ff95e88f2b6affd9a29bf235513b7225e4b16dcd870b91cb2",
+        "canonical_asset_hash_map": "19f502c871852ac718e67de921f549f1eeb06c94ce22f36c2c33347a4e9ef2b9",
+        "exact_target_order": "833f53c489e39bb53a3cb137a0c278c2b40dc5214c58bf7c0f2c52712236b4b0",
+        "full_ordered_result_rows": "63cc2c12d9288b8ffd7c92e5b7a687b6a8a101d9ca41adfe5bcd3cbcdd846f29",
+        "normalized_result_groups": "26471f652e627347d8bfd913dd93995eec51ebe959b4c1b386805e2292bfe9ee",
+        "normalized_target_ledger": "6b5ec072b63da334e025eccaec3155a77a5b923c610702918d386955e367b785",
+        "normalized_trace": "a96c5d86af0a04b2948b4a69bf8d55322b15c52bf0fde34e7e4531327f7cd242",
+        "object_constraint_rows": "f3c26e12f4d174e4657731bb78331366b145b5774fd8835b1ee4a3d05c9d7e05",
+        "ordered_reference_rows": "b570df51e9854e2d8b24ca0cb12fc33ca836a7b04b9567fe3db0a4be3f9d7c47",
+        "raw_output_hash_map": "2878ec0295198798f61fe2852c38cdfa028583ce73b4e2e4341194e69e322baf",
+        "requested_targets": "a09cc9be3e074954fd61deeb3c9ebaac679b3de5ce7d249a66cddc97d2ab3b93",
+        "typed_constraint_rows": "d0bac7967db4f3c37be778bf05737150c4d3cf499193b9953af372f12aeb242d"
+      },
+      "historical_native_cache_rows": "75fd779b8c2082c0944d165aec2143816be20786827ebbb969007f7d57e58612",
+      "native_keys": 4679,
+      "status_counts": {
+        "cached": 24,
+        "compiled": 240,
+        "failed": 56
+      },
+      "targets": 320,
+      "unique_index_entries": 46580
+    }
+  ],
+  "baseline_commit": "57cc5e76f3dcd12f60cd4ce2ee019d9c60cd87ab",
+  "baseline_final_cache_keys": 4679,
+  "baseline_runtime_tree": "ca6f053811862a23e19480f8d6e382802e275012",
+  "baseline_wheel_sha256": "59be58f911b7d14e027cbd59c8061fccf0638d7c3f3acfacf5822bfe032db71e",
+  "candidate_commit": "c67c6915dc58568ed625d1249ab3df8b8c4a370e",
+  "candidate_runtime_tree": "052db3d6e7f8229f99bd4eb409de27c380aef662",
+  "candidate_wheel_sha256": "28c06337659df153ab7ec1d812aabdbbcacc523397006437b5a76eba29634a1b",
+  "corpus_commit": "511b1b61a75a7b485be817f888434a9ac23a628b",
+  "corpus_manifest_sha256": "e1cf72bf236d437afddcc8885e692c8eeca77e6baf2843ab376115931b1c2b45",
+  "mode": "permissive",
+  "no_raw_private_or_vendor_text": true,
+  "prefix_expected": {
+    "assets": 574,
+    "batch": 0,
+    "commitments": {
+      "absolute_unique_oid_index": "be71ee18747da0654306072740ebcf9a229a410b359a28168e868b6aa3981a0d",
+      "all_owner_rows": "c592e7f526e45a4a4e55d3bc8861a14ae202adce76dbe6b7fd5aca8bd2584c8a",
+      "canonical_asset_hash_map": "c9d2deef373afc0d1342806a3f1d87f921c35b44c14c90f3ec35d608bf4dcb57",
+      "exact_target_order": "d6f890faa27b1cc1cdf6dad04961fbcb14a0287ee08b4177fb15c34201881d0c",
+      "full_ordered_result_rows": "b908e12c0614c599616ebd3b768599c5feadb4ea7237adae8787edfecffee4f8",
+      "normalized_result_groups": "2a6bb9bd4908779f1e7702bb8c043b6eac7aace16f376b1525e867876b360f98",
+      "normalized_target_ledger": "b0201b779f083feedea0f6140c7bc7702e5ea21c0da95ed9eacbea29b87e12f1",
+      "normalized_trace": "3897b4d01f97eca7b701fa8cc57d5924569a4bbb4788d8184894db7d948656f8",
+      "object_constraint_rows": "0b6173de58bb586b2260a4ed7b57b53893e7ff28513457b87e468f0d4fc37e18",
+      "ordered_reference_rows": "26867ed43935c602c0f8dcdcd1db0451b657a975e0ebf5484e0e1bf153a46a52",
+      "raw_output_hash_map": "ff2daa8f6e3a9b3cb81cdd4b22ab0106f2455c76f8a1611dc510649cde457946",
+      "requested_targets": "83c0560b575d688b2432a257f5423fe5731ce58880662faf37f90c21ad66a50a",
+      "typed_constraint_rows": "032b49cb3538b5f93efde8b7803b2aaa081df93b4a0107712d93ac7604b330e1"
+    },
+    "exact_native_cache_rows": "3fa5fe072f6f475e2d5d33c8f315893f9c1c585931400f1a3bfd5523edc0d01f",
+    "grammar_settings": {
+      "files": [
+        "smiv1_py312_lark1.3.1_9040046ce3ff.lalr",
+        "smiv2_py312_lark1.3.1_3923cf1ef04c.lalr"
+      ],
+      "hashseed": "42",
+      "lark": "1.3.1",
+      "parser": "lalr",
+      "propagate_positions": false,
+      "python": "3.12.16",
+      "transformer": "MibTransformer(dialect)"
+    },
+    "native_keys": 584,
+    "prefix_reconstruction_only_not_counted_twice": true,
+    "status_counts": {
+      "compiled": 474,
+      "failed": 26
+    },
+    "target_count": 500,
+    "unique_index_entries": 106376
+  },
+  "protocol": "TSMI-CORRECTNESS-V1",
+  "suffix_indices": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ]
+}

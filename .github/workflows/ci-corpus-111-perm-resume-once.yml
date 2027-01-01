@@ -1,0 +1,92 @@
+# LOCAL SCAFFOLD: not launchable until exact method files and SHA256SUMS are frozen/reviewed.
+name: 'Python SMI #111 permissible corpus continuation (correctness only)'
+
+on:
+  push:
+    branches: [ci/corpus-111-c67c691-perm-resume-20270101]
+
+permissions:
+  contents: read
+
+jobs:
+  permissive:
+    if: github.repository == 'tosumitdhaka/trishul-smi' && github.event.repository.full_name == github.repository && github.event.repository.private == false && github.event_name == 'push' && github.ref == 'refs/heads/ci/corpus-111-c67c691-perm-resume-20270101' && github.event.created == true && github.event.deleted == false && github.event.forced == false && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    concurrency:
+      group: ci-corpus-111-c67c691-perm-resume-20270101
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tosumitdhaka/trishul-smi
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12.16'
+      - name: Verify trusted launcher and exact source method
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = 'dd82e3d6104f3a37abb65ecd673b860fecdd628f'
+          test "$(git rev-parse HEAD:benchmarks/ci/stage.py)" = 'ea1dd3fd200c55b7ed5f638fa5dd027f0de39bd7'
+          test "$(git rev-parse HEAD:benchmarks/ci/build_arm.py)" = 'b3c3788f6547593b94dc03052e1d205e5f7d0a3d'
+          test "$(git rev-parse HEAD:benchmarks/ci/inputs.lock.json)" = '40b84c71203066cf7ea51b3018d046a1401d09cd'
+          # Only precisely reviewed additive method files can exist on this
+          # launcher. Candidate source is not checked out or executed here.
+          python3 -I -B - <<'PY'
+          import hashlib,re,stat,subprocess
+          from pathlib import Path
+          prefix=".github/corpus-proof-111-perm-resume/"
+          method={"build_source.py","stage_inputs.py","launch.sh","safe_export.py",
+                  "corpus_job.py","proof_core.py","oracle.py","evidence.py","child.py",
+                  "public_proof.py","historical_commitments.json","FINAL_REVIEWED_METHOD"}
+          expected={prefix+n for n in method|{"SHA256SUMS"}}
+          expected.add(".github/workflows/ci-corpus-111-perm-resume-once.yml")
+          raw=subprocess.check_output(["git","diff","--name-status","-z","dd82e3d6104f3a37abb65ecd673b860fecdd628f", "HEAD"])
+          rows=raw.split(b"\0")[:-1]
+          assert len(rows)==2*len(expected) and set(rows[::2])=={b"A"}
+          assert {x.decode("utf8") for x in rows[1::2]}==expected
+          for name in expected:
+              f=Path(name); assert f.is_file() and not f.is_symlink() and stat.S_ISREG(f.stat().st_mode)
+          p=Path(prefix)
+          manifest={}
+          for row in (p/"SHA256SUMS").read_text(encoding="ascii").splitlines():
+              assert re.fullmatch(r"[0-9a-f]{64}  [A-Za-z0-9_.-]+",row)
+              h,name=row.split("  "); assert name not in manifest
+              manifest[name]=h
+          assert set(manifest)==method
+          assert (p/"FINAL_REVIEWED_METHOD").read_text(encoding="ascii")=="TSMI_CORRECTNESS_V1_COMPLETE_METHOD\n"
+          for name,h in manifest.items(): assert hashlib.sha256((p/name).read_bytes()).hexdigest()==h
+          PY
+      - name: One-time correctness-only state reconstruction and ordered suffix
+        env:
+          CORPUS_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        shell: bash
+        run: bash .github/corpus-proof-111-perm-resume/launch.sh
+      - name: Record setup failure if no controller receipt exists
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/tsmi-corpus-proof-report"
+          [[ ! -L "$report" ]]
+          mkdir -p -m 700 -- "$report"
+          if [[ ! -e "$report/workflow.json" ]]; then
+            (set -o noclobber; printf '%s\n' '{"status":"HOLD","stage":"missing_controller_receipt","candidate_suffix_targets":0}' > "$report/workflow.json")
+            exit 3
+          fi
+      - name: Preserve only bounded trusted sanitized evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tsmi-corpus-111-perm-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/tsmi-corpus-proof-report/workflow.json
+            ${{ runner.temp }}/tsmi-corpus-proof-report/sanitized-evidence.zip
+            ${{ runner.temp }}/tsmi-corpus-proof-report/EVIDENCE.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
