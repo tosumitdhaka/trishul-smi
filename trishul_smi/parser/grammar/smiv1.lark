@@ -155,7 +155,7 @@ sequence_field  : LOWER_ID syntax_type
 bits_type       : "BITS" "{" named_bits "}"                  -> bits_type
                 | BIT_KW "STRING" "{" named_bits "}"         -> bit_string_type
 named_bits      : named_bit ("," named_bit)* [trailing_comma]
-named_bit       : (LOWER_ID | UPPER_ID) "(" NUMBER ")"
+named_bit       : (LOWER_ID | UPPER_ID | VENDOR_LABEL) "(" NUMBER ")"
 
 // CHOICE body is discarded — used in legacy RFC type definitions only.
 choice_type     : "CHOICE" "{" choice_field ("," choice_field)* "}"
@@ -163,7 +163,7 @@ choice_field    : LOWER_ID syntax_type
 
 integer_enum : "{" enum_items "}"
 enum_items   : enum_item ("," enum_item)* [trailing_comma]
-enum_item    : (LOWER_ID | UPPER_ID) "(" signed_number ")"
+enum_item    : (LOWER_ID | UPPER_ID | VENDOR_LABEL) "(" signed_number ")"
 
 !trailing_comma : ","
 
@@ -198,6 +198,8 @@ oid_component : (LOWER_ID | UPPER_ID) "(" NUMBER ")"  -> named_arc
 OCTET_KW      : "OCTET"
 OPAQUE_KW     : "Opaque"
 BIT_KW        : "BIT"
+// A vendor label must contain an underscore; separators stay inside the label.
+VENDOR_LABEL.1 : /[A-Za-z](?:[A-Za-z0-9]|-(?=[A-Za-z0-9]))*_(?=[A-Za-z0-9])(?:[A-Za-z0-9]|[-_](?=[A-Za-z0-9]))+/
 UPPER_ID      : /(?!(?:MAX-ACCESS|ACCESS|STATUS|DESCRIPTION|REFERENCE|UNITS|INDEX|AUGMENTS|DEFVAL|SYNTAX|END)(?![A-Za-z0-9]|-(?!-)))[A-Z](?:[A-Za-z0-9]|-(?!-))*/
 LOWER_ID      : /[a-z](?:[A-Za-z0-9]|-(?!-))*/
 NUMBER        : /[0-9]+/

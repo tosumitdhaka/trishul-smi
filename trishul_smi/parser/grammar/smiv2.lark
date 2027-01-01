@@ -237,7 +237,7 @@ tag         : "[" [tag_class] NUMBER "]"
 tag_class   : "UNIVERSAL" | "APPLICATION" | "PRIVATE"
 tag_mode    : "IMPLICIT" | "EXPLICIT"
 
-builtin_type : "INTEGER"       [constraint]                    -> integer_type
+builtin_type : "INTEGER"       [integer_constraint]                    -> integer_type
              | OCTET_KW "STRING" [size_constraint | constraint] -> octet_string_type
              | "OBJECT" "IDENTIFIER"                           -> oid_type
              | "NULL"                                          -> null_type
@@ -263,19 +263,24 @@ sequence_field : LOWER_ID syntax_type
 bits_type : "BITS" "{" named_bits "}"                  -> bits_type
           | BIT_KW "STRING" "{" named_bits "}"         -> bit_string_type
 named_bits : named_bit ("," named_bit)* [trailing_comma]
-named_bit  : (LOWER_ID | UPPER_ID) "(" NUMBER ")"
+named_bit  : (LOWER_ID | UPPER_ID | VENDOR_LABEL) "(" NUMBER ")"
 
 choice_type : "CHOICE" "{" choice_field ("," choice_field)* "}"
 choice_field : LOWER_ID syntax_type
 
-integer_enum : "{" enum_items "}"
-enum_items   : enum_item ("," enum_item)* [trailing_comma]
-enum_item    : (LOWER_ID | UPPER_ID) "(" signed_number ")"
+// Generic type constraints also use named-number syntax. Only the literal
+// INTEGER grants the vendor spelling exception, not an arbitrary type alias.
+?standard_label : LOWER_ID | UPPER_ID
+?integer_label  : standard_label | VENDOR_LABEL
+integer_enum{label} : "{" enum_items{label} "}"
+enum_items{label} : enum_item{label} ("," enum_item{label})* [trailing_comma]
+enum_item{label} : label "(" signed_number ")"
 
 !trailing_comma : ","
 
-constraint : "(" range_items ")"
-           | integer_enum
+?integer_constraint : ranges | integer_enum{integer_label}
+?constraint : ranges | integer_enum{standard_label}
+ranges : "(" range_items ")" -> constraint
 
 range_items : range_item ("|" range_item)*
 range_item  : range_bound ".." range_bound  -> range
@@ -308,6 +313,8 @@ oid_component : (LOWER_ID | UPPER_ID) "(" NUMBER ")"  -> named_arc
 OCTET_KW      : "OCTET"
 OPAQUE_KW     : "Opaque"
 BIT_KW        : "BIT"
+// A vendor label must contain an underscore; separators stay inside the label.
+VENDOR_LABEL.1 : /[A-Za-z](?:[A-Za-z0-9]|-(?=[A-Za-z0-9]))*_(?=[A-Za-z0-9])(?:[A-Za-z0-9]|[-_](?=[A-Za-z0-9]))+/
 UPPER_ID      : /(?!(?:MAX-ACCESS|ACCESS|STATUS|DESCRIPTION|REFERENCE|UNITS|INDEX|AUGMENTS|DEFVAL|SYNTAX|END)(?![A-Za-z0-9]|-(?!-)))[A-Z](?:[A-Za-z0-9]|-(?!-))*/
 LOWER_ID      : /[a-z](?:[A-Za-z0-9]|-(?!-))*/
 NUMBER        : /[0-9]+/

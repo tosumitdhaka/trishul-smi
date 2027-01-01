@@ -1123,6 +1123,33 @@ class MibTransformer(Transformer[Token, MibModule]):
 
     def _validate_enum_label(self, label_tok: Any, *, kind: str) -> str:
         label = str(label_tok)
+        if isinstance(label_tok, Token) and label_tok.type == "VENDOR_LABEL":
+            # Report the offending separator, not the start of the identifier:
+            # strict callers retain the source coordinates/token from the lexer.
+            column = label_tok.column
+            if column is not None:
+                column += label.index("_")
+            if not self._permissive:
+                from trishul_smi.parser.diagnostics import (
+                    HINT_UNDERSCORE_IDENTIFIER,
+                    build_token_error,
+                )
+
+                raise build_token_error(
+                    "_",
+                    line=label_tok.line,
+                    column=column,
+                    source=self._source,
+                    dialect=self._dialect,
+                    expected=("'('",),
+                    hint=HINT_UNDERSCORE_IDENTIFIER,
+                )
+            uppercase = " and starts with an uppercase letter" if label[0].isupper() else ""
+            self.warnings.append(
+                f"line {label_tok.line}, column {column}: {kind} label {label!r} has an "
+                f"internal underscore{uppercase} — accepted in permissive mode"
+            )
+            return label
         if isinstance(label_tok, Token) and label_tok.type == "UPPER_ID":
             if not self._permissive:
                 from trishul_smi.parser.diagnostics import build_uppercase_label_error

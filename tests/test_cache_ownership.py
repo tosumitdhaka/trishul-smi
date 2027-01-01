@@ -21,7 +21,7 @@ def snapshot(file: Path):
 
 def test_legacy_and_other_runtime_cache_are_not_python_entries(tmp_path):
     sentinels = {}
-    for sub in ("compiled", "compiled-rust"):
+    for sub in ("compiled", "compiled-python", "compiled-rust"):
         (tmp_path / sub).mkdir()
         for name, data in (
             ("TEST-MIB.json", b'{"cache_schema_version":2,"module":{}}'),
@@ -35,7 +35,7 @@ def test_legacy_and_other_runtime_cache_are_not_python_entries(tmp_path):
     cache = MibCache(tmp_path, ttl_days=1)
     assert cache.get("TEST-MIB") is None
     cache.put("TEST-MIB", simple(), "same")
-    native = tmp_path / "compiled-python" / "TEST-MIB.json"
+    native = tmp_path / "compiled-python-v5" / "TEST-MIB.json"
     assert native.is_file() and cache.get("TEST-MIB", "same") == simple()
     cache.invalidate("TEST-MIB")
     assert not native.exists()
@@ -57,13 +57,13 @@ def test_reject_producer_link_but_allow_linked_root(tmp_path):
     symlink(root, tmp_path / "root-link")
     cache = MibCache(tmp_path / "root-link")
     cache.put("TEST-MIB", simple())
-    assert (root / "compiled-python" / "TEST-MIB.json").is_file()
+    assert (root / "compiled-python-v5" / "TEST-MIB.json").is_file()
     rust = tmp_path / "other" / "compiled-rust"
     rust.mkdir(parents=True)
     other = rust / "TEST-MIB.json"
     other.write_bytes(b"foreign")
     before = snapshot(other)
-    symlink(rust, rust.parent / "compiled-python")
+    symlink(rust, rust.parent / "compiled-python-v5")
     with pytest.raises(MibCacheError):
         MibCache(rust.parent)
     assert snapshot(other) == before
@@ -71,7 +71,7 @@ def test_reject_producer_link_but_allow_linked_root(tmp_path):
 
 def test_clear_refuses_replaced_producer_directory(tmp_path):
     cache = MibCache(tmp_path)
-    old = tmp_path / "compiled-python"
+    old = tmp_path / "compiled-python-v5"
     old.rename(tmp_path / "previous")
     rust = tmp_path / "compiled-rust"
     rust.mkdir()
@@ -108,7 +108,7 @@ def test_invalid_cached_declared_name_is_a_corrupt_miss(tmp_path, invalid):
 
     cache = MibCache(tmp_path)
     cache.put("ALIAS-MIB", simple(), "fp")
-    entry = tmp_path / "compiled-python" / "ALIAS-MIB.json"
+    entry = tmp_path / "compiled-python-v5" / "ALIAS-MIB.json"
     payload = orjson.loads(entry.read_bytes())
     payload["name"] = invalid
     entry.write_bytes(orjson.dumps(payload))
@@ -121,3 +121,49 @@ def test_valid_cached_declared_name_can_differ_from_key(tmp_path):
     cache.put("ALIAS-MIB", simple(), "fp")
     module = cache.get("ALIAS-MIB", "fp")
     assert module is not None and module.name == "TEST-MIB"
+
+
+@pytest.mark.parametrize("stale", [True, False])
+def test_new_epoch_treats_unknown_schema_as_miss_without_hydration(tmp_path, monkeypatch, stale):
+    import orjson
+
+    cache = MibCache(tmp_path, ttl_days=1)
+    cache.put("TEST-MIB", simple(), "fp")
+    entry = tmp_path / "compiled-python-v5" / "TEST-MIB.json"
+    payload = orjson.loads(entry.read_bytes())
+    payload["cache_schema_version"] = 4
+    entry.write_bytes(orjson.dumps(payload))
+    if stale:
+        os.utime(entry, (0, 0))
+    before = snapshot(entry)
+
+    def unexpected(*_args):
+        pytest.fail("unknown schema must not be hydrated")
+
+    monkeypatch.setattr(cache_impl, "_module_from_dict", unexpected)
+    assert cache.get("TEST-MIB", "fp") is None
+    assert cache.get("TEST-MIB") is None
+    assert snapshot(entry) == before
+
+
+def test_linked_leaf_cannot_read_write_or_invalidate_previous_epoch(tmp_path):
+    legacy = tmp_path / "compiled-python"
+    legacy.mkdir()
+    entry = legacy / "TEST-MIB.json"
+    entry.write_bytes(b"schema-four cache")
+    before = snapshot(entry)
+    cache = MibCache(tmp_path)
+    link = tmp_path / "compiled-python-v5" / "TEST-MIB.json"
+    try:
+        link.symlink_to(entry)
+    except (NotImplementedError, OSError) as exc:
+        pytest.skip(f"file symlink unsupported: {exc}")
+    for operation in (
+        lambda: cache.get("TEST-MIB"),
+        lambda: cache.put("TEST-MIB", simple()),
+        lambda: cache.invalidate("TEST-MIB"),
+    ):
+        with pytest.raises(ValueError):
+            operation()
+    cache.clear()
+    assert not link.is_symlink() and snapshot(entry) == before

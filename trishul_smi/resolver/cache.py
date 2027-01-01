@@ -4,7 +4,7 @@ Stores fully-parsed MibModule objects as orjson on disk so the parse step can
 be skipped on repeated runs.
 
 Cache layout:
-    {cache_dir}/compiled-python/{mib_name}.json
+    {cache_dir}/compiled-python-v5/{mib_name}.json
 
 Invalidation:
     File mtime vs CompilerConfig.cache_ttl_days. When cache_ttl_days=0
@@ -48,7 +48,7 @@ from trishul_smi.models.mib_type import MibType
 
 # Bump for incompatible payload changes or changes to parse results,
 # acceptance rules, or warnings. Cache hits do not re-run the parser.
-CACHE_SCHEMA_VERSION = 4
+CACHE_SCHEMA_VERSION = 5
 
 # Retry parameters for Windows WinError 5 (Access is denied) on concurrent replace().
 _REPLACE_MAX_ATTEMPTS = 5
@@ -209,7 +209,7 @@ class MibCache:
 
     Args:
         cache_dir: Root directory for cached files.
-            Compiled modules go in ``{cache_dir}/compiled-python/``.
+            Compiled modules go in ``{cache_dir}/compiled-python-v5/``.
         ttl_days: Entries older than this many days are treated as stale
             and re-fetched. ``0`` means never expire.
 
@@ -228,7 +228,7 @@ class MibCache:
 
     # Native ASTs are not portable across producers. Never migrate or clear
     # the old shared "compiled" directory (another runtime may still own it).
-    _SUBDIR = "compiled-python"
+    _SUBDIR = f"compiled-python-v{CACHE_SCHEMA_VERSION}"
 
     def __init__(self, cache_dir: Path, ttl_days: int = 7) -> None:
         self._dir = Path(os.path.realpath(cache_dir)) / self._SUBDIR
@@ -280,16 +280,18 @@ class MibCache:
         if not path.is_file():
             return None
         if self._is_stale(path):
-            with contextlib.suppress(OSError):
-                path.unlink(missing_ok=True)
+            # A stale entry is a miss without reading or unlinking an unverified
+            # payload. A successful source-backed rebuild replaces our entry.
             return None
         try:
             data = orjson.loads(path.read_bytes())
             if not isinstance(data, dict):
                 raise TypeError(f"Expected JSON object in cache, got {type(data).__name__}")
-            if data.get("cache_schema_version") != CACHE_SCHEMA_VERSION:
-                with contextlib.suppress(OSError):
-                    path.unlink(missing_ok=True)
+            epoch = data["cache_schema_version"]
+            if type(epoch) is not int:
+                raise TypeError("Invalid cache epoch")
+            if epoch != CACHE_SCHEMA_VERSION:
+                # Unknown epochs are not ours to deserialize or remove on lookup.
                 return None
             recorded_fp = data.get("source_fingerprint")
             if fingerprint is not None and recorded_fp != fingerprint:
