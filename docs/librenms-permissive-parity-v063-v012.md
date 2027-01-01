@@ -55,9 +55,9 @@ The first observed failure is not the only possible fault. Repairing one origina
 | Observed first blocker | Current evidence and candidate scope |
 |---|---|
 | Underscores in INTEGER enumerations / BITS labels | 30 roots (27 INTEGER, 3 BITS), plus seven conditional dependents. Accept only in that label context in permissive mode; warn, keep exact spelling, order and numeric meaning. |
-| SMIv1 OBJECT-TYPE status / UNITS | 15 STATUS current and four UNITS roots with verified Rust numeric output. A fifth UNITS case fails in both releases later in the input. Preserve clauses and dialect, do not force autodetection. |
+| SMIv1 OBJECT-TYPE status / UNITS | 15 STATUS current and four UNITS roots with verified Rust numeric output. The fifth, DeltaUPS-MIB, fails at UNITS in Python and later in the input in Rust. Preserve clauses and dialect, do not force autodetection. |
 | Hexadecimal Unsigned32 range | DLINKSW-NETWORK-ACCESS-MIB has 79/79 numeric OIDs in Rust. The upper bound 0xffffffff is 4,294,967,295. Three dependent targets may follow; prove each separately. |
-| Stray comma before IMPORTS FROM | 14 direct roots and five conditional dependents. Accept exactly one malformed trailing comma only on a nonempty symbol list, preserving provider ownership with both parser engines. |
+| Stray comma before IMPORTS FROM | 14 direct roots (13 Rust-only, one rejected by both) and five conditional dependents. Accept exactly one malformed trailing comma only on a nonempty symbol list, preserving provider ownership with both parser engines. |
 | Group/trap references, INDEX and SEQUENCE | Investigate exact case-sensitive references and grammar contexts. Twelve INDEX failures are Rust-only, but only five first references have an exact local column witness. Thirteen SEQUENCE first failures need explicit lexical and field-representation tests. |
 
 These are candidate changes, not already implemented recoveries or guaranteed additions to a future release. Fourteen additional underscore first blockers occur outside named numbers. Eight digit-initial and six quoted named-number first blockers fail in **both** compilers; accepting these is not needed to close the measured Rust-only gap.
@@ -78,7 +78,7 @@ The first two screens overlap on 24 roots, for a union of 68; the third screen a
 
 Three examples illustrate different remedies:
 
-- **Recover a token without changing meaning.** A source label such as `ssl3_0` in DLINKSW-SSL or `bcast_probe_response` in a Cisco enum has a concrete original spelling and numeric assignment. Recover the defined name only in the offending grammar position and keep its diagnostic.
+- **Recover a token without changing meaning.** A source label such as `ssl3_0` in DLINKSW-SSL-MIB or `bcast_probe_response` in a Cisco enum has a concrete original spelling and numeric assignment. Recover the defined name only in the offending grammar position and keep its diagnostic.
 - **Prove the canonical provider.** [DNS-SERVER-MIB](https://github.com/librenms/librenms/blob/511b1b61a75a7b485be817f888434a9ac23a628b/mibs/DNS-SERVER-MIB) uses the historical RFC-1213 spelling. Check the original import and the canonical RFC1213-MIB export before accepting the witnessed numeric descendant `1.3.6.1.2.1.32`. Four sole-provider roots and six other conditional dependent targets need symbol-by-symbol proof; no blanket alias rule.
 - **Do not invent a substitute provider.** CISCO-FRAME-RELAY-MIB emits output in Rust although its literal RFC1315-MIB provider is absent from the pinned input and its INDEX/AUGMENTS lack original witnesses. The later [Frame Relay DTE MIB](https://www.rfc-editor.org/rfc/rfc2115) is not automatically an equivalent provider. Treat this as unresolved until the exact dependency or an explicitly supported migration is established.
 
