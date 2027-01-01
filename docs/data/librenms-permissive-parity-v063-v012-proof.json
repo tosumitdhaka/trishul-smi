@@ -1,0 +1,58 @@
+{
+  "repo": "tosumitdhaka/trishul-smi",
+  "format_version": 1,
+  "ledger_file": "librenms-permissive-parity-v063-v012.csv",
+  "ledger_sha256": "d9bc25f3ea75aee417c874f60b63773879b967a254f623d686806030ea3238a7",
+  "ledger_bytes": 802585,
+  "inputs": {
+    "commit": "511b1b61a75a7b485be817f888434a9ac23a628b",
+    "archive_sha256": "9cd6b8b9e24fec81396c8d857350b83b4185062d053f3426cbcafedd34415f68",
+    "manifest_sha256": "e1cf72bf236d437afddcc8885e692c8eeca77e6baf2843ab376115931b1c2b45",
+    "python_ledger_sha256": "66b065bc7cc6c5dc286d6e85b9b7f2a8cf80d4a32e78a09ba666cab3ead8c83c",
+    "rust_ledger_sha256": "9ce1753ab417d2c6b92f5c03b0c96850a33f2f2b48f1b291461e0d27a43de07a",
+    "python_failure_treatment_sha256": "dc187ede90a94b4099166b47c991ab51c50d88469c0e6ed1fce73709a2875756",
+    "published_python_release": "dd82e3d6104f3a37abb65ecd673b860fecdd628f",
+    "python_runtime_fingerprint_commit": "ca1ed3d32e319476fc075bf24fa150e4d2836532",
+    "rust_released_commit": "ebd7e975f9b5c1a30745dee707815c9571b47de1",
+    "rust_release_wheel_sha256": "6233819d8ffcd88c4d0c47361dd5060fb43d64ef3579e81a14b6211fe01f9f86"
+  },
+  "direct_target_outcomes": {
+    "both_accepted": 4600,
+    "python_only": 0,
+    "rust_only": 185,
+    "both_rejected": 33,
+    "identity_hold": 2
+  },
+  "rust_only_screens": {
+    "all_reachable_present / all_present": 117,
+    "unemitted_reachable_imports / some_missing": 24,
+    "unemitted_reachable_imports / all_present": 36,
+    "all_reachable_present / some_missing": 8
+  },
+  "rust_only_stage_flagged": {
+    "parse / False": 102,
+    "blocked-by-parse / True": 39,
+    "parse / True": 6,
+    "missing-provider / True": 23,
+    "blocked-by-parse / False": 15
+  },
+  "limits": [
+    "Compiled/cached counts are explicit root status, not output equivalence or device validation. Two JunOS/JunOSe case collisions are withheld rather than classified as parser rejection.",
+    "Rust-only screens detect any imported provider not emitted in the transitive same-batch module manifest and missing absolute oid among target object/notification names. Some missing aliases can be legitimate, and passing both screens is not proof of output correctness.",
+    "The known strict/permissive comparison is a correctness test; no timing comparison."
+  ],
+  "full_matrix_sha256": "67476a247c70fe85ea321e7c1b871f0f87efda46c60e6da43ad27f68a07906fd",
+  "submitted_targets": 4820,
+  "identity_hold_targets": [
+    "Juniper-LICENSE-MIB",
+    "Juniper-SUBSCRIBER-MIB"
+  ],
+  "success_means": "Exact direct requested name + status compiled/cached and same declared output, manifest, source hash. Historic Python 9,640-root source artifacts verified on runtime with release-equivalent 45 package files. Rust pinned source-only parse separate from name-based compilation.",
+  "batch_contract": "sorted exact case; 9 batches of 500 + final 320; independent output per batch, new shared mode-specific cache across batches; 418 ordered reader directories, suffix precedence [\"\", \".mib\", \".txt\", \".my\"]. 4,984 source files and two oversize direct exclusions. No sampling, pruning of failed rows, or timed metrics.",
+  "definitions": {
+    "outcome": "both_accepted/python_only/rust_only/both_rejected are exact direct compare, except two identity_hold rows outside four cohorts. Raw differences are not proof of conforming acceptance.",
+    "first_blocker": "First observed Python root failure or upstream propagation group, not extra roots guaranteed to compile after a fix; blank on Python successes.",
+    "rust_only_missing_imports_transitive": "Semicolon-delimited literal IMPORTS providers absent from same-batch transitive closure of emitted modules. Known aliases/macro-only providers may not be material. Computed only for Rust-only rows; blank on Rust-only means no missing provider found.",
+    "rust_only_root_missing_absolute_oid_count": "Number of distinct object/notification names in Rust-only root without a nonempty oid field. Blank = not evaluated outside Rust-only; 0 does not prove object, references or numeric OIDs correct."
+  }
+}

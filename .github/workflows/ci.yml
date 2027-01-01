@@ -76,12 +76,20 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
         include:
           - os: macos-latest
             python-version: "3.12"
+          - os: macos-latest
+            python-version: "3.14"
+          - os: macos-latest
+            python-version: "3.15"
           - os: windows-latest
             python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.14"
+          - os: windows-latest
+            python-version: "3.15"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,6 +101,13 @@ jobs:
 
       - name: Install package + dev deps
         run: pip install -e ".[dev]"
+
+      - name: Verify installed interpreter and CLI
+        shell: bash
+        run: |
+          python --version
+          python -m pip check
+          tsmi --version
 
       - name: pytest
         run: >

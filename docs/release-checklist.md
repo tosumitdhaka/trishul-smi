@@ -6,7 +6,7 @@ Follow this checklist for every release. Steps must be completed in order.
 
 ## 1. Pre-release verification
 
-- [ ] All CI checks green on `main` (lint, typecheck, tests — Python 3.10–3.13)
+- [ ] All CI checks green on `main`: lint, type checking, security, and the full test matrix (Linux: Python 3.10–3.15; macOS and Windows: Python 3.12, 3.14, 3.15).
 - [ ] Run the release gate script — it covers lint, format, mypy, tests, coverage, wheel
   build, duplicate check, and CLI smoke test in one step:
   ```bash
