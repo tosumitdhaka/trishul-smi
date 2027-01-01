@@ -180,19 +180,26 @@ class TestUnreadableCacheEntries:
         unreadable metadata) must surface as a miss, not propagate."""
         cache = MibCache(tmp_path, ttl_days=7)
         cache.put("IF-MIB", _make_module("IF-MIB"))
-        real_stat = Path.stat
-        calls = {"n": 0}
+        path = (tmp_path / "compiled-python" / "IF-MIB.json").resolve()
+        assert path.is_file()
+        assert cache.get("IF-MIB") is not None
+        real_is_stale = cache._is_stale
 
-        def _flaky_stat(self, **kwargs):
-            calls["n"] += 1
-            if calls["n"] == 2:  # the stat inside _is_stale (1st is is_file)
-                raise PermissionError("denied")
-            # Forward whatever the running Python passes (e.g. follow_symlinks
-            # on 3.13+) to the real implementation, which accepts its own args.
-            return real_stat(self, **kwargs)
+        def _stat_failure_in_ttl(entry: Path) -> bool:
+            # Scope the fault to the real TTL check, not Path.is_file(),
+            # whose implementation varies by Python version.
+            with patch.object(
+                Path, "stat", autospec=True, side_effect=PermissionError("denied")
+            ) as failed_stat:
+                stale = real_is_stale(entry)
+                failed_stat.assert_called_once_with(entry)
+            return stale
 
-        with patch("pathlib.Path.stat", _flaky_stat):
+        with patch.object(cache, "_is_stale", side_effect=_stat_failure_in_ttl) as ttl_check:
             assert cache.get("IF-MIB") is None
+        ttl_check.assert_called_once_with(path)
+        with pytest.raises(FileNotFoundError):
+            path.stat()
 
     @pytest.mark.asyncio
     async def test_compile_succeeds_when_cache_unreadable(self, tmp_path: Path):
