@@ -940,9 +940,12 @@ class MibTransformer(Transformer[Token, MibModule]):
 
     def vendor_unsigned32_range(self, children: list[Any]) -> _SyntaxInfo:
         """Accept an unambiguous vendor upper bound without changing general ASN.1 numbers."""
-        lower, token = children
+        lower_text, token = children
+        # Keep the lexical distinction between 0, -0 and quoted ASN.1 hex.
+        # Bound the decimal conversion before attempting int() on vendor input.
+        lower = int(lower_text) if len(lower_text) <= 10 and lower_text.isdecimal() else -1
         upper = int(token, 16)  # Grammar permits only 1–8 hexadecimal digits after 0x.
-        if not self._permissive or not isinstance(lower, int) or not 0 <= lower <= upper:
+        if not self._permissive or not 0 <= lower <= upper:
             from trishul_smi.parser.diagnostics import build_token_error
 
             # The ordinary parser consumes the leading 0 and reports the suffix.
@@ -1123,17 +1126,23 @@ class MibTransformer(Transformer[Token, MibModule]):
 
     def range(self, children: list[Any]) -> list[int | str]:
         # range_bound ".." range_bound → [low, high]
-        return [children[0], children[1]]
+        return [self._decode_range_bound(children[0]), self._decode_range_bound(children[1])]
 
     def single_value(self, children: list[Any]) -> list[int | str]:
         # single range_bound → [val, val]
-        return [children[0], children[0]]
+        value = self._decode_range_bound(children[0])
+        return [value, value]
 
     def signed_number(self, children: list[Any]) -> str:
         return str(children[0])
 
-    def range_bound(self, children: list[Any]) -> int | str:
-        val = str(children[0])
+    def range_bound(self, children: list[Any]) -> str:
+        # The vendor upper-bound rule shares this prefix with ordinary ranges.
+        # Preserve spelling here to avoid changing LALR reductions or coercing
+        # quoted radix / signed zero into a decimal vendor lower endpoint.
+        return str(children[0])
+
+    def _decode_range_bound(self, val: str) -> int | str:
         if val in ("MIN", "MAX"):
             return val
         if val.startswith("'") and val[-1:].upper() == "H":

@@ -118,3 +118,80 @@ def test_extension_requires_unambiguous_unsigned32_binding(monkeypatch, force_ea
     # A reused transformer must not impose this extension's import policy on existing syntax.
     normal = source.replace("IMPORTS Unsigned32 FROM SNMPv2-SMI;", "").replace("0xff", "255")
     assert not parser.parse(normal, permissive=True).warnings
+
+
+@pytest.mark.parametrize("force_earley", [False, True], ids=["lalr", "earley"])
+def test_vendor_range_requires_lexically_unsigned_decimal_lower(monkeypatch, force_earley):
+    parser, calls = _tracking_parser(monkeypatch, force_earley)
+    for lower in ("'01'H", "'FF'H", "-0", "+0", "9" * 5000, "0" * 5000):
+        for mode in (False, True):
+            source = _source(f"Unsigned32 ({lower}..0xff)")
+            with pytest.raises(ParseError) as exc:
+                parser.parse(source, permissive=mode)
+            if lower != "+0":
+                assert (exc.value.line, exc.value.column, exc.value.token) == (
+                    3,
+                    source.splitlines()[2].index("0xff") + 2,
+                    "xff",
+                )
+    with pytest.raises(ParseError):
+        parser.parse(_source("Unsigned32 ('FF'H..0x1)"), permissive=True)
+    for mode in (False, True):
+        for bounds in ("'01'H..255", "1..255", "1..'FF'H"):
+            calls.clear()
+            ordinary = parser.parse(_source(f"Unsigned32 ({bounds})"), permissive=mode)
+            assert calls == ([False, True] if force_earley else [False])
+            assert ordinary.objects["x"].constraints == {"kind": "range", "data": [[1, 255]]}
+            assert not ordinary.warnings
+        for bounds, expected in (
+            ("1", [[1, 1]]),
+            ("-0..255", [[0, 255]]),
+            ("MIN..MAX", [["MIN", "MAX"]]),
+        ):
+            calls.clear()
+            ordinary = parser.parse(_source(f"Unsigned32 ({bounds})"), permissive=mode)
+            assert calls == ([False, True] if force_earley else [False])
+            assert ordinary.objects["x"].constraints == {"kind": "range", "data": expected}
+            assert not ordinary.warnings
+        calls.clear()
+        ordinary = parser.parse(_source("Unsigned32 (1..255 | 300..500)"), permissive=mode)
+        assert calls == ([False, True] if force_earley else [False])
+        assert ordinary.objects["x"].constraints == {
+            "kind": "union",
+            "data": [
+                {"kind": "range", "data": [[1, 255]]},
+                {"kind": "range", "data": [[300, 500]]},
+            ],
+        }
+        assert not ordinary.warnings
+    for lower in ("1", "0000000001"):
+        calls.clear()
+        recovered = parser.parse(_source(f"Unsigned32 ({lower}..0xff)"), permissive=True)
+        assert calls == ([False, True] if force_earley else [False])
+        assert recovered.objects["x"].constraints == {"kind": "range", "data": [[1, 255]]}
+        assert len(recovered.warnings) == 1
+
+
+@pytest.mark.parametrize("force_earley", [False, True], ids=["lalr", "earley"])
+@pytest.mark.parametrize("dialect", ["smiv1", "smiv2"])
+def test_ordinary_range_decoding_and_warning_order(monkeypatch, force_earley, dialect):
+    parser, calls = _tracking_parser(monkeypatch, force_earley)
+    parser._dialect = dialect
+    for mode in (False, True):
+        for bounds, expected, warning_count in (
+            ("'01'H..'FF'H", [[1, 255]], 0),
+            ("''H", [["''H", "''H"]], 1),
+            ("''H..''H", [["''H", "''H"]], 2),
+        ):
+            source = _source(f"INTEGER ({bounds})")
+            if dialect == "smiv1":
+                source = (
+                    source.replace("Unsigned32 FROM SNMPv2-SMI", "OBJECT-TYPE FROM RFC-1212")
+                    .replace("MAX-ACCESS", "ACCESS")
+                    .replace("STATUS current", "STATUS mandatory")
+                )
+            calls.clear()
+            result = parser.parse(source, permissive=mode)
+            assert calls == ([False, True] if force_earley else [False])
+            assert result.objects["x"].constraints == {"kind": "range", "data": expected}
+            assert result.warnings == ["empty hex literal ''H in range bound"] * warning_count
