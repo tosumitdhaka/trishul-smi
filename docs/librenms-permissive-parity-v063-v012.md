@@ -4,6 +4,8 @@
 
 This report records observed behavior, not a conformance certificate, a speed comparison, or a release promise. The [implementation plan](plans/v0.6.4_plan.md) proposes bounded recoveries and tracks all nine then-open Python issues.
 
+For the later, unreleased Python candidate, see the [ambiguity follow-up](plans/v0.6.4_ambiguity_followup.md). This report remains the released-runtime baseline.
+
 ## 1. The complete comparison
 
 The denominator is **4,820 explicit roots**, not the number of emitted files or transitive dependency results. A successful result must be compiled or cached for the **exact requested source**, with matching declared module, source fingerprint and artifact/manifest identity.
