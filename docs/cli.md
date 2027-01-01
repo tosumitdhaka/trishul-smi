@@ -40,6 +40,14 @@ Compile one or more MIBs and all their transitive dependencies.
 | `--watch` | off | Watch MIB source files for changes and recompile only the changed module and its dependents. Requires explicit MIB names or at least one `--mib-dir`. |
 | `--help` | — | Show help and exit. |
 
+**Permissive group and trap references:** In an SMIv2 `OBJECT-GROUP`'s `OBJECTS`
+or an SMIv1 `TRAP-TYPE`'s `VARIABLES`, an uppercase-initial member is accepted
+with a warning only when it names one exact local `OBJECT-TYPE`. For a trap's
+`ENTERPRISE`, the uppercase reference must name one exact local `OBJECT IDENTIFIER`.
+The same trap rules apply to hybrid vendor files. Original case and list order
+are retained. Imported-only, ambiguous and reserved names are not recovered by
+these rules; strict mode and the uppercase trap *descriptor* policy are unchanged.
+
 **Upgrading a compiled cache:** Keep passing the same `--cache-dir` root. Python now stores
 schema-4 files in its `compiled-python/` subdirectory. It leaves old `compiled/`
 files alone and never uses them as an offline fallback. Before going offline,

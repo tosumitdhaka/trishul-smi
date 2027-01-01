@@ -8,6 +8,7 @@ Description/status/access fields use typed wrappers for the same reason.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
@@ -19,9 +20,8 @@ from trishul_smi.models.mib_type import MibType
 
 # RFC 2578 section 3.7 (https://www.rfc-editor.org/rfc/rfc2578#section-3.7)
 # and the ASN.1 MACRO keyword already recognized by this grammar. This exact,
-# case-sensitive set bounds only the new permissive NOTIFICATION-TYPE route:
-# other assignments retain their existing identifier policy.
-_RESERVED_NOTIFICATION_DESCRIPTORS = frozenset(
+# case-sensitive set bounds the scoped vendor descriptor/reference extensions.
+_RESERVED_VENDOR_DESCRIPTORS = frozenset(
     """
     ABSENT ACCESS AGENT-CAPABILITIES ANY APPLICATION AUGMENTS BEGIN BIT BITS BOOLEAN BY
     CHOICE COMPONENT COMPONENTS CONTACT-INFO Counter32 Counter64 CREATION-REQUIRES DEFAULT
@@ -269,6 +269,10 @@ class MibTransformer(Transformer[Token, MibModule]):
         self.warnings: list[str] = []
         self._referenced_symbols: list[str] = []
         self._referenced_symbols_seen: set[str] = set()
+        # For newly admitted references only, retain the first location per exact
+        # spelling and required declaration kind; forward declarations are valid.
+        self._vendor_local_refs: dict[tuple[str, str], Token] = {}
+        self._first_vendor_ref: Token | None = None
 
     def reset(self, *, permissive: bool = False, source: str = "") -> None:
         """Clear per-module mutable state before reusing this transformer inline."""
@@ -277,6 +281,8 @@ class MibTransformer(Transformer[Token, MibModule]):
         self.warnings.clear()
         self._referenced_symbols.clear()
         self._referenced_symbols_seen.clear()
+        self._vendor_local_refs.clear()
+        self._first_vendor_ref = None
 
     def _record_ref(self, symbol: str) -> None:
         if symbol and symbol not in self._referenced_symbols_seen:
@@ -309,6 +315,8 @@ class MibTransformer(Transformer[Token, MibModule]):
         revisions: list[dict[str, str]] = []
         description: str | None = None
 
+        duplicate_objects: set[str] | None = set() if self._vendor_local_refs else None
+
         def _process_child(child: Any) -> None:
             nonlocal module_name, imports, organization, contactinfo, lastupdated, description
             if isinstance(child, list):
@@ -320,6 +328,8 @@ class MibTransformer(Transformer[Token, MibModule]):
                 imports = child["__imports__"]
             elif isinstance(child, MibObject):
                 if child.name in objects or child.name in notifications:
+                    if duplicate_objects is not None:
+                        duplicate_objects.add(child.name)
                     self.warnings.append(
                         f"duplicate definition of {child.name!r} in module {module_name!r}"
                     )
@@ -346,6 +356,32 @@ class MibTransformer(Transformer[Token, MibModule]):
 
         for child in children:
             _process_child(child)
+
+        if duplicate_objects is not None:
+            # Do not invent a binding or silently use the last colliding object,
+            # a type, or an unverified imported name. This guard covers *only*
+            # the new uppercase group/trap positions, not legacy references.
+            imported = {symbol for symbols in imports.values() for symbol in symbols}
+            for (name, definition), token in self._vendor_local_refs.items():
+                obj = objects.get(name)
+                if (
+                    obj is None
+                    or obj.object_type != definition
+                    or name in types
+                    or name in imported
+                    or name in duplicate_objects
+                ):
+                    from trishul_smi.parser.diagnostics import build_token_error
+
+                    raise build_token_error(
+                        name,
+                        line=token.line,
+                        column=token.column,
+                        source=self._source,
+                        dialect=self._dialect,
+                        expected=(f"unique local {definition} reference",),
+                        hint=f"This reference requires one exact local {definition} declaration.",
+                    )
 
         # The language is the grammar dialect actually used to parse the
         # source (issue #41). SmiParser._detect_dialect already recognises
@@ -528,11 +564,13 @@ class MibTransformer(Transformer[Token, MibModule]):
     # NOTIFICATION-TYPE
     # ------------------------------------------------------------------
 
-    def _notification_descriptor(self, tok: Any, *, kind: str) -> str:
+    def _vendor_descriptor(
+        self, tok: Any, *, kind: str, subject: str = "notification descriptor"
+    ) -> str:
         if (
             isinstance(tok, Token)
             and tok.type == "UPPER_ID"
-            and str(tok) in _RESERVED_NOTIFICATION_DESCRIPTORS
+            and str(tok) in _RESERVED_VENDOR_DESCRIPTORS
         ):
             from trishul_smi.parser.diagnostics import build_token_error
 
@@ -542,16 +580,92 @@ class MibTransformer(Transformer[Token, MibModule]):
                 column=tok.column,
                 source=self._source,
                 dialect=self._dialect,
-                expected=("non-reserved notification descriptor",),
-                hint="Use a non-reserved notification descriptor (ASN.1 / RFC 2578 section 3.7).",
+                expected=(f"non-reserved {subject}",),
+                hint=f"Use a non-reserved {subject} (ASN.1 / RFC 2578 section 3.7).",
             )
         return self._validate_descriptor(tok, kind=kind)
 
     def uppercase_notification_member(self, children: list[Any]) -> str:
-        return self._notification_descriptor(children[0], kind="notification member reference")
+        return self._vendor_descriptor(children[0], kind="notification member reference")
+
+    def _local_vendor_ref(self, token: Token, *, kind: str, definition: str) -> str:
+        name = self._vendor_descriptor(token, kind=kind, subject=kind)
+        if name.endswith("-"):
+            self._invalid_vendor_token(token)
+        if self._first_vendor_ref is None:
+            self._first_vendor_ref = token
+        self._vendor_local_refs.setdefault((name, definition), token)
+        return name
+
+    def _invalid_vendor_token(self, token: Token) -> None:
+        from trishul_smi.parser.diagnostics import build_token_error
+
+        raise build_token_error(
+            str(token),
+            line=token.line,
+            column=token.column,
+            source=self._source,
+            dialect=self._dialect,
+            expected=("complete separated vendor reference",),
+            hint="Separate keywords from references; remove any terminal hyphen.",
+        )
+
+    def _check_vendor_clause(self, descriptor: Token, *, trap_enterprise: Token | None) -> None:
+        """The Earley lexer can otherwise split adjoining keywords into valid literals."""
+        token = self._first_vendor_ref
+        if token is None:
+            return
+        self._first_vendor_ref = None
+        # Only inspect the statement head up to the first newly accepted reference,
+        # once per affected statement. ASN.1 comments also separate tokens.
+        from trishul_smi.parser.smi_parser import _mask_quotes_and_comments
+
+        prefix = _mask_quotes_and_comments(self._source[descriptor.end_pos : token.start_pos])
+        if trap_enterprise is None:
+            if not re.match(r"\s+OBJECT-GROUP\s+OBJECTS\s*\{", prefix):
+                self._invalid_vendor_token(token)
+        else:
+            head = re.match(r"\s+TRAP-TYPE\s+ENTERPRISE\s+", prefix)
+            if head is None:
+                self._invalid_vendor_token(token)
+            elif token.start_pos != trap_enterprise.start_pos:
+                # The first uppercase token is in VARIABLES, after a lower/numeric
+                # enterprise. Do not reinterpret a glued name as two tokens.
+                rest = prefix[head.end() :]
+                after = rest[len(trap_enterprise) :]
+                if not rest.startswith(trap_enterprise) or not re.match(
+                    r"\s+VARIABLES\s*\{", after
+                ):
+                    self._invalid_vendor_token(token)
+            # When the enterprise itself is uppercase, the following keyword (if
+            # any) must also be separated. A punctuation-only ::= needs no gap.
+            elif trap_enterprise.end_pos is not None:
+                end = trap_enterprise.end_pos
+                if not (
+                    self._source[end : end + 1].isspace()
+                    or self._source.startswith(("--", "::="), end)
+                ):
+                    self._invalid_vendor_token(token)
+
+    def vendor_group_member(self, children: list[Any]) -> str:
+        return self._local_vendor_ref(
+            children[0], kind="OBJECT-GROUP member reference", definition="OBJECT-TYPE"
+        )
+
+    def vendor_trap_member(self, children: list[Any]) -> str:
+        return self._local_vendor_ref(
+            children[0], kind="TRAP VARIABLES member reference", definition="OBJECT-TYPE"
+        )
+
+    def vendor_trap_enterprise(self, children: list[Any]) -> Token:
+        token: Token = children[0]
+        self._local_vendor_ref(
+            token, kind="TRAP ENTERPRISE reference", definition="OBJECT IDENTIFIER"
+        )
+        return token
 
     def notification_type_assignment(self, children: list[Any]) -> MibObject:
-        name = self._notification_descriptor(children[0], kind="NOTIFICATION-TYPE descriptor")
+        name = self._vendor_descriptor(children[0], kind="NOTIFICATION-TYPE descriptor")
         oid_str, oid_path, oid_parent = _resolve_oid(self._oid(children), self.warnings)
         return MibObject(
             name=name,
@@ -624,6 +738,7 @@ class MibTransformer(Transformer[Token, MibModule]):
     # ------------------------------------------------------------------
 
     def object_group_assignment(self, children: list[Any]) -> MibObject:
+        self._check_vendor_clause(children[0], trap_enterprise=None)
         obj = self._simple_oid_object(children, "OBJECT-GROUP")
         obj.members = self._members(children)
         return obj
@@ -663,20 +778,12 @@ class MibTransformer(Transformer[Token, MibModule]):
         name = str(children[0])
         # Child order is fixed by the grammar rule: [name, enterprise,
         # optional VARIABLES/DESCRIPTION/REFERENCE clauses..., trap number].
-        # The ENTERPRISE value is the first LOWER_ID/NUMBER token after the
-        # name (symbolic reference or numeric value); the trailing "::="
-        # NUMBER is the trap's subidentifier.
-        enterprise_token = next(
-            (c for c in children[1:] if isinstance(c, Token) and c.type in ("LOWER_ID", "NUMBER")),
-            None,
-        )
-        number_token = next(
-            (c for c in reversed(children) if isinstance(c, Token) and c.type == "NUMBER"),
-            None,
-        )
-        number = str(number_token) if number_token is not None else "0"
+        # Read the two required positions, never search for the next NUMBER:
+        # a distinct uppercase enterprise is not the trailing trap number.
+        self._check_vendor_clause(children[0], trap_enterprise=children[1])
+        enterprise = str(children[1])
+        number = str(children[-1])
         trap_num = int(number)
-        enterprise = str(enterprise_token) if enterprise_token is not None else None
         # RFC 2576 §3.1 / RFC 3584 §3.1: enterprise-specific SMIv1 traps map
         # to <enterprise>.0.<trap_number>; standard traps under snmpTraps do
         # not insert the 0 sub-identifier.

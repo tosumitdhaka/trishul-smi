@@ -115,14 +115,16 @@ bits_value    : LOWER_ID
 
 notification_type_assignment : (LOWER_ID | UPPER_ID) "NOTIFICATION-TYPE" [notification_objects_clause] ["STATUS" status_value] [description_clause] [reference_clause] "::=" oid_value
 
-// Only these two vendor notification lists admit uppercase references, and
-// only after a mode/reserved-word check. Keep all other list grammars unchanged.
+// The notification clauses retain their own reference and comma policies.
 notification_objects_clause : "OBJECTS" "{" _notification_member ("," _notification_member)* [trailing_comma] "}" -> objects_clause
 notification_members : _notification_member ("," _notification_member)* [","] -> object_list
 _notification_member : LOWER_ID | uppercase_notification_member
 uppercase_notification_member : UPPER_ID
 
-objects_clause : "OBJECTS" "{" LOWER_ID ("," LOWER_ID)* [trailing_comma] "}"
+// The OBJECT-GROUP extension must not widen the shared object_list grammar.
+objects_clause : "OBJECTS" "{" _group_member ("," _group_member)* [trailing_comma] "}"
+_group_member : LOWER_ID | vendor_group_member
+vendor_group_member : UPPER_ID
 object_list    : LOWER_ID ("," LOWER_ID)* [","]
 
 
@@ -196,9 +198,14 @@ creation_requires_clause : "CREATION-REQUIRES" "{" object_list "}"
 // TRAP-TYPE (SMIv1 compat)
 // ---------------------------------------------------------------------------
 
-trap_type_assignment : (UPPER_ID | LOWER_ID) "TRAP-TYPE" "ENTERPRISE" (LOWER_ID | NUMBER) [trap_variables_clause] [description_clause] [reference_clause] "::=" NUMBER
+trap_type_assignment : (UPPER_ID | LOWER_ID) "TRAP-TYPE" "ENTERPRISE" _trap_enterprise [trap_variables_clause] [description_clause] [reference_clause] "::=" NUMBER
 
-trap_variables_clause : "VARIABLES" "{" object_list "}"
+_trap_enterprise : LOWER_ID | NUMBER | vendor_trap_enterprise
+vendor_trap_enterprise : UPPER_ID
+trap_variables_clause : "VARIABLES" "{" trap_members "}"
+trap_members : _trap_member ("," _trap_member)* [","] -> object_list
+_trap_member : LOWER_ID | vendor_trap_member
+vendor_trap_member : UPPER_ID
 
 
 // ---------------------------------------------------------------------------
