@@ -25,7 +25,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - Package metadata lists Python 3.14 and 3.15. The minimum remains Python
-  3.10; the [installation guide](../README.md#installation) lists the tested
+  3.10; the [installation guide](https://github.com/tosumitdhaka/trishul-smi/blob/main/README.md#installation) lists the tested
   operating-system/interpreter combinations.
 
 The native parser and schema-4 cache in `compiled-python/` are unchanged.
@@ -34,6 +34,8 @@ producer version is 0.6.4. [#119](https://github.com/tosumitdhaka/trishul-smi/is
 promotes the package metadata classifier to `Development Status :: 5 - Production/Stable`.
 This is a packaging classification, not a new protocol guarantee or a change
 to the support policy; the deferred compiler limitations below remain.
+
+[Release validation](benchmarks.md#v064-vs-v063-release-validation) compares this patch with v0.6.3 on the same LibreNMS inputs and benchmark workloads.
 
 ### Known limitations
 
@@ -52,7 +54,7 @@ workloads and prior adverse evidence remain documented below.
 
 ### Added
 
-- Add a [hosted release-comparison workflow](../benchmarks/README.md) for reviewed
+- Add a [hosted release-comparison workflow](https://github.com/tosumitdhaka/trishul-smi/blob/main/benchmarks/README.md) for reviewed
   Python revisions. It checks equal outputs and resource qualification before timing;
   a skipped or inconclusive comparison does not certify a release.
 

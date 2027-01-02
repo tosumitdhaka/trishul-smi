@@ -107,7 +107,7 @@ Package maturity metadata update.
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 1 | Publish `trishul-smi` as Beta on PyPI | done | The package adopted `Development Status :: 4 - Beta` after the validated `0.4.x` release line, replacing the initial `3 - Alpha` launch marker. The v0.6.4 release candidate moves the classifier to `5 - Production/Stable` ([#119](https://github.com/tosumitdhaka/trishul-smi/issues/119)); this does not resolve outstanding compiler limitations. |
+| 1 | Publish `trishul-smi` as Beta on PyPI | done | The package adopted `Development Status :: 4 - Beta` after the validated `0.4.x` release line, replacing the initial `3 - Alpha` launch marker. v0.6.4 changed the classifier to `5 - Production/Stable` ([#119](https://github.com/tosumitdhaka/trishul-smi/issues/119)); this does not resolve outstanding compiler limitations. |
 
 ---
 
@@ -353,7 +353,11 @@ Pre-flight MIB input validation, smart `--mib-dir` auto-discovery, and permissiv
 | Hot-path parser, reader, OID and formatter optimizations | done | Optimized runtime `ca1ed3d3` preserves prior output and reduces deterministic work/allocation; paired native real16 cold strict latency is 2.93% lower versus `affc0fe`. |
 | Version bump, corpus and runtime CI | done | Version 0.6.3; 4,177 strict / 4,602 permissive successes of 4,820, all 9,640 outcomes equal prior candidate. Exact runtime CI and evidence-only checkpoint each passed 9/9. |
 | Full release performance qualification | deferred | 90/108 paired triplets; 23/24 completed primary gates passed, one HOLD for baseline noise, two workloads unmeasured after host guard. Maintainer elected to proceed with disclosed uncertainty. See [optimization validation](v063-optimization-validation.md). |
-| Release publication checks | in progress | Follow [release checklist](release-checklist.md); full performance HOLD is retained and no release-wide non-regression claim is made. |
+| Publication | done | Published on [GitHub](https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.3) and [PyPI](https://pypi.org/project/trishul-smi/0.6.3/). The v0.6.3 full-performance HOLD remains part of that release’s record. |
+
+## v0.6.4 — shipped 2027-01-02
+
+Published the [#95 formatter-sidecar fix](https://github.com/tosumitdhaka/trishul-smi/issues/95), Python 3.14/3.15 classifiers and the [Production/Stable classifier](https://github.com/tosumitdhaka/trishul-smi/issues/119). See the [changelog](CHANGELOG.md#064--2027-01-02) and [release validation](benchmarks.md#v064-vs-v063-release-validation).
 
 ## Backlog
 
@@ -362,7 +366,7 @@ Items are promoted into per-release plans (see `docs/plans/`):
 - **Deferred vendor syntax:** #100 IMPORTS commas before FROM and all other
   buckets beyond notification descriptors remain open; broader #78 vendor
   parser/resolution work remains deferred.
-- **v0.6.4 patch scope:** the formatter-sidecar fix from [#95](https://github.com/tosumitdhaka/trishul-smi/issues/95) and Python 3.14/3.15 classifiers. [#87](https://github.com/tosumitdhaka/trishul-smi/issues/87) and #95's SMIv1 uppercase `TRAP-TYPE` descriptor check stay deferred. See the [scope decision](plans/v0.6.4_plan.md); Rust parity remains separate.
+- **Deferred parser checks:** [#87](https://github.com/tosumitdhaka/trishul-smi/issues/87) and #95's SMIv1 uppercase `TRAP-TYPE` descriptor check stay deferred. See the [scope decision](plans/v0.6.4_plan.md); Rust parity remains separate.
 - **Deferred `smilint` level 5–6 checks** (tracked in `docs/smilint-conformance.md`): `index-exceeds-too-large`, `rowstatus-access`, `counter-range`, `defval-basetype`, and `group-membership`.
 - **Future `v0.6+` performance levers** (tracked in `docs/benchmarks.md`): optional compiled lexer/parser backend for 500+ MIB corpora and free-threaded Python (`3.13t+`) / multiprocessing wave scaling.
 - **Dropped (2026-09-22):** MIB borrowing — its value is already covered by the curated local corpus, fingerprinted cache, offline fallback, and HTTP sources.

@@ -3,7 +3,7 @@
 Use the Python API when `trishul-smi` is embedded as a library instead of driven
 through the CLI.
 
-See [Installation](../README.md#installation) for Python requirements and CI-tested versions.
+See [Installation](https://github.com/tosumitdhaka/trishul-smi/blob/main/README.md#installation) for Python requirements and CI-tested versions.
 
 ---
 

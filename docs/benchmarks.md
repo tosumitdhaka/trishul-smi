@@ -1,8 +1,21 @@
 # Benchmarks & Performance Reference
 
-This document records the v0.6.3 candidate release evidence and the historical **real-world 4,822-MIB LibreNMS corpus benchmark** (`trishul-smi 0.6.1` vs `pysmi 2.0.1`) and **synthetic corpus benchmarks** (`trishul-smi v0.5.5`, `trishul-smi v0.5.4`, and `pysmi 2.0.0`), along with the stage profiling baseline, the `v0.5.5` optimization breakdown, and concrete levers for future work.
+This document records the v0.6.4 release validation, earlier v0.6.3 candidate evidence and the historical **real-world 4,822-MIB LibreNMS corpus benchmark** (`trishul-smi 0.6.1` vs `pysmi 2.0.1`) and **synthetic corpus benchmarks** (`trishul-smi v0.5.5`, `trishul-smi v0.5.4`, and `pysmi 2.0.0`), along with the stage profiling baseline, the `v0.5.5` optimization breakdown, and concrete levers for future work.
 
 ---
+
+## v0.6.4 vs v0.6.3: release validation
+
+The [formatter patch](https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.4) was tested against [v0.6.3](https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.3). It did not change the parser, bundle IR or native cache schema.
+
+| [Pinned LibreNMS corpus](https://github.com/tosumitdhaka/trishul-smi/actions/runs/53279967828) | v0.6.3 accepted / rejected | v0.6.4 accepted / rejected |
+|---|---:|---:|
+| Strict | 4,177 / 643 | 4,177 / 643 |
+| Permissive | 4,602 / 218 | 4,602 / 218 |
+
+Each version attempted the same 4,820 direct targets in each mode: **19,280 outcomes**, with no target changing status. Canonical bundle contents matched after accounting for the producer version. All 20 paired lookup cases using the released Python SNMP consumer returned the same results. These checks do not establish that every vendor MIB compiles or that third-party plugins produce identical output.
+
+The [full benchmark](https://github.com/tosumitdhaka/trishul-smi/actions/runs/53296063877) compared source-built wheels from v0.6.3 (`dd82e3d`) and the v0.6.4 release candidate (`5148fc3`) on one Ubuntu 24.04 hosted VM with CPython 3.12.16. It completed **108/108 triplets** (two baseline runs and one candidate per triplet). All **28 primary checks** passed across seven workloads: native wall time, native CPU time, whole-process wall time and peak RSS. Two additional workloads were descriptive only. Paired native wall-time estimates across primary workloads ranged from −0.05% to +0.80%. No speedup is claimed; these results apply only to the measured workloads. They do not replace earlier HOLD results.
 
 ## v0.6.2 vs v0.6.3 candidate — release evidence (2026-12-30)
 
