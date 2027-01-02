@@ -1,0 +1,100 @@
+# Prospective, trusted push-only, one creation event and one attempt.
+name: 'TSMI v0.6.4 missing-corpus continuation only'
+
+on:
+  push:
+    branches: [ci/v064-focused-corpus-continuation-20270102]
+
+permissions:
+  contents: read
+
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [strict, permissive]
+    name: paired corpus (${{ matrix.mode }})
+    if: github.repository == 'tosumitdhaka/trishul-smi' && github.event.repository.full_name == github.repository && github.event.repository.private == false && github.event_name == 'push' && github.ref == 'refs/heads/ci/v064-focused-corpus-continuation-20270102' && github.event.created == true && github.event.deleted == false && github.event.forced == false && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    concurrency:
+      group: ci-v064-focused-corpus-continuation-20270102-${{ matrix.mode }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tosumitdhaka/trishul-smi
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12.16'
+      - name: Verify trusted launcher and exact source method
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = 'c239a2297ddc31a48dab459fcb9a1a20c2cb8733'
+          test "$(git rev-parse HEAD:benchmarks/ci/stage.py)" = 'ea1dd3fd200c55b7ed5f638fa5dd027f0de39bd7'
+          test "$(git rev-parse HEAD:benchmarks/ci/build_arm.py)" = 'b3c3788f6547593b94dc03052e1d205e5f7d0a3d'
+          test "$(git rev-parse HEAD:benchmarks/ci/inputs.lock.json)" = '40b84c71203066cf7ea51b3018d046a1401d09cd'
+          test "$(git rev-parse HEAD:benchmarks/ci/build.lock)" = 'f5a7d1105bd768c4474e075e384d6e65c5bb67d4'
+          test "$(git rev-parse HEAD:benchmarks/ci/runtime.lock)" = '6767990d149bcdf1424c34e9dd28cf826bcdad8e'
+          # Only precisely reviewed additive method files can exist on this
+          # launcher. Candidate source is not checked out or executed here.
+          python3 -I -B - <<'PY'
+          import hashlib,re,stat,subprocess
+          from pathlib import Path
+          prefix=".github/v064-focused-corpus/"
+          method={"build_source.py","stage_inputs.py","launch.sh","safe_export.py",
+                  "corpus_job.py","proof_core.py","oracle.py","evidence.py","child.py",
+                  "public_proof.py","focused_policy.py","release-checked-commitments.json","case.json","continuation.py","FINAL_REVIEWED_METHOD"}
+          expected={prefix+n for n in method|{"SHA256SUMS"}}
+          expected.add(".github/workflows/v064-focused-corpus-once.yml")
+          raw=subprocess.check_output(["git","diff","--name-status","-z","c239a2297ddc31a48dab459fcb9a1a20c2cb8733", "HEAD"])
+          rows=raw.split(b"\0")[:-1]
+          assert len(rows)==2*len(expected) and set(rows[::2])=={b"A"}
+          assert {x.decode("utf8") for x in rows[1::2]}==expected
+          for name in expected:
+              f=Path(name); assert f.is_file() and not f.is_symlink() and stat.S_ISREG(f.stat().st_mode)
+          p=Path(prefix)
+          manifest={}
+          for row in (p/"SHA256SUMS").read_text(encoding="ascii").splitlines():
+              assert re.fullmatch(r"[0-9a-f]{64}  [A-Za-z0-9_.-]+",row)
+              h,name=row.split("  "); assert name not in manifest
+              manifest[name]=h
+          assert set(manifest)==method
+          assert (p/"FINAL_REVIEWED_METHOD").read_text(encoding="ascii")=="TSMI_V064_FOCUSED_CORPUS_METHOD_FROZEN\n"
+          for name,h in manifest.items(): assert hashlib.sha256((p/name).read_bytes()).hexdigest()==h
+          PY
+      - name: Ordered paired release/candidate correctness on an independent VM
+        env:
+          CORPUS_MODE: ${{ matrix.mode }}
+          CORPUS_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        shell: bash
+        run: timeout --kill-after=8m --signal=TERM 110m bash .github/v064-focused-corpus/launch.sh "$CORPUS_MODE"
+      - name: Record setup failure if no controller receipt exists
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/tsmi-corpus-proof-report"
+          [[ ! -L "$report" ]]
+          mkdir -p -m 700 -- "$report"
+          if [[ ! -e "$report/workflow.json" ]]; then
+            (set -o noclobber; printf '%s\n' '{"status":"HOLD","stage":"missing_controller_receipt","no_verified_receipt":true}' > "$report/workflow.json")
+            exit 3
+          fi
+      - name: Preserve only bounded trusted sanitized evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tsmi-v064-continuation-${{ matrix.mode }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/tsmi-corpus-proof-report/workflow.json
+            ${{ runner.temp }}/tsmi-corpus-proof-report/sanitized-evidence.zip
+            ${{ runner.temp }}/tsmi-corpus-proof-report/EVIDENCE.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
