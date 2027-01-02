@@ -21,7 +21,7 @@ def snapshot(file: Path):
 
 def test_legacy_and_other_runtime_cache_are_not_python_entries(tmp_path):
     sentinels = {}
-    for sub in ("compiled", "compiled-python", "compiled-python-v5", "compiled-rust"):
+    for sub in ("compiled", "compiled-rust"):
         (tmp_path / sub).mkdir()
         for name, data in (
             ("TEST-MIB.json", b'{"cache_schema_version":2,"module":{}}'),
@@ -35,7 +35,7 @@ def test_legacy_and_other_runtime_cache_are_not_python_entries(tmp_path):
     cache = MibCache(tmp_path, ttl_days=1)
     assert cache.get("TEST-MIB") is None
     cache.put("TEST-MIB", simple(), "same")
-    native = tmp_path / MibCache._SUBDIR / "TEST-MIB.json"
+    native = tmp_path / "compiled-python" / "TEST-MIB.json"
     assert native.is_file() and cache.get("TEST-MIB", "same") == simple()
     cache.invalidate("TEST-MIB")
     assert not native.exists()
@@ -57,13 +57,13 @@ def test_reject_producer_link_but_allow_linked_root(tmp_path):
     symlink(root, tmp_path / "root-link")
     cache = MibCache(tmp_path / "root-link")
     cache.put("TEST-MIB", simple())
-    assert (root / MibCache._SUBDIR / "TEST-MIB.json").is_file()
+    assert (root / "compiled-python" / "TEST-MIB.json").is_file()
     rust = tmp_path / "other" / "compiled-rust"
     rust.mkdir(parents=True)
     other = rust / "TEST-MIB.json"
     other.write_bytes(b"foreign")
     before = snapshot(other)
-    symlink(rust, rust.parent / MibCache._SUBDIR)
+    symlink(rust, rust.parent / "compiled-python")
     with pytest.raises(MibCacheError):
         MibCache(rust.parent)
     assert snapshot(other) == before
@@ -71,7 +71,7 @@ def test_reject_producer_link_but_allow_linked_root(tmp_path):
 
 def test_clear_refuses_replaced_producer_directory(tmp_path):
     cache = MibCache(tmp_path)
-    old = tmp_path / MibCache._SUBDIR
+    old = tmp_path / "compiled-python"
     old.rename(tmp_path / "previous")
     rust = tmp_path / "compiled-rust"
     rust.mkdir()
@@ -108,7 +108,7 @@ def test_invalid_cached_declared_name_is_a_corrupt_miss(tmp_path, invalid):
 
     cache = MibCache(tmp_path)
     cache.put("ALIAS-MIB", simple(), "fp")
-    entry = tmp_path / MibCache._SUBDIR / "ALIAS-MIB.json"
+    entry = tmp_path / "compiled-python" / "ALIAS-MIB.json"
     payload = orjson.loads(entry.read_bytes())
     payload["name"] = invalid
     entry.write_bytes(orjson.dumps(payload))

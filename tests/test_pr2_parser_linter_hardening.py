@@ -250,7 +250,7 @@ v1Opaque OBJECT-TYPE
     ::= { 1 3 6 1 4 1 999 5 }
 
 v1Row OBJECT-TYPE
-    SYNTAX INTEGER { up(1), down(2) }
+    SYNTAX INTEGER { up(1), down(2), }
     ACCESS not-accessible
     STATUS mandatory
     INDEX { INTEGER, IpAddress, OCTET STRING }
@@ -385,10 +385,10 @@ negObj OBJECT-TYPE
     ::= { adjMIB 1 }
 
 enumObj OBJECT-TYPE
-    SYNTAX      INTEGER { neg(-1), pos(1) }
+    SYNTAX      INTEGER { neg(-1), pos(1), }
     MAX-ACCESS  read-only
     STATUS      current
-    DESCRIPTION "Negative enum alongside an adjacent comment."
+    DESCRIPTION "Trailing comma and negative enum."
     ::= { adjMIB 2 }
 
 END

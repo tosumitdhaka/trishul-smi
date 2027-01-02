@@ -415,17 +415,33 @@ def build_uppercase_descriptor_error(
     column: int | None,
     source: str,
     dialect: str,
-    hint: str = HINT_UPPERCASE_DESCRIPTOR,
 ) -> ParseError:
-    """Build a source-located uppercase descriptor error; default to the SMIv2 rule."""
-    return build_token_error(
-        token,
+    """Build an enriched :class:`ParseError` for an uppercase-initial object descriptor.
+
+    Used by :class:`MibTransformer` in strict mode (``permissive=False``) when an
+    ``OBJECT-TYPE``, ``OBJECT IDENTIFIER``, ``OBJECT-IDENTITY``, ``MODULE-IDENTITY``,
+    or OID arc reference starts with an uppercase letter.
+    """
+    excerpt = _build_excerpt(source, line, column)
+    expected = ("lowercase identifier",)
+    hint = HINT_UPPERCASE_DESCRIPTOR
+
+    loc = f"Line {line if line is not None else '?'}, col {column if column is not None else '?'}"
+    parts = [
+        f"Failed to parse MIB ({dialect}). {loc} (token {token!r}).",
+        f"Hint: {hint}",
+    ]
+    if excerpt is not None:
+        parts.append(excerpt)
+
+    return ParseError(
+        "\n".join(parts),
         line=line,
         column=column,
-        source=source,
-        dialect=dialect,
-        expected=("lowercase identifier",),
+        token=token,
+        expected=expected,
         hint=hint,
+        excerpt=excerpt,
     )
 
 

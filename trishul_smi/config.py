@@ -14,7 +14,7 @@ VALID_FORMATS: frozenset[str] = frozenset({"json"})
 
 # Allowlist for MIB names accepted from the CLI and library APIs (issue #22).
 # Names flow into filesystem paths (FileReader: directory / f"{name}{ext}"),
-# cache paths (MibCache: {cache_dir}/compiled-python-v6/{name}.json), and HTTP URL
+# cache paths (MibCache: {cache_dir}/compiled-python/{name}.json), and HTTP URL
 # templates (HttpReader: template.replace("@mib@", quote(name))), so anything
 # that could escape a directory or steer a URL is rejected up front. Discovered
 # --mib-dir stems must pass too (e.g. "mib-802.1ap"), hence dots, underscores,

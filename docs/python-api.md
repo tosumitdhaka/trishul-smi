@@ -97,12 +97,11 @@ Each result also carries `output_paths`, `warnings`, `error`, `is_dependency`,
 `missing_dependencies`, and `source_path` (the local `Path` that supplied the module, or
 `None` for non-local sources).
 
-v0.6.4 uses `cache_dir/compiled-python-v6/` (native schema 6). It does not
-read, migrate or delete v0.6.3's schema-4 `compiled-python/`, earlier
-`compiled/` entries, preview entries or Rust cache files. With no source and no new compatible entry,
+Upgrading from v0.6.2 leaves its schema-2 files in `cache_dir/compiled/`.
+Python now uses `cache_dir/compiled-python/` (schema 4); it does not import
+legacy Python or Rust entries. With no source and no new compatible entry,
 the result is `missing`, even with `cache_ttl_days=0`. Before going offline,
-compile with the source present in the desired mode and verify the results in
-a fresh output directory. Downgrading to v0.6.3 uses its own preserved cache.
+compile with the source present in the desired mode and verify the results.
 Pass the cache **root**, not the producer subdirectory, to `CompilerConfig`.
 Setting `cache_dir=None` still disables this native cache. If you run both
 older, unpatched producers, keep their cache roots separate.
