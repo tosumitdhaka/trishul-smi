@@ -107,7 +107,7 @@ Package maturity metadata update.
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 1 | Publish `trishul-smi` as Beta on PyPI | done | The package classifier is now `Development Status :: 4 - Beta`, replacing the initial `3 - Alpha` launch marker after the validated `0.4.x` release line. |
+| 1 | Publish `trishul-smi` as Beta on PyPI | done | The package adopted `Development Status :: 4 - Beta` after the validated `0.4.x` release line, replacing the initial `3 - Alpha` launch marker. The v0.6.4 release candidate moves the classifier to `5 - Production/Stable` ([#119](https://github.com/tosumitdhaka/trishul-smi/issues/119)); this does not resolve outstanding compiler limitations. |
 
 ---
 

@@ -30,7 +30,10 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 The native parser and schema-4 cache in `compiled-python/` are unchanged.
 There is no cache migration. Canonical bundles retain portable IR 1.1; their
-producer version is 0.6.4. Development status remains Beta.
+producer version is 0.6.4. [#119](https://github.com/tosumitdhaka/trishul-smi/issues/119)
+promotes the package metadata classifier to `Development Status :: 5 - Production/Stable`.
+This is a packaging classification, not a new protocol guarantee or a change
+to the support policy; the deferred compiler limitations below remain.
 
 ### Known limitations
 
