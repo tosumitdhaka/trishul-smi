@@ -5,7 +5,14 @@ umask 022
 : "${RUNNER_TEMP:?}" "${GITHUB_STEP_SUMMARY:?}" "${GITHUB_SHA:?}" "${GITHUB_WORKSPACE:?}"
 stage=preparation
 report="$RUNNER_TEMP/smi-bench-report"
-mkdir -m 700 "$report"
+phase=${1:?expected preflight or compare}
+case "$phase" in
+    preflight) mkdir -m 700 "$report";;
+    compare) [[ -d $report && ! -L $report ]];;
+    *) exit 3;;
+esac
+# The API credential belongs only to the separate, short-lived resolver step.
+[[ -z ${BENCH_REF_TOKEN+x} ]] || exit 3
 stop_owned_unit() {
     # --collect may already have unloaded the exact transient unit. A failed
     # manager query is *not* proof that a workload stopped.
@@ -57,13 +64,14 @@ PY=$(command -v python3)
 [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]
 # Preserve prior adverse data: this workflow does not rerun the same run id.
 [[ "$GITHUB_RUN_ATTEMPT" == 1 ]] || { stage=rerun_refused; exit 3; }
-stage=host_preflight
-[[ ${BENCH_RUNNER_ENVIRONMENT:-} == github-hosted && ${RUNNER_OS:-} == Linux && ${RUNNER_ARCH:-} == X64 && ${ImageOS:-} == ubuntu24 && -n ${ImageVersion:-} ]] || exit 3
 policy() {
     local phase=$1 rc=0; shift
     "$PY" -I "$HERE/auto_policy.py" --repo-dir "$GITHUB_WORKSPACE" --event "$GITHUB_EVENT_NAME" --sha "$GITHUB_SHA" --out "$report/policy-$phase.json" "$@" || rc=$?
     case $rc in 0) return 0;; 10) stage=skip_$phase; exit 0;; *) stage=policy_$phase; exit 3;; esac
 }
+if [[ $phase == preflight ]]; then
+stage=host_preflight
+[[ ${BENCH_RUNNER_ENVIRONMENT:-} == github-hosted && ${RUNNER_OS:-} == Linux && ${RUNNER_ARCH:-} == X64 && ${ImageOS:-} == ubuntu24 && -n ${ImageVersion:-} ]] || exit 3
 stage=event_policy
 policy event --event-file "${GITHUB_EVENT_PATH:?}"
 cpus=$("$PY" -I - <<'PY'
@@ -83,19 +91,19 @@ print(",".join(map(str,list(eligible.values())[:2])))
 PY
 ) || exit 3
 [[ "$cpus" =~ ^[0-9]+,[0-9]+$ ]]
-stage=resolve_refs
-tmp=$(mktemp -d "$RUNNER_TEMP/smi-bench-stage.XXXXXXXX")
-if ! "$PY" -I "$HERE/bench_refs.py" --git-dir "$GITHUB_WORKSPACE" --repo tosumitdhaka/trishul-smi \
-    --default-sha "$GITHUB_SHA" --candidate "${CANDIDATE:-auto}" --baseline "${BASELINE:-previous}" --out "$tmp/refs.json"; then
-    if [[ -f "$tmp/refs.json" ]]; then cp "$tmp/refs.json" "$report/refs.json"; fi
-    exit 3
+printf 'cpus=%s\n' "$cpus" >> "${GITHUB_OUTPUT:?}"
+# No terminal receipt yet: the credential-scoped resolver runs in the next step.
+trap - EXIT
+exit 0
 fi
-cp "$tmp/refs.json" "$report/refs.json"
-policy selected --refs "$tmp/refs.json"
+cpus=${BENCH_CPUS:?}
+[[ $cpus =~ ^[0-9]+,[0-9]+$ && -f "$report/refs.json" && ! -L "$report/refs.json" ]]
+policy selected --refs "$report/refs.json"
+tmp=$(mktemp -d "$RUNNER_TEMP/smi-bench-stage.XXXXXXXX")
 stage=stage_public_inputs
 export HARNESS_SHA="$GITHUB_SHA"
 stagecap=12m; buildcap=300; checkcap=600  # both profiles stage the frozen real16 sentinel
-timeout --kill-after=5s "$stagecap" "$PY" -I "$HERE/stage.py" --refs "$tmp/refs.json" --selection-policy "$report/policy-selected.json" --repo "$GITHUB_WORKSPACE" --dest "$tmp/input" --profile "$PROFILE" || exit 3
+timeout --kill-after=5s "$stagecap" "$PY" -I "$HERE/stage.py" --refs "$report/refs.json" --selection-policy "$report/policy-selected.json" --repo "$GITHUB_WORKSPACE" --dest "$tmp/input" --profile "$PROFILE" || exit 3
 root=$(sudo -n mktemp -d /opt/trishul-smi-bench.XXXXXXXX)
 sudo -n chmod 755 "$root"
 sudo -n cp -R --no-preserve=ownership "$HERE" "$root/harness"

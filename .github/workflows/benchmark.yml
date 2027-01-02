@@ -62,13 +62,31 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12.16'
-      - name: Resolve exact revisions, require equivalent output, compare on one VM
+      - name: Check event, runner and CPU eligibility before resolving references
+        id: preflight
         env:
           BENCH_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          PROFILE: ${{ inputs.profile || (github.event_name == 'schedule' && 'full') || 'smoke' }}
+        run: bash benchmarks/ci/run.sh preflight
+      - name: Resolve canonical release metadata (trusted controller only)
+        if: steps.preflight.outputs.cpus != ''
+        env:
+          BENCH_REF_TOKEN: ${{ github.token }}
           CANDIDATE: ${{ inputs.candidate || 'auto' }}
           BASELINE: ${{ inputs.baseline || 'previous' }}
+        run: |
+          report="$RUNNER_TEMP/smi-bench-report"
+          if ! python3 -I benchmarks/ci/bench_refs.py --git-dir "$GITHUB_WORKSPACE" --repo "$GITHUB_REPOSITORY" \
+              --default-sha "$GITHUB_SHA" --candidate "$CANDIDATE" --baseline "$BASELINE" --out "$report/refs.json"; then
+            printf '%s\n' '{"stage":"resolve_refs","status":"HOLD","exit_code":3}' > "$report/workflow.json"
+            exit 3
+          fi
+      - name: Require equivalent output and compare on one VM (no metadata credential)
+        if: steps.preflight.outputs.cpus != ''
+        env:
+          BENCH_CPUS: ${{ steps.preflight.outputs.cpus }}
           PROFILE: ${{ inputs.profile || (github.event_name == 'schedule' && 'full') || 'smoke' }}
-        run: bash benchmarks/ci/run.sh
+        run: bash benchmarks/ci/run.sh compare
       - name: Record failure before launcher receipt, if the runner can still execute
         if: always()
         shell: bash

@@ -23,6 +23,7 @@ TAG = re.compile(
 )
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}")
 MAX_PAGES = 20
+CANONICAL_REPO = "tosumitdhaka/trishul-smi"
 
 
 class ResolutionError(ValueError):
@@ -36,15 +37,36 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def api(repo, tail):
     # The caller supplies only validated repo names, generated page numbers,
-    # SHA values, or URL-quoted tag names. Do not accept arbitrary URLs/tokens.
+    # SHA values, or URL-quoted tag names. Do not accept arbitrary URLs.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "trishul-bench-ref-v1"}
-    if os.environ.get("BENCH_REF_TOKEN"):
-        raise ResolutionError("credential not allowed for public metadata")
     request = urllib.request.Request(
         "https://api.github.com/repos/" + repo + "/" + tail,
         headers=headers,
     )
+    token = os.environ.get("BENCH_REF_TOKEN")
+    trusted_workflow = (
+        repo == CANONICAL_REPO == os.environ.get("GITHUB_REPOSITORY")
+        and os.environ.get("GITHUB_ACTIONS") == "true"
+        and os.environ.get("GITHUB_REF") == "refs/heads/main"
+        and os.environ.get("GITHUB_WORKFLOW_REF")
+        == f"{CANONICAL_REPO}/.github/workflows/benchmark.yml@refs/heads/main"
+        and os.environ.get("GITHUB_EVENT_NAME") in {"workflow_dispatch", "push", "schedule"}
+    )
+    if trusted_workflow and not token:
+        raise ResolutionError("canonical release metadata credential missing")
+    if token is not None:
+        valid_tail = (
+            tail in {f"releases?per_page=100&page={page}" for page in range(1, MAX_PAGES + 1)}
+            or (
+                tail.startswith("git/ref/tags/")
+                and TAG.fullmatch(tail.removeprefix("git/ref/tags/"))
+            )
+            or (tail.startswith("git/tags/") and SHA.fullmatch(tail.removeprefix("git/tags/")))
+        )
+        if not (valid_tail and trusted_workflow and re.fullmatch(r"[!-~]{1,4096}", token)):
+            raise ResolutionError("credential not allowed for this metadata request")
+        request.add_unredirected_header("Authorization", "Bearer " + token)
     with opener.open(request, timeout=15) as stream:
         data = stream.read(4_000_001)
     if len(data) > 4_000_000:
