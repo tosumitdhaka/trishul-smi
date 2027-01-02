@@ -1,5 +1,6 @@
 """Regression tests from independent methodology and containment reviews."""
 
+import io
 import json
 import os
 import tempfile
@@ -99,6 +100,124 @@ class TestSourceCorrections(unittest.TestCase):
             req.full_url, "https://api.github.com/repos/example/repo/releases?per_page=100&page=1"
         )
         self.assertIsNone(req.get_header("Authorization"))
+
+    def test_token_only_for_canonical_metadata_resolver(self):
+        # Fake ephemeral credential. No network or live credentials in tests.
+        workflow_ref = r.CANONICAL_REPO + "/.github/workflows/benchmark.yml@refs/heads/main"
+        env = {
+            "BENCH_REF_TOKEN": "test-read-only",
+            "GITHUB_ACTIONS": "true",
+            "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_REPOSITORY": r.CANONICAL_REPO,
+            "GITHUB_WORKFLOW_REF": workflow_ref,
+        }
+        first = "releases?per_page=100&page=1"
+        self.run_git("remote", "set-url", "origin", f"https://github.com/{r.CANONICAL_REPO}.git")
+        tagsha = self.run_git("rev-parse", "refs/tags/v1.0.2")
+        records = {
+            first: self.rows,
+            "git/ref/tags/v1.0.2": {"object": {"type": "tag", "sha": tagsha}},
+            "git/tags/" + tagsha: {"object": {"type": "commit", "sha": self.shas[2]}},
+        }
+        seen = []
+
+        def open_metadata(request, *, timeout):
+            self.assertEqual(request.get_header("Authorization"), "Bearer test-read-only")
+            self.assertNotIn("Authorization", request.headers)  # not redirectable
+            self.assertEqual(timeout, 15)
+            prefix = "https://api.github.com/repos/" + r.CANONICAL_REPO + "/"
+            self.assertTrue(request.full_url.startswith(prefix))
+            key = request.full_url[len(prefix) :]
+            seen.append(key)
+            return io.BytesIO(json.dumps(records[key]).encode())
+
+        args = [
+            "--repo",
+            r.CANONICAL_REPO,
+            "--git-dir",
+            str(self.root),
+            "--default-sha",
+            self.shas[-1],
+            "--candidate",
+            self.shas[-1],
+            "--baseline",
+            "v1.0.2",
+        ]
+        opener = Mock()
+        opener.open.side_effect = open_metadata
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch.object(r.urllib.request, "build_opener", return_value=opener) as transport,
+            patch.object(r.subprocess, "run", wraps=r.subprocess.run) as child,
+        ):
+            out = self.root / "ok.json"
+            self.assertEqual(r.main([*args, "--out", str(out)]), 0)
+            self.assertEqual(json.loads(out.read_text())["baseline"]["sha"], self.shas[2])
+            self.assertNotIn(env["BENCH_REF_TOKEN"], out.read_text())
+            self.assertEqual(seen, list(records))
+            for call in child.call_args_list:
+                self.assertNotIn("BENCH_REF_TOKEN", call.kwargs["env"])
+                self.assertNotIn(env["BENCH_REF_TOKEN"], repr(call))
+            for call in transport.call_args_list:
+                proxy, redirect = call.args
+                self.assertEqual(proxy.proxies, {})
+                with self.assertRaisesRegex(r.ResolutionError, "redirect refused"):
+                    redirect.redirect_request(None, None, 302, "", {}, "https://example.invalid/")
+            opener.open.reset_mock()
+            for repo, path, changed in (
+                ("other/repo", first, {}),
+                (r.CANONICAL_REPO, first, {"GITHUB_EVENT_NAME": "pull_request"}),
+                (r.CANONICAL_REPO, first, {"GITHUB_REF": "refs/heads/topic"}),
+                (r.CANONICAL_REPO, first, {"GITHUB_WORKFLOW_REF": "other"}),
+                (r.CANONICAL_REPO, "releases?per_page=100&page=21", {}),
+                (r.CANONICAL_REPO, "git/ref/tags/../other", {}),
+                (r.CANONICAL_REPO, "git/tags/xx", {}),
+            ):
+                with (
+                    self.subTest(repo=repo, path=path, key=list(changed)),
+                    patch.dict(os.environ, changed),
+                ):
+                    with self.assertRaisesRegex(r.ResolutionError, "credential not allowed"):
+                        r.api(repo, path)
+            for missing in (None, ""):
+                with patch.dict(os.environ, env, clear=True):
+                    if missing is None:
+                        del os.environ["BENCH_REF_TOKEN"]
+                    else:
+                        os.environ["BENCH_REF_TOKEN"] = missing
+                    with self.assertRaisesRegex(r.ResolutionError, "credential missing"):
+                        r.api(r.CANONICAL_REPO, first)
+            opener.open.assert_not_called()
+            for code in (401, 403):
+                opener.open.side_effect = r.urllib.error.HTTPError(
+                    "https://api.github.com", code, env["BENCH_REF_TOKEN"], {}, None
+                )
+                out = self.root / f"hold{code}.json"
+                self.assertEqual(r.main([*args, "--out", str(out)]), 3)
+                self.assertEqual(
+                    json.loads(out.read_text()),
+                    {
+                        "schema": 1,
+                        "status": "HOLD",
+                        "reason": f"canonical_release_metadata_http_{code}",
+                    },
+                )
+
+    def test_token_is_step_scoped_away_from_workloads(self):
+        workflow = (
+            Path(__file__).resolve().parents[2] / ".github/workflows/benchmark.yml"
+        ).read_text()
+        pre, rest = workflow.split("      - name: Resolve canonical release metadata", 1)
+        resolver, subsequent = rest.split("      - name: Require equivalent output", 1)
+        self.assertNotIn("github.token", pre + subsequent)
+        self.assertIn("BENCH_REF_TOKEN: ${{ github.token }}", resolver)
+        self.assertIn("python3 -I benchmarks/ci/bench_refs.py", resolver)
+        self.assertNotIn("run.sh", resolver)
+        self.assertIn("run.sh preflight", pre)
+        self.assertIn("run.sh compare", subsequent)
+        self.assertIn("if: steps.preflight.outputs.cpus != ''", resolver)
+        self.assertIn("if: steps.preflight.outputs.cpus != ''", subsequent)
 
 
 class TestControllerCorrections(unittest.TestCase):
