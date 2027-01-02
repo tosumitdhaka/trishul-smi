@@ -87,7 +87,7 @@ class TestMibCacheFingerprint:
     def test_put_records_fingerprint_in_payload(self, tmp_path: Path):
         cache = MibCache(tmp_path, ttl_days=7)
         cache.put("IF-MIB", _make_module("IF-MIB"), _fp("raw v1"))
-        data = json.loads((tmp_path / "compiled-python" / "IF-MIB.json").read_bytes())
+        data = json.loads((tmp_path / MibCache._SUBDIR / "IF-MIB.json").read_bytes())
         assert data["source_fingerprint"] == _fp("raw v1")
 
     def test_matching_fingerprint_hits(self, tmp_path: Path):
@@ -104,7 +104,7 @@ class TestMibCacheFingerprint:
         cache = MibCache(tmp_path, ttl_days=7)
         cache.put("IF-MIB", _make_module("IF-MIB"), _fp("raw v1"))
         cache.get("IF-MIB", _fp("raw v2"))
-        assert not (tmp_path / "compiled-python" / "IF-MIB.json").exists()
+        assert not (tmp_path / MibCache._SUBDIR / "IF-MIB.json").exists()
 
     def test_entry_without_fingerprint_misses_when_checked(self, tmp_path: Path):
         """Pre-fingerprint entries (no recorded fingerprint) miss on a
@@ -119,7 +119,7 @@ class TestMibCacheFingerprint:
     def test_ttl_still_applies_with_fingerprint(self, tmp_path: Path):
         cache = MibCache(tmp_path, ttl_days=1)
         cache.put("IF-MIB", _make_module("IF-MIB"), _fp("raw v1"))
-        path = tmp_path / "compiled-python" / "IF-MIB.json"
+        path = tmp_path / MibCache._SUBDIR / "IF-MIB.json"
         old = time.time() - 2 * 86_400
         os.utime(path, (old, old))
         assert cache.get("IF-MIB", _fp("raw v1")) is None
@@ -127,7 +127,7 @@ class TestMibCacheFingerprint:
     def test_ttl_zero_never_expires_with_fingerprint(self, tmp_path: Path):
         cache = MibCache(tmp_path, ttl_days=0)
         cache.put("IF-MIB", _make_module("IF-MIB"), _fp("raw v1"))
-        path = tmp_path / "compiled-python" / "IF-MIB.json"
+        path = tmp_path / MibCache._SUBDIR / "IF-MIB.json"
         old = time.time() - 365 * 86_400
         os.utime(path, (old, old))
         assert cache.get("IF-MIB", _fp("raw v1")) is not None
@@ -255,7 +255,7 @@ class TestResolverFingerprintIntegration:
 
 @pytest.mark.parametrize("permissive", [False, True], ids=["strict", "permissive"])
 @pytest.mark.parametrize("source_available", [True, False], ids=["source", "offline"])
-@pytest.mark.parametrize("old_schema", [2, 3])
+@pytest.mark.parametrize("old_schema", [2, 3, 4, 5])
 async def test_old_cache_cannot_bypass_new_parser_rules(
     tmp_path: Path, permissive: bool, source_available: bool, old_schema: int
 ) -> None:
@@ -276,7 +276,7 @@ END"""
     cache = MibCache(tmp_path, ttl_days=0)
     fingerprint = _fp(source) + (":permissive" if permissive else "")
     cache.put(name, old_module, fingerprint)
-    path = tmp_path / "compiled-python" / f"{name}.json"
+    path = tmp_path / MibCache._SUBDIR / f"{name}.json"
     payload = json.loads(path.read_bytes())
     payload["cache_schema_version"] = old_schema
     path.write_text(json.dumps(payload), encoding="utf-8")
@@ -307,3 +307,68 @@ END"""
         assert offline.ok and offline.cached == {name}
         assert any("source unavailable" in warning for warning in offline.modules[0].warnings)
         assert all(warning in offline.modules[0].warnings for warning in module.warnings)
+
+
+@pytest.mark.parametrize("permissive", [False, True], ids=["strict", "permissive"])
+async def test_previous_epoch_is_offline_miss_and_reprime_preserves_it(tmp_path, permissive):
+    """Do not revive unvalidated pre-upgrade ASTs, or destroy the rollback cache."""
+    name = "MODE-MIB"
+    source = """MODE-MIB DEFINITIONS ::= BEGIN
+mode OBJECT-TYPE
+    SYNTAX INTEGER { low(1), high(2), }
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Mode."
+    ::= { iso 3 }
+END
+"""
+    fp = _fp(source) + (":permissive" if permissive else "")
+    # v0.6.3 strict erased the trailing comma and cached the AST with no warning.
+    # The closed experimental v5 branches were never published either.
+    legacy = {}
+    for schema, directory in [(4, "compiled-python"), (5, "compiled-python-v5")]:
+        path = tmp_path / directory / f"{name}.json"
+        path.parent.mkdir()
+        path.write_text(
+            json.dumps(
+                {
+                    "cache_schema_version": schema,
+                    "name": name,
+                    "language": "SMIv2",
+                    "warnings": [],
+                    "parser_warnings": [],
+                    "source_fingerprint": fp,
+                }
+            ),
+            encoding="utf-8",
+        )
+        legacy[path] = (path.read_bytes(), path.stat().st_mtime_ns)
+    cache = MibCache(tmp_path, ttl_days=0)
+    parser = SmiParser()
+
+    async def resolve(text=None):
+        reader = MockReader({} if text is None else {name: text})
+        return await MibResolver(reader, parser, cache=cache, permissive=permissive).resolve([name])
+
+    missing = await resolve()
+    assert isinstance(missing.errors[name], MibNotFoundError)
+    # Prime valid strict input or the tolerated vendor form (where we expect a warning).
+    text = source if permissive else source.replace("high(2),", "high(2)")
+    cold = await resolve(text)
+    assert cold.ok and not cold.cached
+    warm = await resolve(text)
+    offline = await resolve()
+    for hit in (warm, offline):
+        assert hit.ok and hit.cached == {name}
+        assert hit.modules[0].objects["mode"].constraints == {
+            "kind": "enum",
+            "data": [["low", 1], ["high", 2]],
+        }
+        assert bool([w for w in hit.modules[0].warnings if "trailing comma" in w]) == permissive
+    if permissive:
+        strict = await MibResolver(MockReader({}), parser, cache=cache).resolve([name])
+        assert isinstance(strict.errors[name], MibNotFoundError)
+        assert (await resolve()).cached == {name}
+    native = tmp_path / "compiled-python-v6" / f"{name}.json"
+    assert json.loads(native.read_bytes())["cache_schema_version"] == 6
+    assert {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in legacy} == legacy

@@ -22,8 +22,8 @@ Compile one or more MIBs and all their transitive dependencies.
 |---|---|---|
 | `-o` / `--output-dir` | `./mibs-output` | Directory to write output files |
 | `-f` / `--format` | `json` | Output format: `json` (built-in) or any installed plugin format. Repeat for multiple. |
-| `--emit-manifest` | off | Emit optional `manifest.json` bundle metadata alongside JSON output. Requires `json` output. |
-| `--emit-oid-index` | off | Emit optional `oid_index.json` reverse-lookup metadata alongside JSON output. Requires `json` output. |
+| `--emit-manifest` | off | Emit optional `manifest.json` bundle metadata alongside JSON output. Requires a [canonical JSON writer](json-bundles.md#plugin-output-and-sidecars). |
+| `--emit-oid-index` | off | Emit optional `oid_index.json` reverse-lookup metadata alongside JSON output. Requires a [canonical JSON writer](json-bundles.md#plugin-output-and-sidecars). |
 | `-d` / `--mib-dir` | — | Local MIB directory. Repeat for multiple. Searched before HTTP. |
 | `--online` | off | Fetch missing MIBs from HTTP sources (pysnmp.com + mibbrowser.online). Off by default. |
 | `-s` / `--source` | — | Custom HTTP URL template (`@mib@` replaced with MIB name). Implies `--online`; replaces default HTTP sources. Repeat for multiple. |
@@ -34,15 +34,16 @@ Compile one or more MIBs and all their transitive dependencies.
 | `--retries` | `3` | HTTP retry count on transient failure. |
 | `--no-texts` | off | Omit description, organization, and contact text from output for leaner files. Structural metadata (OIDs, dates, types) is always preserved. |
 | `--reproducible` | off | Pin `generated_at` to a fixed epoch so repeated compiles of the same source produce byte-identical output files. |
-| `--permissive` | off | Warn instead of failing on enumeration/BITS labels with an uppercase initial or a trailing hyphen, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, uppercase-initial non-reserved SMIv2 `NOTIFICATION-TYPE` descriptors and member references in notification OBJECTS / notification-group NOTIFICATIONS, and trailing commas in `SEQUENCE`, `OBJECTS` or `INDEX` lists. Strict and permissive source fingerprints differ. |
+| `--permissive` | off | Warn instead of failing on enumeration/BITS labels with an uppercase initial or a trailing hyphen, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, uppercase-initial SMIv1 `TRAP-TYPE` descriptors, uppercase-initial non-reserved SMIv2 `NOTIFICATION-TYPE` descriptors and member references in notification OBJECTS / notification-group NOTIFICATIONS, and trailing commas in INTEGER enumerations, BITS, `SEQUENCE`, `OBJECTS` or `INDEX` lists. Strict and permissive source fingerprints differ. |
 | `--list-formats` | — | Print built-in and discovered plugin output formats and exit 0. No MIB names or `--mib-dir` required. |
 | `-v` / `--verbose` | — | Show output file paths per module. |
 | `--watch` | off | Watch MIB source files for changes and recompile only the changed module and its dependents. Requires explicit MIB names or at least one `--mib-dir`. |
 | `--help` | — | Show help and exit. |
 
 **Upgrading a compiled cache:** Keep passing the same `--cache-dir` root. Python now stores
-schema-4 files in its `compiled-python/` subdirectory. It leaves old `compiled/`
-files alone and never uses them as an offline fallback. Before going offline,
+schema-6 files in `compiled-python-v6/`. It neither reads nor deletes the older
+`compiled-python/` (v0.6.3), `compiled/`, preview or other producers' entries.
+It cannot use those files as an offline fallback. Before going offline,
 recompile in the intended mode with the MIB source available (a local
 `--mib-dir` suffices), even with `--cache-ttl-days 0`.
 
@@ -282,7 +283,7 @@ Safety rules:
 | `--max-mib-size` | `10485760` | Maximum MIB source size in bytes. |
 | `--timeout` | `30.0` | HTTP timeout in seconds. |
 | `--retries` | `3` | HTTP retry count on transient failure. |
-| `--permissive` | off | Warn instead of failing on enumeration/BITS labels with an uppercase initial or a trailing hyphen, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, uppercase-initial non-reserved SMIv2 `NOTIFICATION-TYPE` descriptors and member references in notification OBJECTS / notification-group NOTIFICATIONS, and trailing commas in `SEQUENCE`, `OBJECTS` or `INDEX` lists. |
+| `--permissive` | off | Warn instead of failing on enumeration/BITS labels with an uppercase initial or a trailing hyphen, uppercase `OBJECT-TYPE`/`OBJECT IDENTIFIER`/`MODULE-IDENTITY`/`OBJECT-IDENTITY` descriptors and OID references, uppercase-initial SMIv1 `TRAP-TYPE` descriptors, uppercase-initial non-reserved SMIv2 `NOTIFICATION-TYPE` descriptors and member references in notification OBJECTS / notification-group NOTIFICATIONS, and trailing commas in INTEGER enumerations, BITS, `SEQUENCE`, `OBJECTS` or `INDEX` lists. |
 | `--help` | — | Show help and exit. |
 
 **Exit codes:** `0` no findings and no unresolved modules (with `--fail-level

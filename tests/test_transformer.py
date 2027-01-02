@@ -490,7 +490,7 @@ trapMIB MODULE-IDENTITY
     DESCRIPTION  "Trap MIB."
     ::= { 1 70 }
 
-LINK-DOWN TRAP-TYPE
+link-down TRAP-TYPE
     ENTERPRISE trapMIB
     DESCRIPTION "Link down trap."
     ::= 1
@@ -500,11 +500,11 @@ END
 
     def test_trap_type_parsed(self):
         mib = _parse(self.MIB)
-        assert "LINK-DOWN" in mib.objects
-        assert mib.objects["LINK-DOWN"].object_type == "TRAP-TYPE"
+        assert "link-down" in mib.objects
+        assert mib.objects["link-down"].object_type == "TRAP-TYPE"
         # RFC 2576 §3.1 / RFC 3584 §3.1: enterprise-specific traps map to <enterprise>.0.<n>
-        assert mib.objects["LINK-DOWN"].oid == "0.1"
-        assert mib.objects["LINK-DOWN"].oid_path == [0, 1]
+        assert mib.objects["link-down"].oid == "0.1"
+        assert mib.objects["link-down"].oid_path == [0, 1]
 
 
 # ---------------------------------------------------------------------------
@@ -795,7 +795,7 @@ trapVarMIB MODULE-IDENTITY
     DESCRIPTION  "Trap with variables."
     ::= { 1 104 }
 
-LINK-UP TRAP-TYPE
+link-up TRAP-TYPE
     ENTERPRISE trapVarMIB
     VARIABLES  { trapVarMIB }
     DESCRIPTION "Link up trap."
@@ -846,7 +846,7 @@ END
 
     def test_trap_with_variables_parsed(self):
         mib = _parse(self.MIB_TRAP_VARIABLES)
-        assert "LINK-UP" in mib.objects
+        assert "link-up" in mib.objects
 
 
 # ---------------------------------------------------------------------------
@@ -1315,8 +1315,11 @@ flags2 OBJECT-TYPE
 
 END
 """
-        m = _parse(mib_text)
-        assert "flags2" in m.objects
+        with pytest.raises(ParseError, match="trailing comma"):
+            _parse(mib_text)
+        m = _parser.parse(mib_text, permissive=True)
+        assert m.objects["flags2"].constraints == {"kind": "bits", "data": [["up", 0], ["down", 1]]}
+        assert len(m.warnings) == 1 and "trailing comma" in m.warnings[0]
 
     def test_smiv1_bits_type(self):
         mib_text = """

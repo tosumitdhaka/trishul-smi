@@ -159,7 +159,7 @@ class TestMibCacheSecurity:
         cache = MibCache(tmp_path)
         outside = tmp_path / "outside.json"
         outside.write_text("{}", encoding="utf-8")
-        link = tmp_path / "compiled-python" / "SYMLINK-MIB.json"
+        link = tmp_path / MibCache._SUBDIR / "SYMLINK-MIB.json"
         link.symlink_to(outside)
 
         with pytest.raises(ValueError, match="escapes cache directory"):
@@ -168,7 +168,7 @@ class TestMibCacheSecurity:
     @pytest.mark.parametrize("payload", [b"[]", b'"hello"', b"123", b"null", b'{"name": 123}'])
     def test_non_dict_or_malformed_json_returns_none(self, tmp_path: Path, payload: bytes) -> None:
         cache = MibCache(tmp_path)
-        entry = tmp_path / "compiled-python" / "BAD-MIB.json"
+        entry = tmp_path / MibCache._SUBDIR / "BAD-MIB.json"
         entry.write_bytes(payload)
 
         assert cache.get("BAD-MIB") is None
@@ -181,7 +181,7 @@ class TestMibCacheSecurity:
         mod = MibModule(name="TEST-MIB", language="SMIv2")
 
         # Corrupt entry with failing unlink
-        corrupt = tmp_path / "compiled-python" / "CORRUPT-MIB.json"
+        corrupt = tmp_path / MibCache._SUBDIR / "CORRUPT-MIB.json"
         corrupt.write_bytes(b"[]")
         with patch("pathlib.Path.unlink", side_effect=PermissionError("read-only")):
             assert cache.get("CORRUPT-MIB") is None
@@ -192,7 +192,7 @@ class TestMibCacheSecurity:
             assert cache.get("FP-MIB", fingerprint="bbb") is None
 
         # Stale entry with failing unlink
-        stale_path = tmp_path / "compiled-python" / "FP-MIB.json"
+        stale_path = tmp_path / MibCache._SUBDIR / "FP-MIB.json"
         os.utime(stale_path, (0, 0))
         with patch("pathlib.Path.unlink", side_effect=PermissionError("read-only")):
             assert cache.get("FP-MIB") is None

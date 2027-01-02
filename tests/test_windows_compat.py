@@ -79,4 +79,4 @@ class TestMibCacheReplaceRetry:
         ):
             cache.put("FAIL-MIB", mod)
         assert mock_sleep_fail.call_count == 4
-        assert list((tmp_path / "compiled-python").glob("*.tmp")) == []
+        assert list((tmp_path / MibCache._SUBDIR).glob("*.tmp")) == []

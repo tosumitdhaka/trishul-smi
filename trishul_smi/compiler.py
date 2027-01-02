@@ -43,7 +43,7 @@ from trishul_smi.output.json_bundle import (
 )
 from trishul_smi.output.json_fmt import JsonFormatter
 from trishul_smi.output.json_ir import JsonArtifactMetadata, make_json_artifact_metadata
-from trishul_smi.output.registry import resolve_formatter
+from trishul_smi.output.registry import BundleWriters, resolve_formatter
 from trishul_smi.parser._constants import BASE_MIBS
 from trishul_smi.parser.smi_parser import SmiParser
 from trishul_smi.reader.base import FetchProtocol
@@ -122,24 +122,37 @@ class MibCompiler:
         self._compiled: bool = False
         # Parser is a singleton per compiler — grammar compiled on first parse.
         self._parser = SmiParser()
+        # Formatter instances keyed by format name — typed against FormatterProtocol
+        # so mypy can verify FILE_SUFFIX and format() calls in compile().
+        self._formatters: dict[str, FormatterProtocol] = {
+            fmt: _make_formatter(fmt, self._config) for fmt in self._config.formats
+        }
+        builtin = self._formatters.get("json")
+        self._bundle: BundleWriters | None
+        self._templates: tuple[tuple[str, str, JsonFormatter | None], ...]
+        self._primary: str | None
+        if len(self._formatters) == 1 and type(builtin) is JsonFormatter:
+            # _make_formatter constructs this exact built-in itself. There is
+            # no plugin and no second output destination to disambiguate.
+            self._bundle = None
+            self._templates = (("json", ".json", builtin),)
+            self._primary = "json"
+        else:
+            self._bundle = BundleWriters(self._formatters)
+            self._bundle.validate(
+                manifest=self._config.emit_manifest, index=self._config.emit_oid_index
+            )
+            self._templates = tuple(
+                (name, suffix, self._bundle.canonical.get(name))
+                for name, suffix in self._bundle.suffixes.items()
+            )
+            self._primary = self._bundle.primary
         # Compiled-module cache (None when cache_dir is None).
         self._cache: MibCache | None = (
             MibCache(self._config.cache_dir, self._config.cache_ttl_days)
             if self._config.cache_dir is not None
             else None
         )
-        # Formatter instances keyed by format name — typed against FormatterProtocol
-        # so mypy can verify FILE_SUFFIX and format() calls in compile().
-        self._formatters: dict[str, FormatterProtocol] = {
-            fmt: _make_formatter(fmt, self._config) for fmt in self._config.formats
-        }
-        has_json_formatter = any(
-            isinstance(formatter, JsonFormatter) for formatter in self._formatters.values()
-        )
-        if self._config.emit_oid_index and not has_json_formatter:
-            raise ValueError("emit_oid_index requires an active JSON formatter")
-        if self._config.emit_manifest and not has_json_formatter:
-            raise ValueError("emit_manifest requires an active JSON formatter")
 
     # ------------------------------------------------------------------
     # Fluent reader registration
@@ -194,13 +207,17 @@ class MibCompiler:
         if not self._readers:
             raise RuntimeError("No readers registered. Call add_reader() before compile().")
 
-        # Set only after the guard above: a compile() that fails validation
-        # must not permanently poison add_reader() with a misleading
-        # "already compiled" error.
-        self._compiled = True
+        # The published mode must describe the parser that actually ran.
+        permissive = self._config.permissive
+        initial_manifest, initial_index = self._config.emit_manifest, self._config.emit_oid_index
+        bundle_requested = initial_manifest or initial_index
+        if self._bundle is not None:
+            self._bundle.validate(manifest=initial_manifest, index=initial_index)
 
+        # Do not permanently poison add_reader() if validation fails.
+        self._compiled = True
         chain = ReaderChain(*self._readers)
-        resolver = MibResolver(chain, self._parser, self._cache, permissive=self._config.permissive)
+        resolver = MibResolver(chain, self._parser, self._cache, permissive=permissive)
         resolve_result = await resolver.resolve(list(mib_names))
         resolve_oids(
             resolve_result.modules,
@@ -208,31 +225,39 @@ class MibCompiler:
             resolver_aliases=resolve_result.aliases,
         )
 
+        # Read render policy after asynchronous source resolution. A reader
+        # may have requested redaction while the compiler was awaiting input.
+        no_texts = self._config.no_texts
         json_artifact_metadata: JsonArtifactMetadata | None = None
-        formatters = self._formatters
-        if any(isinstance(formatter, JsonFormatter) for formatter in self._formatters.values()):
+        modules_by_name = None
+        if self._bundle is None or self._bundle.canonical:
             json_artifact_metadata = make_json_artifact_metadata(
                 reproducible=self._config.reproducible
             )
-            # Per-run formatter instances (issue #20): JsonFormatter is
-            # stateful — it holds the run's artifact metadata — and mutating
-            # the SHARED instances after construction would race between
-            # concurrent compile() calls on one MibCompiler.
             modules_by_name = {module.name: module for module in resolve_result.modules}
-            formatters = {
-                fmt: (
-                    JsonFormatter(
-                        no_texts=self._config.no_texts,
+        writers: list[tuple[str, str, FormatterProtocol]] = []
+        primary_needs_context = False
+        for name, suffix, template in self._templates:
+            formatter = self._formatters[name]
+            if template is not None and formatter is template:
+                # Exact aliases preserve the existing per-run behavior. For a
+                # subclass, prepare canonical context only when it is actually
+                # selected to produce a bundle. Ordinary/supplemental plugins
+                # retain their constructor-owned metadata and output choices.
+                primary = name == self._primary
+                if type(template) is JsonFormatter or (primary and bundle_requested):
+                    formatter = JsonFormatter(
+                        no_texts=no_texts
+                        or (type(template) is not JsonFormatter and template._no_texts),
                         artifact_metadata=json_artifact_metadata,
                         modules_by_name=modules_by_name,
                         aliases=resolve_result.aliases,
-                        permissive=self._config.permissive,
+                        permissive=permissive,
+                        compact=template._compact,
                     )
-                    if type(formatter) is JsonFormatter
-                    else formatter
-                )
-                for fmt, formatter in self._formatters.items()
-            }
+                elif primary:
+                    primary_needs_context = True
+            writers.append((name, suffix, formatter))
 
         requested_set = set(mib_names)
         resolved_names = {module.name for module in resolve_result.modules}
@@ -302,8 +327,8 @@ class MibCompiler:
             # noisy duplicate output for modules with many warnings.
             warnings: list[str] = list(module.warnings)
 
-            for fmt_name, formatter in formatters.items():
-                out_path = out_dir / f"{module.name}{formatter.FILE_SUFFIX}"
+            for fmt_name, suffix, formatter in writers:
+                out_path = out_dir / f"{module.name}{suffix}"
                 try:
                     content = formatter.format(module)
                 except Exception as _fmt_exc:  # noqa: BLE001
@@ -324,7 +349,7 @@ class MibCompiler:
                             path=out_path,
                         ) from _write_exc
                     output_paths.append(out_path)
-                    if fmt_name == "json":
+                    if fmt_name == self._primary:
                         emitted_json_modules.append(
                             JsonModuleArtifact(
                                 module=module.name,
@@ -379,10 +404,25 @@ class MibCompiler:
                 )
             )
 
+        # Exact built-ins/aliases always have canonical context, so late flags
+        # during module writes remain supported. A standalone plugin subclass
+        # may already have emitted its own metadata; don't mislabel that output
+        # as a canonical bundle.
+        emit_manifest, emit_index = self._config.emit_manifest, self._config.emit_oid_index
+        if self._bundle is not None:
+            self._bundle.validate(manifest=emit_manifest, index=emit_index)
+            if primary_needs_context and (emit_manifest or emit_index):
+                raise ValueError("Request sidecars before compile() for a JSON formatter subclass")
         oid_index_written = False
-        if not self._config.dry_run and self._config.emit_oid_index and emitted_json_modules:
+        manifest_required = False
+        if not self._config.dry_run and emit_index and emitted_json_modules:
             if json_artifact_metadata is None:  # pragma: no cover - validated in __init__
                 raise RuntimeError("emit_oid_index requires an active JSON formatter")
+            # When multiple JSON files are discoverable, this index is valid
+            # only with the manifest that identifies each authoritative file.
+            manifest_required = (
+                self._bundle is not None and self._bundle.requires_manifest_for_index
+            )
             oid_index_path = out_dir / OID_INDEX_FILENAME
             try:
                 await asyncio.to_thread(
@@ -397,7 +437,13 @@ class MibCompiler:
                     path=oid_index_path,
                 ) from _oid_index_exc
 
-        if not self._config.dry_run and self._config.emit_manifest and emitted_json_modules:
+        # Preserve the original live read between the two sidecar writes.
+        # A mixed-format index already written under a manifest request must
+        # also receive that manifest even if the mutable flag is then cleared.
+        emit_manifest = self._config.emit_manifest or manifest_required
+        if self._bundle is not None:
+            self._bundle.validate(manifest=emit_manifest, index=oid_index_written)
+        if not self._config.dry_run and emit_manifest and emitted_json_modules:
             if json_artifact_metadata is None:  # pragma: no cover - validated in __init__
                 raise RuntimeError("emit_manifest requires an active JSON formatter")
             manifest_path = out_dir / MANIFEST_FILENAME
@@ -409,7 +455,7 @@ class MibCompiler:
                         json_artifact_metadata,
                         emitted_json_modules,
                         oid_index_filename=OID_INDEX_FILENAME if oid_index_written else None,
-                        permissive=self._config.permissive,
+                        permissive=permissive,
                     ),
                 )
             except OSError as _manifest_exc:

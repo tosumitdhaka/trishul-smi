@@ -660,7 +660,7 @@ class MibTransformer(Transformer[Token, MibModule]):
         return self._simple_oid_object(children, "AGENT-CAPABILITIES")
 
     def trap_type_assignment(self, children: list[Any]) -> MibObject:
-        name = str(children[0])
+        name = self._validate_descriptor(children[0], kind="TRAP-TYPE descriptor")
         # Child order is fixed by the grammar rule: [name, enterprise,
         # optional VARIABLES/DESCRIPTION/REFERENCE clauses..., trap number].
         # The ENTERPRISE value is the first LOWER_ID/NUMBER token after the
@@ -1104,8 +1104,14 @@ class MibTransformer(Transformer[Token, MibModule]):
     def _validate_descriptor(self, tok: Any, *, kind: str) -> str:
         name = str(tok)
         if isinstance(tok, Token) and tok.type == "UPPER_ID":
+            # TRAP-TYPE is an SMIv1 macro even in a mixed-dialect MIB.
+            trap = kind == "TRAP-TYPE descriptor"
+            rule = "RFC 1215 §2.1.5; ASN.1 X.208 §§8.3–8.4" if trap else "RFC 2578 §3.1"
             if not self._permissive:
-                from trishul_smi.parser.diagnostics import build_uppercase_descriptor_error
+                from trishul_smi.parser.diagnostics import (
+                    HINT_UPPERCASE_DESCRIPTOR,
+                    build_uppercase_descriptor_error,
+                )
 
                 raise build_uppercase_descriptor_error(
                     name,
@@ -1113,11 +1119,16 @@ class MibTransformer(Transformer[Token, MibModule]):
                     column=tok.column,
                     source=self._source,
                     dialect=self._dialect,
+                    hint=(
+                        f"TRAP-TYPE descriptor must start with a lowercase letter ({rule})."
+                        if trap
+                        else HINT_UPPERCASE_DESCRIPTOR
+                    ),
                 )
             line = tok.line if tok.line is not None else "?"
             self.warnings.append(
                 f"line {line}: {kind} {name!r} starts with an uppercase "
-                f"letter (RFC 2578 §3.1) — accepted in permissive mode"
+                f"letter ({rule}) — accepted in permissive mode"
             )
         return name
 
@@ -1170,14 +1181,29 @@ class MibTransformer(Transformer[Token, MibModule]):
         items = next((c for c in children if isinstance(c, list)), [])
         return _ConstraintInfo(kind="enum", data=items)
 
+    def _check_named_value_comma(self, children: list[Any], *, kind: str) -> None:
+        # Both grammars place the optional trailing_comma at the end.
+        comma = children[-1] if children else None
+        if not isinstance(comma, _TrailingCommaInfo):
+            return
+        if not self._permissive:
+            from trishul_smi.parser.diagnostics import build_token_error
+
+            raise build_token_error(
+                ",",
+                line=comma.line if isinstance(comma.line, int) else None,
+                column=comma.column,
+                source=self._source,
+                dialect=self._dialect,
+                expected=("'}'",),
+                hint="Remove the trailing comma from the named-value list.",
+            )
+        self.warnings.append(
+            f"line {comma.line}: trailing comma in {kind} enumeration — accepted in permissive mode"
+        )
+
     def enum_items(self, children: list[Any]) -> list[list[Any]]:
-        if self._permissive:
-            tc = next((c for c in children if isinstance(c, _TrailingCommaInfo)), None)
-            if tc is not None:
-                self.warnings.append(
-                    f"line {tc.line}: trailing comma in INTEGER enumeration "
-                    f"— accepted in permissive mode"
-                )
+        self._check_named_value_comma(children, kind="INTEGER")
         return [c for c in children if isinstance(c, list)]
 
     def enum_item(self, children: list[Any]) -> list[Any]:
@@ -1185,13 +1211,7 @@ class MibTransformer(Transformer[Token, MibModule]):
         return [label, int(str(children[1]))]
 
     def named_bits(self, children: list[Any]) -> _ConstraintInfo:
-        if self._permissive:
-            tc = next((c for c in children if isinstance(c, _TrailingCommaInfo)), None)
-            if tc is not None:
-                self.warnings.append(
-                    f"line {tc.line}: trailing comma in BITS enumeration "
-                    f"— accepted in permissive mode"
-                )
+        self._check_named_value_comma(children, kind="BITS")
         items = [c for c in children if isinstance(c, list)]
         return _ConstraintInfo(kind="bits", data=items)
 

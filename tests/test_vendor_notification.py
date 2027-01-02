@@ -25,9 +25,12 @@ END"""
 
 
 def _tracking_parser(
-    monkeypatch: pytest.MonkeyPatch, force_earley: bool
+    monkeypatch: pytest.MonkeyPatch,
+    force_earley: bool,
+    *,
+    dialect: Literal["smiv1", "smiv2"] = "smiv2",
 ) -> tuple[SmiParser, list[bool]]:
-    parser = SmiParser(dialect="smiv2")
+    parser = SmiParser(dialect=dialect)
     original = parser._get_parser
     calls: list[bool] = []
 

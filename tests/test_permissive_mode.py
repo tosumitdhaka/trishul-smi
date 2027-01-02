@@ -162,10 +162,11 @@ class TestSmiParserPermissiveMode:
         assert exc_info.value.hint == HINT_UPPERCASE_NAMED_NUMBER
         assert exc_info.value.token == "WPA2Personal"
 
-    def test_strict_lowercase_trailing_comma_remains_backwards_compatible(self) -> None:
-        module = SmiParser().parse(LOWERCASE_TRAILING_COMMA_MIB)
-        assert module.name == "LOWER-TRAILING-MIB"
-        assert module.warnings == []
+    def test_strict_lowercase_trailing_comma_points_to_comma(self) -> None:
+        with pytest.raises(ParseError) as exc:
+            SmiParser().parse(LOWERCASE_TRAILING_COMMA_MIB)
+        assert exc.value.token == ","
+        assert "wpa3Personal(3)," in (exc.value.excerpt or "")
 
     def test_permissive_smiv1_accepts_uppercase_enum_label(self) -> None:
         mib = """LEGACY-V1-MIB DEFINITIONS ::= BEGIN

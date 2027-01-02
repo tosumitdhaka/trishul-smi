@@ -145,7 +145,20 @@ Hint: Named-number label must start with a lowercase letter (RFC 2578 §7.1.4).
   |         ^
 ```
 
-**Upgrading from v0.6.2:** v0.6.3 also rejects trailing hyphens in INTEGER/BITS
+**Upgrading from v0.6.3:** Strict mode now rejects a trailing comma in an
+INTEGER enumeration or BITS list and an uppercase-initial SMIv1 `TRAP-TYPE`
+descriptor. Correct the source, or compile in `--permissive` mode to keep
+the original spelling and values with a source-located warning. This does
+not change the portable JSON IR v1.1 contract.
+
+Keep passing the same cache root. v0.6.4 writes native cache entries in
+`compiled-python-v6/` and does not read, migrate or delete v0.6.3 entries in
+`compiled-python/`. Before disconnecting from the sources, compile once in
+the intended mode. Check statuses and numeric OIDs in a fresh output directory.
+A rollback to v0.6.3 uses its own untouched cache; use a fresh output directory
+there, too. See the [CLI cache guidance](docs/cli.md).
+
+**Upgrading from v0.6.2 to v0.6.3:** v0.6.3 also rejects trailing hyphens in INTEGER/BITS
 labels and trailing commas in INDEX and OBJECTS lists in strict mode.
 Use `--permissive` for vendor MIBs that need those constructs, with warnings.
 The option also accepts uppercase-initial non-reserved SMIv2 NOTIFICATION-TYPE
@@ -153,7 +166,7 @@ descriptors, their OBJECTS member references and NOTIFICATION-GROUP
 NOTIFICATIONS member references. Spelling and member order are preserved;
 strict mode still rejects these uppercase descriptors and references. The resolver now completes resolvable explicit-provider OID chains across
 circular imports without inventing OIDs for true cycles or missing parents.
-The cache root stays the same. Python writes its native schema-4 entries under
+The cache root stays the same. **v0.6.3** writes its native schema-4 entries under
 `compiled-python/` and leaves old `compiled/` files untouched. Before going
 offline, compile once from trusted MIB sources in the mode you intend to use,
 even with an unlimited TTL. Use a fresh output directory and check the required
@@ -327,7 +340,7 @@ See [docs/benchmarks.md](docs/benchmarks.md) for the pinned commit, 2×2 overlap
 - [smilint Conformance Matrix](docs/smilint-conformance.md) — smilint levels 1–9 mapping, profiles, and SARIF
 - [Architecture](docs/architecture.md) — package structure, data flow, and design principles
 - [Benchmarks](docs/benchmarks.md) — historical real-world 4,822-MIB LibreNMS & synthetic PySMI comparisons, stage profiling, and optimization notes
-- [v0.6.3 optimization validation](docs/v063-optimization-validation.md) — current corpus parity, paired timing and disclosed performance uncertainty
+- [v0.6.3 optimization validation](docs/v063-optimization-validation.md) — historical v0.6.3 corpus parity, paired timing and disclosed performance uncertainty
 - [Roadmap](docs/roadmap.md) — planned features and known limitations
 - [Changelog](docs/CHANGELOG.md) — version history
 

@@ -17,7 +17,7 @@
 | [Hosted release benchmark](../benchmarks/README.md) | Same-VM previous-release comparisons, host qualification and reading HOLD results |
 | [Benchmarks](benchmarks.md) | Apples-to-apples PySMI comparison, stage profiling baseline, and optimization notes |
 | [v0.6.3 Dec 30 candidate validation](v063-final-candidate-validation.md) | Historical exact-revision corpus correctness, cache interoperability, and then-outstanding performance/CI gates |
-| [v0.6.3 optimization validation](v063-optimization-validation.md) | Current runtime corpus parity, measured incremental improvement, full performance HOLD and release decision |
+| [v0.6.3 optimization validation](v063-optimization-validation.md) | Historical v0.6.3 corpus parity, measured incremental improvement, full performance HOLD and release decision |
 | [LibreNMS Python/Rust permissive parity](librenms-permissive-parity-v063-v012.md) | Full 4,820-target released-version correctness comparison and semantic limitations |
 | [Roadmap](roadmap.md) | Planned features, known limitations, and shipped status |
 | [Release Checklist](release-checklist.md) | Step-by-step process for cutting a release |

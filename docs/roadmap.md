@@ -362,10 +362,7 @@ Items are promoted into per-release plans (see `docs/plans/`):
 - **Deferred vendor syntax:** #100 IMPORTS commas before FROM and all other
   buckets beyond notification descriptors remain open; broader #78 vendor
   parser/resolution work remains deferred.
-- **Deferred parser and formatter scope:** #87 strict enum/BITS trailing commas
-  remain backward-compatible; #95.1 formatter subclass check and #95.3 strict
-  SMIv1 uppercase TRAP-TYPE descriptor validation remain deferred. #101 Rust
-  empty-radix-literal parity is a separate change.
+- **v0.6.4 patch scope:** [#87](https://github.com/tosumitdhaka/trishul-smi/issues/87) (strict INTEGER/BITS trailing comma) and the remaining [#95](https://github.com/tosumitdhaka/trishul-smi/issues/95) formatter-sidecar and SMIv1 `TRAP-TYPE` descriptor contracts are tracked in the [patch notes](CHANGELOG.md#064--2027-01-01). This is not the closed [permissive-coverage experiment](plans/v0.6.4_plan.md). Rust empty-radix-literal parity is separate.
 - **Deferred `smilint` level 5–6 checks** (tracked in `docs/smilint-conformance.md`): `index-exceeds-too-large`, `rowstatus-access`, `counter-range`, `defval-basetype`, and `group-membership`.
 - **Future `v0.6+` performance levers** (tracked in `docs/benchmarks.md`): optional compiled lexer/parser backend for 500+ MIB corpora and free-threaded Python (`3.13t+`) / multiprocessing wave scaling.
 - **Dropped (2026-09-22):** MIB borrowing — its value is already covered by the curated local corpus, fingerprinted cache, offline fallback, and HTTP sources.

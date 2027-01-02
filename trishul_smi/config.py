@@ -14,7 +14,7 @@ VALID_FORMATS: frozenset[str] = frozenset({"json"})
 
 # Allowlist for MIB names accepted from the CLI and library APIs (issue #22).
 # Names flow into filesystem paths (FileReader: directory / f"{name}{ext}"),
-# cache paths (MibCache: {cache_dir}/compiled-python/{name}.json), and HTTP URL
+# cache paths (MibCache: {cache_dir}/compiled-python-v6/{name}.json), and HTTP URL
 # templates (HttpReader: template.replace("@mib@", quote(name))), so anything
 # that could escape a directory or steer a URL is rejected up front. Discovered
 # --mib-dir stems must pass too (e.g. "mib-802.1ap"), hence dots, underscores,
@@ -123,7 +123,5 @@ class CompilerConfig:
             _validate_source_url(url)
         if not self.formats:
             raise ValueError("formats must not be empty")
-        if self.emit_manifest and "json" not in self.formats:
-            raise ValueError("emit_manifest requires 'json' in formats")
-        if self.emit_oid_index and "json" not in self.formats:
-            raise ValueError("emit_oid_index requires 'json' in formats")
+        # Sidecar eligibility depends on the resolved formatter, not its registry
+        # name. MibCompiler checks it before opening its disk cache.

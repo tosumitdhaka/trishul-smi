@@ -152,12 +152,12 @@ class TestInterleavedCacheWrites:
         assert not errors
         # Whichever write landed last, the entry must be a complete, parseable
         # payload from one writer — never an interleaved half of both.
-        path = cache_dir / "compiled-python" / "IF-MIB.json"
+        path = cache_dir / MibCache._SUBDIR / "IF-MIB.json"
         data = json.loads(path.read_bytes())
         assert data["name"] == "IF-MIB"
         assert data["source_fingerprint"].startswith(("aaa-", "bbb-"))
         # No stray temp files survive a put.
-        assert list((cache_dir / "compiled-python").glob("*.tmp")) == []
+        assert list((cache_dir / MibCache._SUBDIR).glob("*.tmp")) == []
 
 
 class TestUnreadableCacheEntries:
@@ -180,7 +180,7 @@ class TestUnreadableCacheEntries:
         unreadable metadata) must surface as a miss, not propagate."""
         cache = MibCache(tmp_path, ttl_days=7)
         cache.put("IF-MIB", _make_module("IF-MIB"))
-        path = (tmp_path / "compiled-python" / "IF-MIB.json").resolve()
+        path = (tmp_path / MibCache._SUBDIR / "IF-MIB.json").resolve()
         assert path.is_file()
         assert cache.get("IF-MIB") is not None
         real_is_stale = cache._is_stale

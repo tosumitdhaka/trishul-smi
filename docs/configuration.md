@@ -22,7 +22,7 @@ config = CompilerConfig(
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `output_dir` | `Path` | `./mibs-output` | Directory where output files are written |
-| `formats` | `list[str]` | `["json"]` | Output formats to generate: `"json"` |
+| `formats` | `list[str]` | `["json"]` | Registered output format names; `json` is built in. |
 | `sources` | `list[str]` | pysnmp.com + mibbrowser.online | HTTP URL templates; `@mib@` is replaced with the MIB name |
 | `cache_dir` | `Path \| None` | `~/.cache/trishul-smi` | Compiled-module cache directory; `None` disables the cache |
 | `cache_ttl_days` | `int` | `7` | Cache TTL in days; `0` = never expire |
@@ -30,8 +30,8 @@ config = CompilerConfig(
 | `http_timeout` | `float` | `30.0` | Per-request HTTP timeout in seconds |
 | `http_retries` | `int` | `3` | Number of retries on transient HTTP failure |
 | `no_texts` | `bool` | `False` | Omit description, organization, and contact text from output for leaner files. Structural metadata (OIDs, dates, types) is always preserved. |
-| `emit_manifest` | `bool` | `False` | Emit optional `manifest.json` bundle metadata alongside JSON output. Requires `"json"` in `formats`. |
-| `emit_oid_index` | `bool` | `False` | Emit optional `oid_index.json` reverse-lookup metadata alongside JSON output. Requires `"json"` in `formats`. |
+| `emit_manifest` | `bool` | `False` | Emit optional `manifest.json` bundle metadata alongside JSON output. Requires a [canonical JSON writer](json-bundles.md#plugin-output-and-sidecars). |
+| `emit_oid_index` | `bool` | `False` | Emit optional `oid_index.json` reverse-lookup metadata alongside JSON output. Requires a [canonical JSON writer](json-bundles.md#plugin-output-and-sidecars). |
 | `dry_run` | `bool` | `False` | Resolve and parse as normal but skip all file writes; `output_paths` is always empty. Programmatic API only — no CLI flag. |
 | `reproducible` | `bool` | `False` | Pin `generated_at` to a fixed epoch so repeated runs over the same source produce byte-identical output files. |
 
@@ -99,4 +99,5 @@ emitted JSON file set after any overlapping alias inputs collapse to the same ou
 
 `CompilerConfig.__post_init__` validates all numeric fields at construction time. Unknown
 format names raise `ValueError` when passed to `MibCompiler`. `emit_manifest` and
-`emit_oid_index` also require `"json"` to be present in `formats`.
+`emit_oid_index` are validated against the resolved formatters, not just their names.
+See [plugin output and sidecars](json-bundles.md#plugin-output-and-sidecars).

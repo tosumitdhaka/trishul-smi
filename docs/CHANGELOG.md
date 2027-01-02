@@ -8,6 +8,46 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.4] — 2027-01-01
+
+### Fixed
+
+- [#87](https://github.com/tosumitdhaka/trishul-smi/issues/87): strict parsing
+  points to the terminal comma in an INTEGER named-number or BITS list and
+  rejects it. Permissive parsing keeps the ordered values and reports a warning.
+- [#95](https://github.com/tosumitdhaka/trishul-smi/issues/95): strict parsing
+  rejects an uppercase-initial SMIv1 `TRAP-TYPE` descriptor. Permissive mode
+  retains its spelling and warns; enterprise, variable order and numeric trap
+  mapping are unchanged.
+
+- [#95](https://github.com/tosumitdhaka/trishul-smi/issues/95): registered
+  names for the canonical JSON formatter and eligible subclasses that inherit
+  its renderer can produce bundle sidecars. Collisions with the authoritative
+  output path and ambiguous writer selections are rejected; an OID index
+  needs a manifest when there is more than one discoverable JSON path per
+  module. Ordinary and supplemental plugins keep their own output settings
+  and supplemental write order; an inherited bundle writer honors text
+  redaction requested by either the plugin or the caller. Custom renderers
+  remain usable for ordinary output. See the [bundle contract](json-bundles.md#plugin-output-and-sidecars).
+
+### Changed
+
+- The Python native cache uses schema 6 in `<cache_dir>/compiled-python-v6/`.
+  Old results cannot bypass strict parsing. No old or foreign cache files are
+  read, migrated or deleted. Recompile from source in the intended mode before
+  going offline. The emitted portable JSON schema remains 1.1; the producer
+  version is 0.6.4.
+- Package metadata lists Python 3.14 and 3.15. The minimum remains Python
+  3.10; the [installation guide](../README.md#installation) lists the tested
+  operating-system/interpreter combinations.
+
+### Known limitations
+
+- This patch does not implement the closed [LibreNMS parity experiments](plans/v0.6.4_plan.md),
+  change ambiguous OID ownership or address async filesystem performance. The
+  [v0.6.3 timing report](v063-optimization-validation.md) describes that
+  revision only, including its incomplete full comparison.
+
 ## [0.6.3] — 2026-12-31
 
 Patch release notes. The maintainer elected to proceed with the release with the
@@ -1178,6 +1218,7 @@ See [roadmap.md](roadmap.md) for the full list of planned v0.2.0 improvements.
 [0.6.0]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.0
 [0.6.1]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.1
 [0.6.2]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.2
+[0.6.4]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.4
 [0.6.3]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.3
 [#77]: https://github.com/tosumitdhaka/trishul-smi/pull/77
 [#78]: https://github.com/tosumitdhaka/trishul-smi/issues/78
