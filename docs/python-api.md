@@ -172,10 +172,14 @@ config = CompilerConfig(
 - `emit_manifest=True` writes `manifest.json`.
 - `emit_oid_index=True` writes `oid_index.json`.
 - Both flags default to `False`.
-- Both require `"json"` in `formats`.
+- Both require one authoritative JSON writer. The built-in `json`, an installed
+  entry-point alias for `JsonFormatter`, or an eligible subclass using its
+  inherited renderer can supply it. For a subclass, set the flags before
+  calling `compile()`, not during module writes. See [plugin output and sidecars](json-bundles.md#plugin-output-and-sidecars).
 - Sidecars are emitted only after at least one JSON module is successfully written.
-- Sidecars describe the final emitted JSON file set for the compile run, so overlapping
+- Sidecars describe the final authoritative module files for the compile run, so overlapping
   source aliases do not create duplicate manifest rows or false duplicate-OID collisions.
-- Module JSON and any emitted sidecars share one `generated_at` value per `compile()` run.
+- Authoritative module JSON and its sidecars share one `generated_at` value
+  per `compile()` run. Supplemental plugin files can retain their own metadata.
 
 See [JSON Bundle Contract](json-bundles.md) for the runtime guarantees around these files.

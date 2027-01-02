@@ -35,6 +35,10 @@ Follow this checklist for every release. Steps must be completed in order.
   differences before tagging.
   Judge success by the CLI result rows, not by output file count: alias source files such as
   `*-V1SMI.my` can declare the same canonical module name and overwrite the same artifact path.
+- [ ] When changing Python classifiers, inspect both wheel `METADATA` and sdist
+  `PKG-INFO` for matching `Requires-Python`, version and classifier values.
+  Install the built wheel into a clean environment for each new classifier;
+  run `pip check`, both CLI version entry points, and an offline fixture compile.
 - [ ] After changing the native cache layout, verify cold, warm and source-unavailable
   behavior in both modes, with default and explicit roots. Preserve legacy and other
   producer files. Use fresh output directories for upgrade checks; verify statuses

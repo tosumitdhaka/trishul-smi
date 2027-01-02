@@ -107,7 +107,7 @@ Package maturity metadata update.
 
 | # | Item | Status | Notes |
 |---|------|--------|-------|
-| 1 | Publish `trishul-smi` as Beta on PyPI | done | The package classifier is now `Development Status :: 4 - Beta`, replacing the initial `3 - Alpha` launch marker after the validated `0.4.x` release line. |
+| 1 | Publish `trishul-smi` as Beta on PyPI | done | The package adopted `Development Status :: 4 - Beta` after the validated `0.4.x` release line, replacing the initial `3 - Alpha` launch marker. The v0.6.4 release candidate moves the classifier to `5 - Production/Stable` ([#119](https://github.com/tosumitdhaka/trishul-smi/issues/119)); this does not resolve outstanding compiler limitations. |
 
 ---
 
@@ -362,10 +362,7 @@ Items are promoted into per-release plans (see `docs/plans/`):
 - **Deferred vendor syntax:** #100 IMPORTS commas before FROM and all other
   buckets beyond notification descriptors remain open; broader #78 vendor
   parser/resolution work remains deferred.
-- **Deferred parser and formatter scope:** #87 strict enum/BITS trailing commas
-  remain backward-compatible; #95.1 formatter subclass check and #95.3 strict
-  SMIv1 uppercase TRAP-TYPE descriptor validation remain deferred. #101 Rust
-  empty-radix-literal parity is a separate change.
+- **v0.6.4 patch scope:** the formatter-sidecar fix from [#95](https://github.com/tosumitdhaka/trishul-smi/issues/95) and Python 3.14/3.15 classifiers. [#87](https://github.com/tosumitdhaka/trishul-smi/issues/87) and #95's SMIv1 uppercase `TRAP-TYPE` descriptor check stay deferred. See the [scope decision](plans/v0.6.4_plan.md); Rust parity remains separate.
 - **Deferred `smilint` level 5–6 checks** (tracked in `docs/smilint-conformance.md`): `index-exceeds-too-large`, `rowstatus-access`, `counter-range`, `defval-basetype`, and `group-membership`.
 - **Future `v0.6+` performance levers** (tracked in `docs/benchmarks.md`): optional compiled lexer/parser backend for 500+ MIB corpora and free-threaded Python (`3.13t+`) / multiprocessing wave scaling.
 - **Dropped (2026-09-22):** MIB borrowing — its value is already covered by the curated local corpus, fingerprinted cache, offline fallback, and HTTP sources.

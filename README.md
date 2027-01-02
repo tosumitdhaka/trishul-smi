@@ -145,7 +145,14 @@ Hint: Named-number label must start with a lowercase letter (RFC 2578 §7.1.4).
   |         ^
 ```
 
-**Upgrading from v0.6.2:** v0.6.3 also rejects trailing hyphens in INTEGER/BITS
+**Formatter plugins in v0.6.4:** A registered JSON alias or an eligible subclass
+can now write a manifest and OID index. Ordinary custom output still works.
+If you emit sidecars, give each module one authoritative JSON writer;
+see the [plugin bundle requirements](docs/json-bundles.md#plugin-output-and-sidecars).
+The v0.6.3 native cache and parser behavior are unchanged; no migration or
+recompile is required for this patch.
+
+**Upgrading from v0.6.2 to v0.6.3:** v0.6.3 also rejects trailing hyphens in INTEGER/BITS
 labels and trailing commas in INDEX and OBJECTS lists in strict mode.
 Use `--permissive` for vendor MIBs that need those constructs, with warnings.
 The option also accepts uppercase-initial non-reserved SMIv2 NOTIFICATION-TYPE
@@ -327,7 +334,7 @@ See [docs/benchmarks.md](docs/benchmarks.md) for the pinned commit, 2×2 overlap
 - [smilint Conformance Matrix](docs/smilint-conformance.md) — smilint levels 1–9 mapping, profiles, and SARIF
 - [Architecture](docs/architecture.md) — package structure, data flow, and design principles
 - [Benchmarks](docs/benchmarks.md) — historical real-world 4,822-MIB LibreNMS & synthetic PySMI comparisons, stage profiling, and optimization notes
-- [v0.6.3 optimization validation](docs/v063-optimization-validation.md) — current corpus parity, paired timing and disclosed performance uncertainty
+- [v0.6.3 optimization validation](docs/v063-optimization-validation.md) — historical v0.6.3 corpus parity, paired timing and disclosed performance uncertainty
 - [Roadmap](docs/roadmap.md) — planned features and known limitations
 - [Changelog](docs/CHANGELOG.md) — version history
 

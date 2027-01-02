@@ -1,6 +1,6 @@
 # trishul-smi — Architecture
 
-> **Last updated:** 2026-12-31
+> **Last updated:** 2027-01-02
 
 ---
 
@@ -370,8 +370,8 @@ class FormatterProtocol(Protocol):
 
 `json_ir.py` creates one shared metadata block per compile run, `json_contract.py`
 centralizes runtime-visible JSON `class` and `nodetype` semantics, and `json_bundle.py`
-builds optional `manifest.json` and `oid_index.json` sidecars from the final emitted JSON
-file set for the compile run. `registry.py` resolves format names to formatter classes —
+builds optional `manifest.json` and `oid_index.json` sidecars from the final
+authoritative module files for the compile run. `registry.py` resolves format names to formatter classes —
 built-ins first, then entry-point-discovered plugins (see [§3.11 Plugins](#311-plugins)).
 The JSON formatter skips role scans when no parent roles exist and releases
 its temporary object dictionaries before pretty-output array compaction;
@@ -433,7 +433,8 @@ class CompilerConfig:
 ```
 
 Unknown format names raise `ValueError` at `MibCompiler.__init__` time. Sidecar flags
-require `"json"` to be present in `formats`.
+require an unambiguous canonical JSON writer selected from the resolved formats. See
+[plugin output and sidecars](json-bundles.md#plugin-output-and-sidecars).
 
 ---
 

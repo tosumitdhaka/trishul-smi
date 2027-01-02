@@ -22,8 +22,8 @@ Compile one or more MIBs and all their transitive dependencies.
 |---|---|---|
 | `-o` / `--output-dir` | `./mibs-output` | Directory to write output files |
 | `-f` / `--format` | `json` | Output format: `json` (built-in) or any installed plugin format. Repeat for multiple. |
-| `--emit-manifest` | off | Emit optional `manifest.json` bundle metadata alongside JSON output. Requires `json` output. |
-| `--emit-oid-index` | off | Emit optional `oid_index.json` reverse-lookup metadata alongside JSON output. Requires `json` output. |
+| `--emit-manifest` | off | Emit optional `manifest.json` bundle metadata alongside JSON output. Requires a [canonical JSON writer](json-bundles.md#plugin-output-and-sidecars). |
+| `--emit-oid-index` | off | Emit optional `oid_index.json` reverse-lookup metadata alongside JSON output. Requires a [canonical JSON writer](json-bundles.md#plugin-output-and-sidecars). |
 | `-d` / `--mib-dir` | — | Local MIB directory. Repeat for multiple. Searched before HTTP. |
 | `--online` | off | Fetch missing MIBs from HTTP sources (pysnmp.com + mibbrowser.online). Off by default. |
 | `-s` / `--source` | — | Custom HTTP URL template (`@mib@` replaced with MIB name). Implies `--online`; replaces default HTTP sources. Repeat for multiple. |

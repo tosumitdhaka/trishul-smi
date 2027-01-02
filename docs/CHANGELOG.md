@@ -8,6 +8,42 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.4] — 2027-01-02
+
+### Fixed
+
+- [#95](https://github.com/tosumitdhaka/trishul-smi/issues/95): registered
+  names for the canonical JSON formatter and eligible subclasses that inherit
+  its renderer can produce bundle sidecars. Collisions with the authoritative
+  output path and ambiguous writer selections are rejected; an OID index
+  needs a manifest when there is more than one discoverable JSON path per
+  module. Ordinary and supplemental plugins keep their own output settings
+  and supplemental write order; an inherited bundle writer honors text
+  redaction requested by either the plugin or the caller. Custom renderers
+  remain usable for ordinary output. See the [bundle contract](json-bundles.md#plugin-output-and-sidecars).
+
+### Changed
+
+- Package metadata lists Python 3.14 and 3.15. The minimum remains Python
+  3.10; the [installation guide](../README.md#installation) lists the tested
+  operating-system/interpreter combinations.
+
+The native parser and schema-4 cache in `compiled-python/` are unchanged.
+There is no cache migration. Canonical bundles retain portable IR 1.1; their
+producer version is 0.6.4. [#119](https://github.com/tosumitdhaka/trishul-smi/issues/119)
+promotes the package metadata classifier to `Development Status :: 5 - Production/Stable`.
+This is a packaging classification, not a new protocol guarantee or a change
+to the support policy; the deferred compiler limitations below remain.
+
+### Known limitations
+
+- [#87](https://github.com/tosumitdhaka/trishul-smi/issues/87) (strict
+  trailing enum/BITS commas) and the SMIv1 `TRAP-TYPE` check in
+  [#95](https://github.com/tosumitdhaka/trishul-smi/issues/95) are **not**
+  in this patch. See the [scope decision](plans/v0.6.4_plan.md). The
+  [v0.6.3 timing report](v063-optimization-validation.md) applies only to
+  that earlier revision.
+
 ## [0.6.3] — 2026-12-31
 
 Patch release notes. The maintainer elected to proceed with the release with the
@@ -1179,6 +1215,7 @@ See [roadmap.md](roadmap.md) for the full list of planned v0.2.0 improvements.
 [0.6.1]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.1
 [0.6.2]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.2
 [0.6.3]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.3
+[0.6.4]: https://github.com/tosumitdhaka/trishul-smi/releases/tag/v0.6.4
 [#77]: https://github.com/tosumitdhaka/trishul-smi/pull/77
 [#78]: https://github.com/tosumitdhaka/trishul-smi/issues/78
 [#79]: https://github.com/tosumitdhaka/trishul-smi/pull/79

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import logging
 import re
+from types import MethodType
 from typing import TYPE_CHECKING, TypeGuard
 
 from trishul_smi.output.json_fmt import JsonFormatter
@@ -195,3 +196,96 @@ def resolve_formatter(name: str) -> type[FormatterProtocol]:
         + [f"{fmt} (plugin)" for fmt in sorted(plugins)]
     )
     raise ValueError(f"Unknown output format: {name!r}. Available formats: {available}")
+
+
+class BundleWriters:
+    """Resolve one authoritative module file per bundle, before any compiler I/O.
+
+    An entry point may name the canonical renderer, but a JSON extension alone
+    says nothing about the IR it emits. Keep the resolved destinations fixed:
+    the writer and both sidecars must agree even on case-insensitive systems.
+    """
+
+    def __init__(self, formatters: dict[str, FormatterProtocol]) -> None:
+        self.suffixes: dict[str, str] = {}
+        self.canonical: dict[str, JsonFormatter] = {}
+        self.primary: str | None = None
+        self._error: str | None = None
+        for name, formatter in formatters.items():
+            suffix = formatter.FILE_SUFFIX
+            if not _is_valid_file_suffix(suffix):
+                raise ValueError(f"Invalid FILE_SUFFIX for formatter {name!r}: {suffix!r}")
+            self.suffixes[name] = suffix
+            if isinstance(formatter, JsonFormatter) and suffix.endswith(".json"):
+                render = formatter.format
+                if (
+                    isinstance(render, MethodType)
+                    and render.__self__ is formatter
+                    and render.__func__ is JsonFormatter.format
+                    and isinstance(getattr(formatter, "_compact", None), bool)
+                    and isinstance(getattr(formatter, "_no_texts", None), bool)
+                ):
+                    self.canonical[name] = formatter
+
+        # Use conservative path identity across platforms. In particular the
+        # usual Windows filename handling ignores case and trailing dots.
+        destinations = {
+            name: suffix.rstrip(".").casefold() for name, suffix in self.suffixes.items()
+        }
+        self.requires_manifest_for_index = (
+            sum(key.endswith(".json") for key in set(destinations.values())) > 1
+        )
+        if "json" in self.canonical:
+            self.primary = "json"
+        elif self.canonical:
+            first = next(iter(self.canonical))
+            if all(
+                name == first or self._equivalent_aliases(first, name) for name in self.canonical
+            ):
+                self.primary = first
+            else:
+                self._error = (
+                    "multiple canonical JSON formatters; select one, or include the built-in 'json'"
+                )
+
+        # Only the elected file is referenced by the sidecars. Overwriting
+        # that file invalidates the bundle; unrelated plugins retain their
+        # existing writer order even when they share a supplemental path.
+        if self.primary is not None:
+            primary_key = destinations[self.primary]
+            for name, key in destinations.items():
+                if (
+                    key == primary_key
+                    and name != self.primary
+                    and not self._equivalent_aliases(self.primary, name)
+                ):
+                    self._error = (
+                        f"formatters {self.primary!r} and {name!r} have "
+                        f"conflicting output suffix {self.suffixes[name]!r}"
+                    )
+                    break
+
+    def _equivalent_aliases(self, a: str, b: str) -> bool:
+        left, right = self.canonical.get(a), self.canonical.get(b)
+        return (
+            type(left) is JsonFormatter
+            and type(right) is JsonFormatter
+            and self.suffixes[a] == self.suffixes[b]
+            and left._compact == right._compact
+        )
+
+    def validate(self, *, manifest: bool, index: bool) -> None:
+        if not (manifest or index):
+            return
+        flag = "emit_manifest" if manifest else "emit_oid_index"
+        if self._error:
+            raise ValueError(f"{flag}: {self._error}")
+        if self.primary is None:
+            raise ValueError(
+                f"{flag} requires an active JSON formatter using JsonFormatter.format "
+                "and a filename suffix ending in '.json'"
+            )
+        if index and not manifest and self.requires_manifest_for_index:
+            raise ValueError(
+                "Multiple JSON output files per module require emit_manifest with emit_oid_index"
+            )

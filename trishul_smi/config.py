@@ -123,7 +123,5 @@ class CompilerConfig:
             _validate_source_url(url)
         if not self.formats:
             raise ValueError("formats must not be empty")
-        if self.emit_manifest and "json" not in self.formats:
-            raise ValueError("emit_manifest requires 'json' in formats")
-        if self.emit_oid_index and "json" not in self.formats:
-            raise ValueError("emit_oid_index requires 'json' in formats")
+        # Sidecar eligibility depends on the resolved formatter, not its registry
+        # name. MibCompiler checks it before opening its disk cache.
