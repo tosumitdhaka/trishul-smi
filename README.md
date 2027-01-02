@@ -15,7 +15,7 @@
 <br/>
 [![XERJ Corpus Hub contributor](https://hub.xerj.org/contributors/tosumitdhaka/badge.svg)](https://hub.xerj.org/contributors/tosumitdhaka)
 
-**95.48%** pinned LibreNMS permissive coverage (v0.6.3) · **JSON IR v1.1** bundles · **SARIF 2.1.0** linting
+**95.48%** pinned LibreNMS permissive coverage (v0.6.4) · **JSON IR v1.1** bundles · **SARIF 2.1.0** linting
 
 [Features](#features) · [Quick Start](#quick-start) · [CLI](#cli-commands) · [Python API](#python-api) · [Benchmarks](#benchmarks--pysmi-comparison) · [Docs](#documentation)
 
@@ -225,6 +225,8 @@ See the [Python API guide](docs/python-api.md) for `HttpReader`, `ZipReader`, `R
 ---
 
 ## Benchmarks & PySMI Comparison
+
+**v0.6.4 vs v0.6.3:** Both versions accepted the same 4,177 strict and 4,602 permissive targets out of 4,820. All 28 primary latency, CPU, wall-time and memory checks passed on the tested workloads. This is a compatibility result, not a speedup claim. [Release comparison and limitations](docs/benchmarks.md#v064-vs-v063-release-validation).
 
 **v0.6.3 correctness (2026-12-31):** Across 4,820 eligible direct targets
 from the pinned LibreNMS corpus, the optimized runtime (`ca1ed3d3`) achieved
