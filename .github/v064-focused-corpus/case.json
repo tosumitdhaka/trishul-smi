@@ -1,0 +1,23 @@
+{
+  "baseline": {
+    "commit": "dd82e3d6104f3a37abb65ecd673b860fecdd628f",
+    "runtime_files": 45,
+    "runtime_tree": "ca6f053811862a23e19480f8d6e382802e275012",
+    "sdist_sha256": "09ae96bd54451c1c60a8cd8c6d47661f56f978e193d0f1aa02fca9c1dbe772dd",
+    "tree": "2eca527505d73096fd2dc51d703baf0b6340617c",
+    "version": "0.6.3",
+    "wheel_members": 50,
+    "wheel_sha256": "9b29a03dcbafd3c2ba6e968a83bd6620abffaefff256b611eb75b33b56f8a8c4"
+  },
+  "candidate": {
+    "commit": "5148fc328b840536048a646ce3902d253e70c3c3",
+    "runtime_files": 45,
+    "runtime_tree": "b9f8cf35c0c4b415cd8e95a7d91d0a5bb1039eaf",
+    "sdist_sha256": "7966b28b200a927e40ce8ca9749235a518b7d44173bf6b91d9a5571f49e1aef0",
+    "tree": "30cacb403f86a562008bc007a58ce98cf8e1a1e2",
+    "version": "0.6.4",
+    "wheel_members": 50,
+    "wheel_sha256": "b947e479dae2e228245703d1b4182d1e6b0c3af58a86a960a9ef93e19b182a49"
+  },
+  "protocol": "TSMI-V064-FORMATTER-CORPUS-V1"
+}
